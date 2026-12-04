@@ -82,9 +82,9 @@ button { cursor: pointer; }
 .sidebar-collapsed .phase-group { margin-bottom: 0; }
 .sidebar-collapsed .side-collapse { justify-content: center; }
 
-.main { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 40px; background: var(--bg); }
-.workspace { display: grid; gap: 16px; align-content: start; width: 100%; max-width: none; margin: 0; }
-.panel { border: 1px solid var(--border); padding: 16px; background: var(--bg); width: 100%; max-width: none; }
+.main { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 56px; background: var(--bg); }
+.workspace { display: grid; gap: 16px; align-content: start; width: 100%; max-width: none; margin: 0; min-width: 0; }
+.panel { border: 1px solid var(--border); padding: 16px; background: var(--bg); width: 100%; max-width: none; min-width: 0; overflow-x: auto; }
 h1, h2 { margin: 0 0 8px 0; font-weight: 600; letter-spacing: 0.5px; }
 h1 { font-size: 22px; } h2 { font-size: 13px; }
 .muted { color: var(--muted); }
@@ -131,8 +131,7 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
 .tab.active { color: var(--accent); border-color: var(--accent); }
 .output { margin-top: 10px; border: 1px solid var(--border); padding: 12px; min-height: 180px; max-height: 360px; overflow: auto; }
 .output pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; min-width: 520px; }
-.panel > .table, .panel .table-wrap > .table { min-width: 520px; }
+.table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
 .table th, .table td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: top; word-break: break-word; }
 .table th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 0.5px; }
 .table tr:last-child td { border-bottom: 1px solid var(--border); }
@@ -151,7 +150,7 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
   .header { grid-template-columns: auto 1fr auto; gap: 8px; padding: 10px 12px; }
   .brand-area { gap: 8px; }
   .logo { height: 26px; }
-  .shell { grid-template-columns: 1fr !important; }
+  .shell { grid-template-columns: 1fr !important; min-width: 0; overflow: visible; }
   .sidebar {
     position: fixed; top: 61px; left: 0; bottom: 0; width: min(300px, 88vw);
     z-index: 40; transform: translateX(-100%); transition: transform .2s ease;
@@ -169,7 +168,7 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
 }
 
 .reports-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: 0; flex: 1; align-items: stretch; }
-.reports-list, .reports-preview { min-height: 280px; overflow: auto; border: 1px solid var(--border); padding: 12px; background: var(--bg); }
+.reports-list, .reports-preview { min-height: 280px; overflow: auto; border: 1px solid var(--border); padding: 12px; background: var(--bg); min-width: 0; }
 .reports-preview { display: flex; flex-direction: column; min-width: 0; }
 .reports-list { min-width: 0; }
 .report-editor { flex: 1; min-height: 260px; width: 100%; background: transparent; color: var(--fg); border: 1px solid var(--border); padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: vertical; }
