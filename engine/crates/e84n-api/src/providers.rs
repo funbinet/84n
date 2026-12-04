@@ -195,21 +195,122 @@ fn pd_release(name: &str) -> Option<(&'static str, &'static str)> {
     }
 }
 
-async fn run_cmd(cmd: &str) -> (bool, String) {
-    let out = Command::new("sh").arg("-lc").arg(cmd).stdout(Stdio::piped()).stderr(Stdio::piped()).output().await;
-    match out {
-        Ok(o) => {
-            let mut log = String::from_utf8_lossy(&o.stdout).to_string();
-            log.push_str(&String::from_utf8_lossy(&o.stderr));
-            (o.status.success(), truncate(&log, 6000))
-        }
-        Err(e) => (false, format!("spawn error: {e}")),
+async fn run_cmd(cmd: &str, sudo_password: Option<&str>) -> (bool, String) {
+    let mut command = Command::new("sh");
+    command.arg("-lc").arg(cmd).stdout(Stdio::piped()).stderr(Stdio::piped());
+    if sudo_password.is_some() {
+        command.stdin(std::process::Stdio::piped());
     }
+    let mut child = match command.spawn() {
+        Ok(c) => c,
+        Err(e) => return (false, format!("spawn error: {e}")),
+    };
+    if let Some(pw) = sudo_password {
+        if let Some(mut stdin) = child.stdin.take() {
+            use tokio::io::AsyncWriteExt;
+            let _ = stdin.write_all(format!("{}\n", pw).as_bytes()).await;
+        }
+    }
+    let out = match child.wait_with_output().await {
+        Ok(o) => o,
+        Err(e) => return (false, format!("wait error: {e}")),
+    };
+    let mut log = String::from_utf8_lossy(&out.stdout).to_string();
+    log.push_str(&String::from_utf8_lossy(&out.stderr));
+    (out.status.success(), truncate(&log, 6000))
 }
 
 fn truncate(s: &str, max: usize) -> String { if s.len() > max { s[..max].to_string() } else { s.to_string() } }
 
-pub async fn install_provider(name: &str) -> InstallResult {
+fn map_apt(name: &str) -> Option<&'static str> {
+    match name {
+        "dig" | "nslookup" | "host" => Some("dnsutils"),
+        "whois" => Some("whois"),
+        "nmap" => Some("nmap"),
+        "curl" => Some("curl"),
+        "wget" => Some("wget"),
+        "git" => Some("git"),
+        "jq" => Some("jq"),
+        "tcpdump" => Some("tcpdump"),
+        "sqlmap" => Some("sqlmap"),
+        "nikto" => Some("nikto"),
+        "ffuf" => Some("ffuf"),
+        "gobuster" => Some("gobuster"),
+        "hydra" => Some("hydra"),
+        "john" => Some("john"),
+        "hashcat" => Some("hashcat"),
+        "masscan" => Some("masscan"),
+        "radare2" | "r2" => Some("radare2"),
+        "binwalk" => Some("binwalk"),
+        "smbclient" => Some("smbclient"),
+        "openssl" => Some("openssl"),
+        "python3" | "python" => Some("python3"),
+        "go" => Some("golang"),
+        "ruby" => Some("ruby"),
+        "netcat" | "nc" => Some("netcat-openbsd"),
+        "traceroute" => Some("traceroute"),
+        "tshark" | "wireshark" => Some("tshark"),
+        "aircrack-ng" | "airmon-ng" | "airodump-ng" | "aireplay-ng" => Some("aircrack-ng"),
+        "ldapsearch" => Some("ldap-utils"),
+        "snmpwalk" => Some("snmp"),
+        "rpcclient" => Some("smbclient"),
+        "xfreerdp" => Some("freerdp2-x11"),
+        "rdesktop" => Some("rdesktop"),
+        "nbtscan" => Some("nbtscan"),
+        "onesixtyone" => Some("onesixtyone"),
+        "ike-scan" => Some("ike-scan"),
+        "smtp-user-enum" => Some("smtp-user-enum"),
+        "dnsenum" => Some("dnsenum"),
+        "dnsrecon" => Some("dnsrecon"),
+        "fierce" => Some("fierce"),
+        "theharvester" => Some("theharvester"),
+        "wafw00f" => Some("wafw00f"),
+        "whatweb" => Some("whatweb"),
+        "dirsearch" => Some("dirsearch"),
+        "wpscan" => Some("wpscan"),
+        "commix" => Some("commix"),
+        "amass" => Some("amass"),
+        "zmap" => Some("zmap"),
+        "nasm" => Some("nasm"),
+        "gdb" => Some("gdb"),
+        "strace" => Some("strace"),
+        "ltrace" => Some("ltrace"),
+        "exiftool" => Some("libimage-exiftool-perl"),
+        "steghide" => Some("steghide"),
+        "secretsdump.py" | "impacket-secretsdump" => Some("impacket-scripts"),
+        "psexec.py" | "impacket-psexec" => Some("impacket-scripts"),
+        "wmiexec.py" | "impacket-wmiexec" => Some("impacket-scripts"),
+        "GetNPUsers.py" | "impacket-GetNPUsers" => Some("impacket-scripts"),
+        "GetUserSPNs.py" | "impacket-GetUserSPNs" => Some("impacket-scripts"),
+        "crackmapexec" | "cme" => Some("crackmapexec"),
+        "bloodhound-python" => Some("bloodhound.py"),
+        _ => None,
+    }
+}
+
+fn is_root() -> bool {
+    std::fs::read_to_string("/proc/self/status").ok().and_then(|s| s.lines().find(|l| l.starts_with("Uid:")).map(|l| l.split_whitespace().nth(1).unwrap_or("1").to_string())).map(|u| u == "0").unwrap_or(false)
+}
+
+fn build_install_command(pkg_manager: &str, pkg: &str, use_sudo: bool, has_password: bool) -> (String, Option<String>) {
+    let base = match pkg_manager {
+        "pacman" => format!("pacman -S --noconfirm --needed {}", pkg),
+        "apt" => format!("apt-get update && apt-get install -y {}", pkg),
+        _ => return (String::new(), Some(format!("Unsupported package manager: {}", pkg_manager))),
+    };
+    if is_root() {
+        return (base, None);
+    }
+    if !use_sudo {
+        return (String::new(), Some("Sudo is disabled. Enable sudo in settings or run 84N as root.".to_string()));
+    }
+    if has_password {
+        return (format!("sudo -S -p '' {}", base), None);
+    }
+    (format!("sudo {}", base), None)
+}
+
+pub async fn install_provider(name: &str, sudo_enabled: bool, sudo_password: Option<String>) -> InstallResult {
     let name = name.trim().to_string();
     if name.is_empty() {
         return InstallResult { name, status: "failed".into(), method: "none".into(), log: "empty name".into(), path: None };
@@ -218,76 +319,61 @@ pub async fn install_provider(name: &str) -> InstallResult {
 
     if let Ok(p) = which::which(&resolved).or_else(|_| which::which(&name)) {
         let path = p.to_string_lossy().to_string();
-        // ensure alias symlink if needed
-        if resolved != name && which::which(&name).is_err() {
-            let _ = run_cmd(&format!("ln -sf {} /usr/local/bin/{}", path, name)).await;
-        }
         let final_path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string()).or(Some(path));
         return InstallResult { name, status: "already_installed".into(), method: "existing".into(), log: "already present".into(), path: final_path };
     }
 
-    // 1) pacman mapping
-    if let Some(pkg) = map_pacman(&name) {
-        let (ok, log) = run_cmd(&format!("pacman -S --noconfirm --needed {}", pkg)).await;
-        if ok {
-            if resolved != name {
-                if let Ok(p) = which::which(&resolved) {
-                    let _ = run_cmd(&format!("ln -sf {} /usr/local/bin/{}", p.to_string_lossy(), name)).await;
-                }
-            }
-            let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
-            return InstallResult { name, status: "installed".into(), method: format!("pacman:{pkg}"), log, path };
-        }
+    let host = host_info();
+    let pkg_manager = host.get("pkg_manager").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
+    let pkg = match pkg_manager.as_str() {
+        "pacman" => map_pacman(&name).map(|s| s.to_string()),
+        "apt" => map_apt(&resolved).map(|s| s.to_string()).or_else(|| map_apt(&name).map(|s| s.to_string())),
+        _ => None,
+    };
+
+    let Some(pkg) = pkg else {
+        let hint = match pkg_manager.as_str() {
+            "pacman" => format!("No package mapping for '{}'. Try: sudo pacman -S --needed {}", name, name),
+            "apt" => format!("No package mapping for '{}'. Try: sudo apt-get install -y {}", name, name),
+            _ => format!("No package mapping for '{}'. Install manually on host and rescan.", name),
+        };
+        return InstallResult { name, status: "failed".into(), method: "unresolved".into(), log: hint, path: None };
+    };
+
+    let (cmd, err) = build_install_command(&pkg_manager, &pkg, sudo_enabled, sudo_password.as_ref().map(|s| !s.is_empty()).unwrap_or(false));
+    if let Some(e) = err {
+        return InstallResult { name, status: "failed".into(), method: format!("{}:{}", pkg_manager, pkg), log: e, path: None };
     }
 
-    // 2) direct pacman by name (try resolved)
-    let (ok, log1) = run_cmd(&format!("pacman -S --noconfirm --needed {} 2>&1", resolved)).await;
-    if ok {
-        if resolved != name {
-            if let Ok(p) = which::which(&resolved) {
-                let _ = run_cmd(&format!("ln -sf {} /usr/local/bin/{}", p.to_string_lossy(), name)).await;
-            }
-        }
-        let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
-        return InstallResult { name, status: "installed".into(), method: "pacman".into(), log: log1, path };
-    }
-
-    // 3) known release binary (ProjectDiscovery) - use resolved name
-    if let Some((repo, ver)) = pd_release(&resolved) {
-        let n = &resolved;
-        let cmd = format!(
-            "tmp=/tmp/{n}.zip && curl -fsSL https://github.com/{repo}/releases/download/v{ver}/{n}_{ver}_linux_amd64.zip -o $tmp && mkdir -p /tmp/{n} && unzip -o $tmp -d /tmp/{n} >/dev/null && bin=$(find /tmp/{n} -type f -name {n} | head -n1) && install -m 0755 \"$bin\" /usr/local/bin/{n} && rm -rf $tmp /tmp/{n}",
-            n=n, repo=repo, ver=ver
-        );
-        let (ok, log2) = run_cmd(&cmd).await;
-        if ok {
-            if resolved != name {
-                let _ = run_cmd(&format!("ln -sf /usr/local/bin/{} /usr/local/bin/{}", resolved, name)).await;
-            }
-            let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
-            return InstallResult { name, status: "installed".into(), method: format!("release:{repo}@{ver}"), log: format!("{log1}\n{log2}"), path };
-        }
-        return InstallResult { name, status: "failed".into(), method: format!("release:{repo}@{ver}"), log: format!("{log1}\n{log2}"), path: None };
-    }
-
-    // 4) pipx fallback
-    let (ok, log3) = run_cmd(&format!("command -v pipx >/dev/null && pipx install {} 2>&1", resolved)).await;
+    let (ok, log) = run_cmd(&cmd, sudo_password.as_deref()).await;
     if ok {
         let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
-        return InstallResult { name, status: "installed".into(), method: "pipx".into(), log: format!("{log1}\n{log3}"), path };
+        return InstallResult { name, status: "installed".into(), method: format!("{}:{}", pkg_manager, pkg), log, path };
     }
+    InstallResult { name, status: "failed".into(), method: format!("{}:{}", pkg_manager, pkg), log, path: None }
+}
 
-    InstallResult { name, status: "failed".into(), method: "unresolved".into(), log: format!("{log1}\n{log3}"), path: None }
+pub fn host_info() -> serde_json::Value {
+    let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
+    let id = os.lines().find(|l| l.starts_with("ID=")).map(|l| l.trim_start_matches("ID=").trim_matches('"').to_string()).unwrap_or_else(|| "unknown".into());
+    let like = os.lines().find(|l| l.starts_with("ID_LIKE=")).map(|l| l.trim_start_matches("ID_LIKE=").trim_matches('"').to_string()).unwrap_or_default();
+    let pkg_manager = if id == "arch" || like.contains("arch") { "pacman" }
+        else if id == "debian" || id == "ubuntu" || like.contains("debian") || like.contains("ubuntu") { "apt" }
+        else { "unknown" };
+    json!({"os_id": id, "os_like": like, "pkg_manager": pkg_manager, "mode": "host"})
 }
 
 pub fn provider_status(name: &str) -> serde_json::Value {
     let resolved = resolve_binary(name);
     let path = which::which(name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
+    let host = host_info();
     json!({
         "name": name,
         "binary": name,
         "resolved_binary": resolved,
         "status": if path.is_some() { "available" } else { "missing" },
         "path": path,
+        "pkg_manager": host.get("pkg_manager").cloned().unwrap_or(json!("unknown")),
+        "os_id": host.get("os_id").cloned().unwrap_or(json!("unknown")),
     })
 }

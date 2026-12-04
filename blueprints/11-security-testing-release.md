@@ -20,8 +20,8 @@
 |:---|:---|
 | Engine compile | `cd engine && cargo check -p e84n-api` |
 | UI build | `cd ui && npm run build` |
-| Docker build/run | `docker compose up --build -d` |
-| Health | `curl http://localhost:8411/healthz` |
+| Docker build/run | `./scripts/run-local.sh` |
+| Health | `curl http://127.0.0.1:8411/healthz` |
 | Provider probe | `POST /api/v1/providers/probe` |
 | Run smoke test | Execute known installed capability (e.g. `dig`) |
 | UI smoke | Verify dashboard/capability/providers/logs/reports on desktop and mobile widths |

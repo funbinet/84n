@@ -14,8 +14,8 @@
 | Storage | SQLite (rusqlite) | Local persistent state |
 | UI | React + TypeScript + Vite | Fast operator interface |
 | Styling | CSS (custom) | Strict design system implementation |
-| Packaging | Docker + Docker Compose | Reproducible Linux deployment |
-| Container base | Arch Linux | Rolling Linux runtime for tooling ecosystem |
+| Packaging | Docker + local run script | Reproducible Linux deployment |
+| Container base | Linux | Rolling Linux runtime for tooling ecosystem |
 
 ## Rationale
 
@@ -24,7 +24,7 @@
 | Rust engine | Strong control over process execution and low overhead. |
 | Axum/Tokio | Simple async HTTP/WS service with good performance. |
 | Vite/React | Fast build/dev loop and lightweight UI runtime. |
-| Docker-first | Consistent startup on Linux hosts. |
+| Local-first | Consistent startup on Linux hosts. |
 | Arch base | Linux-native package ecosystem and flexible tool installation. |
 
 ## Dependencies (High Level)
@@ -43,7 +43,7 @@
 
 ```bash
 # full stack
-docker compose up --build -d
+./scripts/run-local.sh
 
 # engine check
 cd engine && cargo check -p e84n-api

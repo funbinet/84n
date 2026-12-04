@@ -6,14 +6,14 @@
 
 ## What 84N Is
 
-**84N** is a Linux-first security operations platform. It combines a Rust execution engine, a Vite + React operator interface, and a Docker-first Arch Linux runtime to run catalog-driven security capabilities with live output, provider awareness, and report persistence.
+**84N** is a Linux-first security operations platform. It combines a Rust execution engine, a Vite + React operator interface, and a Local-first Linux runtime to run catalog-driven security capabilities with live output, provider awareness, and report persistence.
 
 ## Design Goals
 
 | Goal | Meaning |
 |:---|:---|
 | Fast | Low-overhead UI and engine, direct run streaming, minimal runtime layers. |
-| Portable | Docker-first deployment on Linux hosts. |
+| Portable | Local-first deployment on Linux hosts. |
 | Operational | Clear capability selection, input validation, execution logs, and structured outputs. |
 | Reliable | Argv-only execution, explicit provider resolution, persistent run/report storage. |
 | Consistent | Strict 84N design system and predictable screen structure. |
@@ -33,7 +33,7 @@
 | Item | Value |
 |:---|:---|
 | Platform | Linux (Docker-capable host) |
-| Container base | Arch Linux |
+| Container base | Linux |
 | UI/Engine port | `8411` |
 | UI | Vite + React + TypeScript |
 | Engine | Rust + Axum + Tokio |
@@ -45,10 +45,10 @@
 ```bash
 git clone https://github.com/funbinet/84n.git
 cd 84n
-docker compose up --build -d
+./scripts/run-local.sh
 ```
 
-Open `http://localhost:8411`.
+Open `http://127.0.0.1:8411`.
 
 ## Blueprint Index
 

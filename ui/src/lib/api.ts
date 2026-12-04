@@ -14,6 +14,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 
 export const api = {
   systemInfo: () => request<any>("/api/v1/system/info"),
+  hostInfo: () => request<any>("/api/v1/system/host"),
   phases: () => request<PhaseSummary[]>("/api/v1/phases"),
   phaseAvailability: () => request<any[]>("/api/v1/system/phase-availability"),
   capabilities: (phase?: string) => request<CapabilitySummary[]>(`/api/v1/capabilities${phase ? `?phase=${encodeURIComponent(phase)}` : ""}`),

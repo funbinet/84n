@@ -48,8 +48,8 @@ async fn main() -> anyhow::Result<()> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    let bind = std::env::var("E84N_BIND").unwrap_or_else(|_| "0.0.0.0:8411".to_string());
-    let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+    let bind = std::env::var("E84N_BIND").unwrap_or_else(|_| "127.0.0.1:8411".to_string());
+    let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let db_path = std::env::var("E84N_DB_PATH").unwrap_or_else(|_| format!("{}/db/84n.db", data_dir));
     let catalog_path = resolve_catalog_path();
     let catalog = Arc::new(Catalog::load_from_file(&catalog_path)?);
@@ -57,10 +57,28 @@ async fn main() -> anyhow::Result<()> {
     let jobs = JobManager::new(catalog.clone(), storage.clone());
     tracing::info!("loaded catalog: {} capabilities", catalog.capabilities().len());
 
+    // host mode: ensure local dirs and unpack bundled wordlists if needed
+    let wl_dir = std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| format!("{}/wordlists", data_dir));
+    let _ = std::fs::create_dir_all(&wl_dir);
+    let wl_empty = std::fs::read_dir(&wl_dir).map(|mut d| d.next().is_none()).unwrap_or(true);
+    if wl_empty {
+        for z in ["deploy/wordlists.zip", "assets/wordlists.zip"] {
+            let zp = std::path::Path::new(z);
+            if zp.exists() {
+                let _ = std::process::Command::new("sh").arg("-lc").arg(format!(
+                    "mkdir -p '{wl}' && unzip -oq '{}' -d /tmp/84n-wl-unpack && if [ -d /tmp/84n-wl-unpack/84n-wl ]; then cp -a /tmp/84n-wl-unpack/84n-wl/. '{wl}/'; else cp -a /tmp/84n-wl-unpack/. '{wl}/'; fi && rm -rf /tmp/84n-wl-unpack",
+                    z, wl=wl_dir
+                )).output();
+                break;
+            }
+        }
+    }
+
     let state = AppState { catalog, storage, jobs };
 
     let api = Router::new()
         .route("/system/info", get(system_info))
+        .route("/system/host", get(system_host))
         .route("/system/phase-availability", get(phase_availability))
         .route("/phases", get(phases))
         .route("/capabilities", get(capabilities))
@@ -114,6 +132,7 @@ async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn system_info(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.system_info()) }
+async fn system_host() -> impl IntoResponse { Json(providers::host_info()) }
 async fn phase_availability(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phase_availability()) }
 async fn phases(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phases()) }
 async fn capabilities(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.capabilities()) }
@@ -241,7 +260,7 @@ async fn save_report(Path(id): Path<String>, State(state): State<AppState>, Json
     let Some(result) = state.jobs.get_result(&id).await else {
         return err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found");
     };
-    let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+    let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let settings = state.storage.get_settings().unwrap_or(serde_json::json!({}));
     let report_root = settings.get("report_dir").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
         .map(|s| s.to_string())
@@ -377,7 +396,11 @@ struct InstallProviderReq { name: String }
 async fn install_provider(State(state): State<AppState>, Json(body): Json<InstallProviderReq>) -> impl IntoResponse {
     let name = body.name.trim().to_string();
     if name.is_empty() { return err(StatusCode::BAD_REQUEST, "VALIDATION", "name required"); }
-    let r = providers::install_provider(&name).await;
+    let settings = state.storage.get_settings().unwrap_or(serde_json::json!({}));
+    // read raw sudo password (get_settings masks it)
+    let sudo_enabled = state.storage.get_setting_raw("sudo_enabled").ok().flatten().and_then(|v| v.as_bool()).unwrap_or(false);
+    let sudo_password = state.storage.get_setting_raw("sudo_password").ok().flatten().and_then(|v| v.as_str().map(|s| s.to_string())).filter(|s| !s.is_empty());
+    let r = providers::install_provider(&name, sudo_enabled, sudo_password).await;
     let _ = state.storage.set_setting(&format!("provider_install_{}", r.name), &serde_json::json!({"status":r.status,"method":r.method,"log":r.log,"path":r.path}));
     (StatusCode::OK, Json(json!({"name":r.name,"status":r.status,"method":r.method,"log":r.log,"path":r.path}))).into_response()
 }
@@ -415,7 +438,7 @@ fn err(status: StatusCode, code: &str, message: &str) -> axum::response::Respons
 
 fn resolve_catalog_path() -> PathBuf {
     if let Ok(p) = std::env::var("E84N_CATALOG_PATH") { return PathBuf::from(p); }
-    for c in ["/app/catalog/capabilities.toml", "engine/catalog/capabilities.toml", "catalog/capabilities.toml", "../catalog/capabilities.toml"] {
+    for c in ["engine/catalog/capabilities.toml", "catalog/capabilities.toml", "../catalog/capabilities.toml", "/app/catalog/capabilities.toml"] {
         let p = PathBuf::from(c);
         if p.exists() { return p; }
     }
@@ -424,7 +447,7 @@ fn resolve_catalog_path() -> PathBuf {
 
 fn resolve_ui_dir() -> PathBuf {
     if let Ok(p) = std::env::var("E84N_UI_DIR") { return PathBuf::from(p); }
-    for c in ["/app/ui/dist", "ui/dist", "../ui/dist"] {
+    for c in ["ui/dist", "../ui/dist", "dist", "/app/ui/dist"] {
         let p = PathBuf::from(c);
         if p.exists() { return p; }
     }

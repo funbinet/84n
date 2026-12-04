@@ -131,7 +131,21 @@ impl Storage {
         }
         if !obj.contains_key("theme_mode") { obj.insert("theme_mode".into(), serde_json::json!("dark")); }
         if !obj.contains_key("autosave_reports") { obj.insert("autosave_reports".into(), serde_json::json!(false)); }
+        if !obj.contains_key("sudo_enabled") { obj.insert("sudo_enabled".into(), serde_json::json!(false)); }
+        let has_sudo_pw = obj.get("sudo_password").and_then(|v| v.as_str()).map(|v| !v.is_empty()).unwrap_or(false);
+        obj.insert("sudo_password_set".into(), serde_json::json!(has_sudo_pw));
+        obj.remove("sudo_password"); // never return secret
         Ok(serde_json::Value::Object(obj))
+    }
+
+    pub fn get_setting_raw(&self, key: &str) -> Result<Option<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT value_json FROM settings WHERE key=?1")?;
+        let mut rows = stmt.query([key])?;
+        if let Some(row) = rows.next()? {
+            let v: String = row.get(0)?;
+            Ok(Some(serde_json::from_str(&v).unwrap_or(serde_json::Value::String(v))))
+        } else { Ok(None) }
     }
 
     pub fn insert_report(&self, report: &serde_json::Value) -> Result<()> {

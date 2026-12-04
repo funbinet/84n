@@ -2,50 +2,43 @@
   <img src="84n-white.png" alt="84N" width="360" />
 </p>
 
-# 84N Blueprint 10 - Docker and Portability
+# 84N Blueprint 10 - Local Runtime and Portability
 
 ## Deployment Model
 
-84N is Docker-first for Linux hosts.
+84N runs locally as a web app on Linux (host tools mode).
 
 ```bash
-docker compose up --build -d
+./scripts/run-local.sh
 ```
 
-## Container
+## Runtime
 
 | Item | Value |
 |:---|:---|
-| Base image | Arch Linux |
-| Exposed port | `8411` |
-| Healthcheck | `GET /healthz` |
-| Entrypoint | `84n-entrypoint` |
-| Command | `84n-engine` |
+| Mode | Host tools |
+| Bind | `127.0.0.1:8411` (default) |
+| Engine | Native Rust binary (`e84n-api`) |
+| UI | Built Vite assets served by engine |
+| Tool source | Host PATH / host package manager |
 
-## Build Stages
+## OS Support (Install Helpers)
 
-1. UI build stage (Node) builds Vite app.
-2. Engine build stage (Rust) builds `e84n-api`.
-3. Runtime stage (Arch) installs runtime packages, copies engine/UI/catalog/assets, configures entrypoint.
+| OS | Package Manager |
+|:---|:---|
+| Arch Linux | `pacman` |
+| Debian/Ubuntu | `apt-get` |
 
-## Runtime Directories
+## Data/Wordlists
 
 | Path | Purpose |
 |:---|:---|
-| `/app/data` | Persistent state (mounted volume) |
-| `/app/catalog` | Capability catalog |
-| `/app/ui/dist` | Built UI assets |
-| `/app/wordlists` | Wordlists (unpacked from bundled zip) |
+| `./data` | Local data root |
+| `./data/wordlists` | Wordlists (auto-unpacked from `deploy/wordlists.zip`) |
+| `./data/reports` | Reports |
+| `./data/db` | SQLite DB |
 
-## Wordlists
+## Notes
 
-- `deploy/wordlists.zip` is copied into the image.
-- Entrypoint unpacks it into `E84N_WORDLISTS_DIR` when empty.
-- This keeps required `{wl:...}` paths available at runtime.
-
-## Portability Notes
-
-- Target platform is Linux with Docker.
-- Tool availability depends on installed binaries and provider mappings.
-- Arch base supports pacman-based installs; some tools require release binaries or additional manifests.
-- For offline/restricted environments, prebuilt images and preinstalled tools are recommended.
+- Docker/Arch container runtime is removed from the default project path.
+- Sudo is optional and only used when enabled in settings for install commands that require privileges.

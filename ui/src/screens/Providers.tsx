@@ -10,6 +10,7 @@ export function Providers() {
   const [providers, setProviders] = useState<any[]>([]);
   const [creds, setCreds] = useState<any[]>([]);
   const [info, setInfo] = useState<any>(null);
+  const [host, setHost] = useState<any>(null);
   const [phaseAvailData, setPhaseAvailData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [listOpen, setListOpen] = useState(true);
@@ -20,6 +21,7 @@ export function Providers() {
 
   async function loadAll() {
     try { setInfo(await api.systemInfo()); } catch {}
+    try { setHost(await api.hostInfo()); } catch {}
     try { setProviders(await api.getProviders()); } catch { try { setProviders(await api.probeProviders()); } catch {} }
     try { setCreds(await api.credentials()); } catch {}
     try { setPhaseAvailData(await api.phaseAvailability()); } catch {}
@@ -71,6 +73,7 @@ export function Providers() {
       <section className="panel seg">
         <div className="seg-title">PROVIDERS</div>
         <div className="seg-divider" />
+        <div className="cap-meta" style={{marginBottom:12}}>{host ? `HOST: ${String(host.os_id||"").toUpperCase()} / PKG: ${String(host.pkg_manager||"").toUpperCase()}` : "HOST MODE"}</div>
         <div className="actions" style={{justifyContent:"center", marginTop:0, marginBottom:12}}>
           <button className="btn icon-action" onClick={() => setListOpen(v=>!v)} title={listOpen?"COLLAPSE":"EXPAND"} aria-label="TOGGLE LIST">
             {listOpen ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}

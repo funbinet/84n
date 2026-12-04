@@ -140,7 +140,16 @@ export function App() {
               </label>
               <label className="drop-field">
                 <span>BIND</span>
-                <input value={settings.bind || "0.0.0.0:8411"} onChange={(e) => setSettings({ ...settings, bind: e.target.value })} onBlur={(e) => patchSetting("bind", e.target.value)} />
+                <input value={settings.bind || "127.0.0.1:8411"} onChange={(e) => setSettings({ ...settings, bind: e.target.value })} onBlur={(e) => patchSetting("bind", e.target.value)} />
+              </label>
+              <div className="drop-section">SUDO (HOST INSTALLS)</div>
+              <div className="drop-row">
+                <span>USE SUDO</span>
+                <button className="toggle-btn" onClick={() => patchSetting("sudo_enabled", !settings.sudo_enabled)}>{settings.sudo_enabled ? "ON" : "OFF"}</button>
+              </div>
+              <label className="drop-field">
+                <span>SUDO PASSWORD {settings.sudo_password_set ? "(SET)" : "(NOT SET)"}</span>
+                <input type="password" value={settings.sudo_password || ""} placeholder={settings.sudo_password_set ? "********" : "ENTER PASSWORD"} onChange={(e) => setSettings({ ...settings, sudo_password: e.target.value })} onBlur={(e) => { if (e.target.value) patchSetting("sudo_password", e.target.value); }} />
               </label>
             </div>
           )}

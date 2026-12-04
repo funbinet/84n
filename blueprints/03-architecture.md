@@ -31,7 +31,7 @@
                 │ argv-only subprocess (no shell command strings)
                 ▼
 ┌──────────────────────────────────────────────────────────────┐
-│ Arch Linux container runtime                                  │
+│ Host Linux runtime                                  │
 │ system packages + installed provider binaries + wordlists    │
 └──────────────────────────────────────────────────────────────┘
 ```

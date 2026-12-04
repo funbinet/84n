@@ -48,7 +48,7 @@ pub fn plan_operation(
 
     let artifacts_dir = std::env::var("E84N_DATA_DIR")
         .map(|d| format!("{}/artifacts", d))
-        .unwrap_or_else(|_| "/app/data/artifacts".to_string());
+        .unwrap_or_else(|_| "./data/artifacts".to_string());
 
     let mut argv = Vec::with_capacity(op.args.len());
     for arg in &op.args {
@@ -88,7 +88,7 @@ fn resolve_wordlist_token(value: &str) -> Result<String> {
         return Ok(value.to_string());
     }
     let mut out = value.to_string();
-    let base = std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| "/app/wordlists".to_string());
+    let base = std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| "./data/wordlists".to_string());
     while let Some(start) = out.find("{wl:") {
         let end = out[start..]
             .find('}')
