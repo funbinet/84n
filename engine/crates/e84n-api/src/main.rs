@@ -48,7 +48,7 @@ async fn main() -> anyhow::Result<()> {
         .with(tracing_subscriber::fmt::layer())
         .init();
 
-    let bind = std::env::var("E84N_BIND").unwrap_or_else(|_| "127.0.0.1:8411".to_string());
+    let bind = std::env::var("E84N_BIND").unwrap_or_else(|_| "0.0.0.0:8411".to_string());
     let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let db_path = std::env::var("E84N_DB_PATH").unwrap_or_else(|_| format!("{}/db/84n.db", data_dir));
     let catalog_path = resolve_catalog_path();
@@ -132,7 +132,10 @@ async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn system_info(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.system_info()) }
-async fn system_host() -> impl IntoResponse { Json(providers::host_info()) }
+async fn system_host(State(state): State<AppState>) -> impl IntoResponse {
+    let os = state.storage.get_setting_raw("host_os").ok().flatten().and_then(|v| v.as_str().map(|s| s.to_string()));
+    Json(providers::host_info_with_override(os.as_deref()))
+}
 async fn phase_availability(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phase_availability()) }
 async fn phases(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phases()) }
 async fn capabilities(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.capabilities()) }
@@ -400,7 +403,8 @@ async fn install_provider(State(state): State<AppState>, Json(body): Json<Instal
     // read raw sudo password (get_settings masks it)
     let sudo_enabled = state.storage.get_setting_raw("sudo_enabled").ok().flatten().and_then(|v| v.as_bool()).unwrap_or(false);
     let sudo_password = state.storage.get_setting_raw("sudo_password").ok().flatten().and_then(|v| v.as_str().map(|s| s.to_string())).filter(|s| !s.is_empty());
-    let r = providers::install_provider(&name, sudo_enabled, sudo_password).await;
+    let host_os = state.storage.get_setting_raw("host_os").ok().flatten().and_then(|v| v.as_str().map(|s| s.to_string()));
+    let r = providers::install_provider(&name, sudo_enabled, sudo_password, host_os.as_deref()).await;
     let _ = state.storage.set_setting(&format!("provider_install_{}", r.name), &serde_json::json!({"status":r.status,"method":r.method,"log":r.log,"path":r.path}));
     (StatusCode::OK, Json(json!({"name":r.name,"status":r.status,"method":r.method,"log":r.log,"path":r.path}))).into_response()
 }

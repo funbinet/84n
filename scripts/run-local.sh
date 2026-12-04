@@ -5,7 +5,7 @@ cd "$ROOT"
 
 export E84N_DATA_DIR="${E84N_DATA_DIR:-$ROOT/data}"
 export E84N_WORDLISTS_DIR="${E84N_WORDLISTS_DIR:-$E84N_DATA_DIR/wordlists}"
-export E84N_BIND="${E84N_BIND:-127.0.0.1:8411}"
+export E84N_BIND="${E84N_BIND:-0.0.0.0:8411}"
 
 mkdir -p "$E84N_DATA_DIR/db" "$E84N_DATA_DIR/reports" "$E84N_DATA_DIR/artifacts" "$E84N_WORDLISTS_DIR"
 

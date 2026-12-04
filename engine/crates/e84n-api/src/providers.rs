@@ -310,7 +310,7 @@ fn build_install_command(pkg_manager: &str, pkg: &str, use_sudo: bool, has_passw
     (format!("sudo {}", base), None)
 }
 
-pub async fn install_provider(name: &str, sudo_enabled: bool, sudo_password: Option<String>) -> InstallResult {
+pub async fn install_provider(name: &str, sudo_enabled: bool, sudo_password: Option<String>, host_os_override: Option<&str>) -> InstallResult {
     let name = name.trim().to_string();
     if name.is_empty() {
         return InstallResult { name, status: "failed".into(), method: "none".into(), log: "empty name".into(), path: None };
@@ -323,7 +323,7 @@ pub async fn install_provider(name: &str, sudo_enabled: bool, sudo_password: Opt
         return InstallResult { name, status: "already_installed".into(), method: "existing".into(), log: "already present".into(), path: final_path };
     }
 
-    let host = host_info();
+    let host = host_info_with_override(host_os_override);
     let pkg_manager = host.get("pkg_manager").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
     let pkg = match pkg_manager.as_str() {
         "pacman" => map_pacman(&name).map(|s| s.to_string()),
@@ -353,14 +353,25 @@ pub async fn install_provider(name: &str, sudo_enabled: bool, sudo_password: Opt
     InstallResult { name, status: "failed".into(), method: format!("{}:{}", pkg_manager, pkg), log, path: None }
 }
 
-pub fn host_info() -> serde_json::Value {
+pub fn host_info_with_override(override_os: Option<&str>) -> serde_json::Value {
     let os = std::fs::read_to_string("/etc/os-release").unwrap_or_default();
-    let id = os.lines().find(|l| l.starts_with("ID=")).map(|l| l.trim_start_matches("ID=").trim_matches('"').to_string()).unwrap_or_else(|| "unknown".into());
+    let detected = os.lines().find(|l| l.starts_with("ID=")).map(|l| l.trim_start_matches("ID=").trim_matches('"').to_string()).unwrap_or_else(|| "unknown".into());
     let like = os.lines().find(|l| l.starts_with("ID_LIKE=")).map(|l| l.trim_start_matches("ID_LIKE=").trim_matches('"').to_string()).unwrap_or_default();
-    let pkg_manager = if id == "arch" || like.contains("arch") { "pacman" }
-        else if id == "debian" || id == "ubuntu" || like.contains("debian") || like.contains("ubuntu") { "apt" }
+    let id = match override_os.unwrap_or("auto") {
+        "arch" => "arch".to_string(),
+        "debian" | "ubuntu" => "debian".to_string(),
+        _ => detected.clone(),
+    };
+    let pkg_manager = if id == "arch" || like.contains("arch") && override_os.unwrap_or("auto") == "auto" { "pacman" }
+        else if id == "debian" || id == "ubuntu" { "apt" }
+        else if detected == "arch" || like.contains("arch") { "pacman" }
+        else if detected == "debian" || detected == "ubuntu" || like.contains("debian") || like.contains("ubuntu") { "apt" }
         else { "unknown" };
-    json!({"os_id": id, "os_like": like, "pkg_manager": pkg_manager, "mode": "host"})
+    json!({"os_id": id, "detected_os": detected, "os_like": like, "pkg_manager": pkg_manager, "mode": "host", "os_override": override_os.unwrap_or("auto")})
+}
+
+pub fn host_info() -> serde_json::Value {
+    host_info_with_override(None)
 }
 
 pub fn provider_status(name: &str) -> serde_json::Value {

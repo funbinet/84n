@@ -142,6 +142,15 @@ export function App() {
                 <span>BIND</span>
                 <input value={settings.bind || "127.0.0.1:8411"} onChange={(e) => setSettings({ ...settings, bind: e.target.value })} onBlur={(e) => patchSetting("bind", e.target.value)} />
               </label>
+              <div className="drop-section">HOST</div>
+              <label className="drop-field">
+                <span>OS (PACKAGE MANAGER)</span>
+                <select value={settings.host_os || "auto"} onChange={(e) => { setSettings({ ...settings, host_os: e.target.value }); patchSetting("host_os", e.target.value); }}>
+                  <option value="auto">AUTO DETECT</option>
+                  <option value="arch">ARCH (PACMAN)</option>
+                  <option value="debian">DEBIAN/UBUNTU (APT)</option>
+                </select>
+              </label>
               <div className="drop-section">SUDO (HOST INSTALLS)</div>
               <div className="drop-row">
                 <span>USE SUDO</span>
