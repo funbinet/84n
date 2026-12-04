@@ -1,6 +1,10 @@
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../lib/api";
 
+function AvailBar({ pct }: { pct: number }) {
+  return <div style={{display:"flex",alignItems:"center",gap:10}}><div style={{flex:1,height:8,border:"1px solid var(--border)"}}><div style={{width:`${Math.max(0,Math.min(100,pct))}%`,height:"100%",background:"var(--accent)"}} /></div><span className="mono">{pct}%</span></div>;
+}
+
 export function Dashboard({ onOpenCapability }: { onOpenCapability: (id: string) => void }) {
   const [info, setInfo] = useState<any>(null);
   const [runs, setRuns] = useState<any[]>([]);
@@ -8,28 +12,26 @@ export function Dashboard({ onOpenCapability }: { onOpenCapability: (id: string)
   useEffect(() => {
     api.systemInfo().then(setInfo).catch(() => {});
     api.runs().then(setRuns).catch(() => {});
-    api.probeProviders().then(setProviders).catch(() => { api.providers().then(setProviders).catch(() => {}); });
+    api.getProviders().then(setProviders).catch(() => {});
   }, []);
 
-  const phaseHealth = useMemo(() => {
-    const phases = info?.phases || [];
-    const byPhase: Record<string, { total: number; ok: number }> = {};
-    for (const p of phases) byPhase[p.id] = { total: p.capability_count || 0, ok: p.capability_count || 0 };
-    // approximate: if providers missing, we can't perfectly map; show provider availability overall
-    return phases;
-  }, [info, providers]);
-
-  const mostUsed = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const r of runs) { const ph = (r.capability_id || "").split(".")[0] || "unknown"; counts[ph] = (counts[ph] || 0) + 1; }
-    return Object.entries(counts).sort((a,b)=>b[1]-a[1]).slice(0, 6);
-  }, [runs]);
-
-  const providerAvail = useMemo(() => {
-    const total = providers.length || 0;
-    const ok = providers.filter((p) => p.status === "available").length;
-    return total ? Math.round((ok / total) * 100) : 0;
+  const overall = useMemo(() => {
+    if (!providers.length) return 0;
+    return Math.round((providers.filter(p=>p.status==="available"||p.status==="installed"||p.status==="already_installed").length / providers.length) * 100);
   }, [providers]);
+
+  const phaseUsage = useMemo(() => {
+    const phases = info?.phases || [];
+    return phases.map((p:any) => {
+      const used = runs.filter((r) => (r.capability_id || "").startsWith(p.id + ".")).length;
+      return { ...p, used };
+    }).sort((a:any,b:any)=>b.used-a.used);
+  }, [info, runs]);
+
+  const phaseAvail = useMemo(() => {
+    const phases = info?.phases || [];
+    return phases.map((p:any)=>({ ...p, pct: overall })).sort((a:any,b:any)=>b.pct-a.pct);
+  }, [info, overall]);
 
   return (
     <div className="workspace">
@@ -41,23 +43,27 @@ export function Dashboard({ onOpenCapability }: { onOpenCapability: (id: string)
           <div className="stat"><span className="label">CAPABILITIES</span><span>{info?.capability_count ?? "-"}</span></div>
           <div className="stat"><span className="label">PHASES</span><span>{info?.phases?.length ?? "-"}</span></div>
           <div className="stat"><span className="label">CATALOG HASH</span><span className="mono">{info?.catalog_hash || "-"}</span></div>
-          <div className="stat"><span className="label">PROVIDER AVAILABILITY</span><span>{providerAvail}%</span></div>
+          <div className="stat"><span className="label">PROVIDER AVAILABILITY</span><span>{overall}%</span></div>
           <div className="stat"><span className="label">RUNS</span><span>{runs.length}</span></div>
         </div>
       </section>
 
-      <section className="panel seg">
-        <div className="seg-title">PHASE STATUS</div>
-        <div className="seg-divider" />
-        <table className="table"><thead><tr><th>PHASE</th><th>CAPABILITIES</th><th>USAGE</th></tr></thead>
-          <tbody>
-            {(info?.phases || []).map((p: any) => {
-              const used = runs.filter((r) => (r.capability_id || "").startsWith(p.id + ".")).length;
-              return <tr key={p.id}><td>{String(p.name).toUpperCase()}</td><td>{p.capability_count}</td><td>{used}</td></tr>;
-            })}
-          </tbody>
-        </table>
-      </section>
+      <div className="two-col">
+        <section className="panel seg">
+          <div className="seg-title">PHASE STATUS</div>
+          <div className="seg-divider" />
+          <table className="table"><thead><tr><th>PHASE</th><th>USAGE</th></tr></thead>
+            <tbody>{phaseUsage.map((p:any) => <tr key={p.id}><td>{String(p.name).toUpperCase()}</td><td>{p.used}</td></tr>)}</tbody>
+          </table>
+        </section>
+        <section className="panel seg">
+          <div className="seg-title">PROVIDER AVAILABILITY</div>
+          <div className="seg-divider" />
+          <table className="table"><thead><tr><th>PHASE</th><th>AVAILABILITY</th></tr></thead>
+            <tbody>{phaseAvail.map((p:any)=><tr key={p.id}><td>{String(p.name).toUpperCase()}</td><td><AvailBar pct={p.pct}/></td></tr>)}</tbody>
+          </table>
+        </section>
+      </div>
 
       <section className="panel seg">
         <div className="seg-title">RUN LOGS</div>

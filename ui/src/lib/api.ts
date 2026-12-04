@@ -32,6 +32,7 @@ export const api = {
   settings: () => request<any>("/api/v1/settings"),
   patchSettings: (body: any) => request<any>("/api/v1/settings", { method: "PATCH", body: JSON.stringify(body) }),
   providers: () => request<any[]>("/api/v1/providers"),
+  getProviders: () => request<any[]>("/api/v1/providers"),
   probeProviders: () => request<any[]>("/api/v1/providers/probe", { method: "POST" }),
   installProvider: (name: string) => request<any>("/api/v1/providers/install", { method: "POST", body: JSON.stringify({ name }) }),
   credentials: () => request<any[]>("/api/v1/credentials"),

@@ -1,0 +1,128 @@
+use serde_json::json;
+use std::process::Stdio;
+use tokio::process::Command;
+
+#[derive(Clone, Debug)]
+pub struct InstallResult {
+    pub name: String,
+    pub status: String,
+    pub method: String,
+    pub log: String,
+    pub path: Option<String>,
+}
+
+fn map_pacman(name: &str) -> Option<&'static str> {
+    match name {
+        "dig" | "nslookup" | "host" => Some("bind"),
+        "whois" => Some("whois"),
+        "nmap" => Some("nmap"),
+        "curl" => Some("curl"),
+        "wget" => Some("wget"),
+        "git" => Some("git"),
+        "jq" => Some("jq"),
+        "tcpdump" => Some("tcpdump"),
+        "sqlmap" => Some("sqlmap"),
+        "nikto" => Some("nikto"),
+        "ffuf" => Some("ffuf"),
+        "gobuster" => Some("gobuster"),
+        "hydra" => Some("hydra"),
+        "john" => Some("john"),
+        "hashcat" => Some("hashcat"),
+        "masscan" => Some("masscan"),
+        "radare2" | "r2" => Some("radare2"),
+        "binwalk" => Some("binwalk"),
+        "smbclient" => Some("smbclient"),
+        "openssl" => Some("openssl"),
+        "python3" | "python" => Some("python"),
+        "go" => Some("go"),
+        "ruby" => Some("ruby"),
+        _ => None,
+    }
+}
+
+fn pd_release(name: &str) -> Option<(&'static str, &'static str)> {
+    // (repo, version) - known ProjectDiscovery tools
+    match name {
+        "subfinder" => Some(("projectdiscovery/subfinder", "2.6.6")),
+        "httpx" => Some(("projectdiscovery/httpx", "1.6.9")),
+        "nuclei" => Some(("projectdiscovery/nuclei", "3.3.2")),
+        "dnsx" => Some(("projectdiscovery/dnsx", "1.2.1")),
+        "naabu" => Some(("projectdiscovery/naabu", "2.3.3")),
+        "katana" => Some(("projectdiscovery/katana", "1.1.0")),
+        _ => None,
+    }
+}
+
+async fn run_cmd(cmd: &str) -> (bool, String) {
+    let out = Command::new("sh").arg("-lc").arg(cmd).stdout(Stdio::piped()).stderr(Stdio::piped()).output().await;
+    match out {
+        Ok(o) => {
+            let mut log = String::from_utf8_lossy(&o.stdout).to_string();
+            log.push_str(&String::from_utf8_lossy(&o.stderr));
+            (o.status.success(), truncate(&log, 6000))
+        }
+        Err(e) => (false, format!("spawn error: {e}")),
+    }
+}
+
+fn truncate(s: &str, max: usize) -> String { if s.len() > max { s[..max].to_string() } else { s.to_string() } }
+
+pub async fn install_provider(name: &str) -> InstallResult {
+    let name = name.trim().to_string();
+    if name.is_empty() {
+        return InstallResult { name, status: "failed".into(), method: "none".into(), log: "empty name".into(), path: None };
+    }
+
+    if let Ok(p) = which::which(&name) {
+        return InstallResult { name: name.clone(), status: "already_installed".into(), method: "existing".into(), log: "already present".into(), path: Some(p.to_string_lossy().to_string()) };
+    }
+
+    // 1) pacman mapping
+    if let Some(pkg) = map_pacman(&name) {
+        let (ok, log) = run_cmd(&format!("pacman -S --noconfirm --needed {}", pkg)).await;
+        if ok {
+            let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+            return InstallResult { name, status: "installed".into(), method: format!("pacman:{pkg}"), log, path };
+        }
+    }
+
+    // 2) direct pacman by name
+    let (ok, log1) = run_cmd(&format!("pacman -S --noconfirm --needed {} 2>&1", name)).await;
+    if ok {
+        let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+        return InstallResult { name, status: "installed".into(), method: "pacman".into(), log: log1, path };
+    }
+
+    // 3) known release binary (ProjectDiscovery)
+    if let Some((repo, ver)) = pd_release(&name) {
+        let cmd = format!(
+            "tmp=/tmp/{n}.zip && curl -fsSL https://github.com/{repo}/releases/download/v{ver}/{n}_{ver}_linux_amd64.zip -o $tmp && mkdir -p /tmp/{n} && unzip -o $tmp -d /tmp/{n} >/dev/null && bin=$(find /tmp/{n} -type f -name {n} | head -n1) && install -m 0755 \"$bin\" /usr/local/bin/{n} && rm -rf $tmp /tmp/{n}",
+            n=name, repo=repo, ver=ver
+        );
+        let (ok, log2) = run_cmd(&cmd).await;
+        if ok {
+            let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+            return InstallResult { name, status: "installed".into(), method: format!("release:{repo}@{ver}"), log: format!("{log1}\n{log2}"), path };
+        }
+        return InstallResult { name, status: "failed".into(), method: format!("release:{repo}@{ver}"), log: format!("{log1}\n{log2}"), path: None };
+    }
+
+    // 4) pipx fallback
+    let (ok, log3) = run_cmd(&format!("command -v pipx >/dev/null && pipx install {} 2>&1", name)).await;
+    if ok {
+        let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+        return InstallResult { name, status: "installed".into(), method: "pipx".into(), log: format!("{log1}\n{log3}"), path };
+    }
+
+    InstallResult { name, status: "failed".into(), method: "unresolved".into(), log: format!("{log1}\n{log3}"), path: None }
+}
+
+pub fn provider_status(name: &str) -> serde_json::Value {
+    let path = which::which(name).ok().map(|p| p.to_string_lossy().to_string());
+    json!({
+        "name": name,
+        "binary": name,
+        "status": if path.is_some() { "available" } else { "missing" },
+        "path": path,
+    })
+}

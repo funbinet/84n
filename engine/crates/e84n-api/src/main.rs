@@ -1,4 +1,5 @@
 mod jobs;
+mod providers;
 
 use axum::{
     extract::{Path, Query, State, ws::{WebSocket, WebSocketUpgrade, Message}},
@@ -323,7 +324,16 @@ async fn patch_settings(State(state): State<AppState>, Json(body): Json<serde_js
     get_settings(State(state)).await.into_response()
 }
 
-async fn get_providers() -> impl IntoResponse { Json(json!([])) }
+async fn get_providers(State(state): State<AppState>) -> impl IntoResponse {
+    let mut bins = std::collections::BTreeSet::new();
+    for c in state.catalog.capabilities() {
+        if let Some(detail) = state.catalog.capability(&c.id) {
+            for op in &detail.operations { bins.insert(op.binary.clone()); }
+        }
+    }
+    let out: Vec<_> = bins.into_iter().map(|b| providers::provider_status(&b)).collect();
+    (StatusCode::OK, Json(json!(out))).into_response()
+}
 
 async fn probe_providers(State(state): State<AppState>) -> impl IntoResponse {
     let mut bins = std::collections::BTreeSet::new();
@@ -334,8 +344,7 @@ async fn probe_providers(State(state): State<AppState>) -> impl IntoResponse {
     }
     let mut out = Vec::new();
     for b in bins {
-        let found = which::which(&b).is_ok();
-        out.push(json!({"name": b, "binary": b, "status": if found {"available"} else {"missing"}}));
+        out.push(providers::provider_status(&b));
     }
     (StatusCode::OK, Json(json!(out))).into_response()
 }
@@ -366,19 +375,9 @@ struct InstallProviderReq { name: String }
 async fn install_provider(State(state): State<AppState>, Json(body): Json<InstallProviderReq>) -> impl IntoResponse {
     let name = body.name.trim().to_string();
     if name.is_empty() { return err(StatusCode::BAD_REQUEST, "VALIDATION", "name required"); }
-    // best-effort: try pacman, then yay/paru if present
-    let cmd = format!("pacman -S --noconfirm --needed {n} 2>&1 || yay -S --noconfirm --needed {n} 2>&1 || paru -S --noconfirm --needed {n} 2>&1", n=name);
-    let out = tokio::process::Command::new("sh").arg("-lc").arg(&cmd).output().await;
-    match out {
-        Ok(o) => {
-            let ok = o.status.success();
-            let log = String::from_utf8_lossy(&o.stdout).chars().take(4000).collect::<String>();
-            let status = if ok { "installed" } else { "failed" };
-            let _ = state.storage.set_setting(&format!("provider_install_{}", name), &serde_json::json!({"status":status,"log":log}));
-            (StatusCode::OK, Json(json!({"name":name,"status":status,"log":log}))).into_response()
-        }
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "INSTALL_ERROR", &e.to_string()),
-    }
+    let r = providers::install_provider(&name).await;
+    let _ = state.storage.set_setting(&format!("provider_install_{}", r.name), &serde_json::json!({"status":r.status,"method":r.method,"log":r.log,"path":r.path}));
+    (StatusCode::OK, Json(json!({"name":r.name,"status":r.status,"method":r.method,"log":r.log,"path":r.path}))).into_response()
 }
 
 async fn get_wordlists() -> impl IntoResponse { Json(json!([])) }
