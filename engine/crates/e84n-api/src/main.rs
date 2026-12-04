@@ -72,9 +72,11 @@ async fn main() -> anyhow::Result<()> {
         .route("/runs/{id}/save-report", post(save_report))
         .route("/reports", get(list_reports))
         .route("/reports/{id}", delete(delete_report))
+        .route("/reports/{id}/content", get(get_report_content).put(put_report_content))
         .route("/settings", get(get_settings).patch(patch_settings))
         .route("/providers", get(get_providers))
         .route("/providers/probe", post(probe_providers))
+        .route("/providers/install", post(install_provider))
         .route("/credentials", get(list_credentials).put(upsert_credential))
         .route("/wordlists", get(get_wordlists))
         .route("/ws/runs/{id}", get(ws_run));
@@ -286,6 +288,25 @@ async fn delete_report(Path(id): Path<String>, State(state): State<AppState>) ->
     }
 }
 
+async fn get_report_content(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    let report = match state.storage.get_report(&id) { Ok(Some(r)) => r, Ok(None) => return err(StatusCode::NOT_FOUND,"NOT_FOUND","report not found"), Err(e)=> return err(StatusCode::INTERNAL_SERVER_ERROR,"DB_ERROR",&e.to_string()) };
+    let dir = report.get("dir_path").and_then(|v| v.as_str()).unwrap_or("");
+    let path = std::path::PathBuf::from(dir).join("report.json");
+    let content = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
+    (StatusCode::OK, Json(json!({"id":id,"content":content,"path":path.to_string_lossy()}))).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct PutReportContent { content: String }
+
+async fn put_report_content(Path(id): Path<String>, State(state): State<AppState>, Json(body): Json<PutReportContent>) -> impl IntoResponse {
+    let report = match state.storage.get_report(&id) { Ok(Some(r)) => r, Ok(None) => return err(StatusCode::NOT_FOUND,"NOT_FOUND","report not found"), Err(e)=> return err(StatusCode::INTERNAL_SERVER_ERROR,"DB_ERROR",&e.to_string()) };
+    let dir = report.get("dir_path").and_then(|v| v.as_str()).unwrap_or("");
+    let path = std::path::PathBuf::from(dir).join("report.json");
+    if let Err(e) = std::fs::write(&path, &body.content) { return err(StatusCode::INTERNAL_SERVER_ERROR,"FS_ERROR",&e.to_string()); }
+    (StatusCode::OK, Json(json!({"ok":true}))).into_response()
+}
+
 async fn get_settings(State(state): State<AppState>) -> impl IntoResponse {
     match state.storage.get_settings() {
         Ok(s) => (StatusCode::OK, Json(s)).into_response(),
@@ -336,6 +357,27 @@ async fn upsert_credential(State(state): State<AppState>, Json(body): Json<Crede
     match state.storage.upsert_credential(body.provider.trim(), body.key_name.trim(), &body.value) {
         Ok(_) => (StatusCode::OK, Json(json!({"ok": true}))).into_response(),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct InstallProviderReq { name: String }
+
+async fn install_provider(State(state): State<AppState>, Json(body): Json<InstallProviderReq>) -> impl IntoResponse {
+    let name = body.name.trim().to_string();
+    if name.is_empty() { return err(StatusCode::BAD_REQUEST, "VALIDATION", "name required"); }
+    // best-effort: try pacman, then yay/paru if present
+    let cmd = format!("pacman -S --noconfirm --needed {n} 2>&1 || yay -S --noconfirm --needed {n} 2>&1 || paru -S --noconfirm --needed {n} 2>&1", n=name);
+    let out = tokio::process::Command::new("sh").arg("-lc").arg(&cmd).output().await;
+    match out {
+        Ok(o) => {
+            let ok = o.status.success();
+            let log = String::from_utf8_lossy(&o.stdout).chars().take(4000).collect::<String>();
+            let status = if ok { "installed" } else { "failed" };
+            let _ = state.storage.set_setting(&format!("provider_install_{}", name), &serde_json::json!({"status":status,"log":log}));
+            (StatusCode::OK, Json(json!({"name":name,"status":status,"log":log}))).into_response()
+        }
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "INSTALL_ERROR", &e.to_string()),
     }
 }
 

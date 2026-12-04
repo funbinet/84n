@@ -25,22 +25,25 @@ impl Storage {
     fn migrate(&self) -> Result<()> {
         let sql1 = include_str!("../migrations/001_init.sql");
         let sql2 = include_str!("../migrations/002_providers_credentials.sql");
+        let sql3 = include_str!("../migrations/003_run_inputs.sql");
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         conn.execute_batch(sql1).context("run migration 001")?;
         conn.execute_batch(sql2).context("run migration 002")?;
+        let _ = conn.execute_batch(sql3); // ignore duplicate column error
         Ok(())
     }
 
     pub fn insert_run(&self, run: &RunResult) -> Result<()> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let inputs_json = serde_json::to_string(&run.inputs).unwrap_or_else(|_| "{}".to_string());
         conn.execute(
-            "INSERT OR REPLACE INTO runs (id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+            "INSERT OR REPLACE INTO runs (id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at, inputs_json)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
             params![
                 run.run_id, run.capability_id, run.operation_index as i64, run.operation_name, run.provider, run.command_preview,
                 run.status, run.exit_code, run.stdout, run.stderr, run.duration_ms as i64,
                 run.parse_stats.assets as i64, run.parse_stats.findings as i64, run.parse_stats.unparsed as i64,
-                run.started_at, run.finished_at
+                run.started_at, run.finished_at, inputs_json
             ],
         ).context("insert run")?;
         Ok(())
@@ -74,10 +77,12 @@ impl Storage {
     pub fn get_run(&self, id: &str) -> Result<Option<serde_json::Value>> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at FROM runs WHERE id = ?1"
+            "SELECT id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at, inputs_json FROM runs WHERE id = ?1"
         )?;
         let mut rows = stmt.query([id])?;
         if let Some(row) = rows.next()? {
+            let inputs_json: Option<String> = row.get(16).ok();
+            let inputs: serde_json::Value = inputs_json.as_deref().and_then(|s| serde_json::from_str(s).ok()).unwrap_or(serde_json::json!({}));
             Ok(Some(serde_json::json!({
                 "run_id": row.get::<_, String>(0)?,
                 "capability_id": row.get::<_, String>(1)?,
@@ -93,6 +98,7 @@ impl Storage {
                 "parse_stats": {"assets": row.get::<_, i64>(11)?, "findings": row.get::<_, i64>(12)?, "unparsed": row.get::<_, i64>(13)?},
                 "started_at": row.get::<_, String>(14)?,
                 "finished_at": row.get::<_, String>(15)?,
+                "inputs": inputs,
             })))
         } else {
             Ok(None)
@@ -173,6 +179,24 @@ impl Storage {
         Ok(())
     }
 
+    pub fn get_report(&self, id: &str) -> Result<Option<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT id, run_id, capability_id, operation_name, phase, status, dir_path, created_at FROM reports WHERE id = ?1")?;
+        let mut rows = stmt.query([id])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "run_id": row.get::<_, Option<String>>(1)?,
+                "capability_id": row.get::<_, String>(2)?,
+                "operation_name": row.get::<_, String>(3)?,
+                "phase": row.get::<_, String>(4)?,
+                "status": row.get::<_, String>(5)?,
+                "dir_path": row.get::<_, String>(6)?,
+                "created_at": row.get::<_, String>(7)?,
+            })))
+        } else { Ok(None) }
+    }
+
     // Credentials (simple persistence; values should be redacted in logs/UI where appropriate)
     pub fn upsert_credential(&self, provider: &str, key_name: &str, value: &str) -> Result<()> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
@@ -233,6 +257,7 @@ mod tests {
         let run = RunResult {
             run_id: "run_1".into(), capability_id: "recon.test".into(), operation_index: 0,
             operation_name: "Run".into(), provider: "echo".into(), command_preview: "echo hi".into(),
+            inputs: std::collections::BTreeMap::new(),
             exit_code: 0, status: "ok".into(), stdout: "hi".into(), stderr: "".into(), duration_ms: 10,
             parsed: ParseOutcome::default(), parse_stats: ParseStats { assets: 0, findings: 0, unparsed: 1 },
             started_at: "2026-01-01T00:00:00Z".into(), finished_at: "2026-01-01T00:00:01Z".into(),

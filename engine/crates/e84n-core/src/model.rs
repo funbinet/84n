@@ -117,6 +117,8 @@ pub struct RunResult {
     pub operation_name: String,
     pub provider: String,
     pub command_preview: String,
+    #[serde(default)]
+    pub inputs: std::collections::BTreeMap<String, String>,
     pub exit_code: i32,
     pub status: String,
     pub stdout: String,

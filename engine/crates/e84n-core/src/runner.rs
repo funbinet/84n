@@ -111,6 +111,7 @@ pub async fn run_plan_with_events(
         operation_name: plan.operation_name.clone(),
         provider: plan.provider.clone(),
         command_preview: plan.command_preview.clone(),
+        inputs: plan.resolved_inputs.clone(),
         exit_code,
         status,
         stdout,

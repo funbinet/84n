@@ -6,7 +6,7 @@ import { CapabilityWorkspace } from "../screens/CapabilityWorkspace";
 import { Reports } from "../screens/Reports";
 import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
-import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, PhaseIcon } from "../components/Icons";
+import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, CAP_ICONS } from "../components/Icons";
 
 type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs";
 type FontChoice = "jetbrains" | "iosevka" | "cascadia";
@@ -28,7 +28,10 @@ export function App() {
   const [caps, setCaps] = useState<CapabilitySummary[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ recon: true });
   const [selectedCap, setSelectedCap] = useState<string>("");
-  const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem("84n-sidebar-collapsed") === "1");
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    const v = localStorage.getItem("84n-sidebar-collapsed");
+    return v === null ? true : v === "1";
+  });
   const [gearOpen, setGearOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -48,7 +51,16 @@ export function App() {
   useEffect(() => { if (searchOpen) setTimeout(() => searchRef.current?.focus(), 0); }, [searchOpen]);
 
   const logo = theme === "dark" ? "/84n-white.png" : "/84n-black.png";
-  const capsByPhase = phases.map((p) => ({ ...p, items: caps.filter((c) => c.phase === p.id) }));
+  const PHASE_ORDER = ["recon","surface","vulnerability","exploitation","payload","escalation","credentials","lateral","persistence","wireless","ctf"];
+  const phaseIconMap: Record<string, any> = {
+    recon: ReconIcon, surface: SurfaceIcon, vulnerability: VulnIcon, exploitation: ExploitIcon, payload: PayloadIcon,
+    escalation: EscalationIcon, credentials: CredsIcon, lateral: LateralIcon, persistence: PersistenceIcon, wireless: WirelessIcon, ctf: CtfIcon,
+  };
+  const orderedPhases = [...phases].sort((a,b) => {
+    const ai = PHASE_ORDER.indexOf(a.id); const bi = PHASE_ORDER.indexOf(b.id);
+    return (ai === -1 ? 999 : ai) - (bi === -1 ? 999 : bi);
+  });
+  const capsByPhase = orderedPhases.map((p) => ({ ...p, items: caps.filter((c) => c.phase === p.id) }));
 
   const searchResults = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -64,7 +76,7 @@ export function App() {
     return out.slice(0, 20);
   }, [search, caps, phases]);
 
-  function openCapability(id: string) { setSelectedCap(id); setScreen("capability"); setSearchOpen(false); setSearch(""); }
+  function openCapability(id: string) { setSelectedCap(id); setScreen("capability"); setSearchOpen(false); setSearch(""); setCollapsed(true); }
   async function patchSetting(key: string, value: any) {
     const next = { ...settings, [key]: value };
     setSettings(next);
@@ -74,7 +86,7 @@ export function App() {
   return (
     <div className={`app ${collapsed ? "sidebar-collapsed" : ""}`}>
       <header className="header">
-        <div className="brand" onClick={() => setScreen("dashboard")} role="button" tabIndex={0}>
+        <div className="brand" onClick={() => { setScreen("dashboard"); setCollapsed(true); }} role="button" tabIndex={0}>
           <img src={logo} alt="84N" className="logo" />
         </div>
 
@@ -86,6 +98,9 @@ export function App() {
         </div>
 
         <div className="header-actions" ref={gearRef}>
+          <button className="icon-btn mobile-menu-btn" onClick={() => setCollapsed((v) => !v)} aria-label="MENU" title="MENU">
+            {collapsed ? <ExpandIcon size={18} /> : <CollapseIcon size={18} />}
+          </button>
           <button className={`icon-btn ${gearOpen ? "active" : ""}`} onClick={() => setGearOpen((v) => !v)} aria-label="SETTINGS" title="SETTINGS">
             <GearIcon size={18} />
           </button>
@@ -144,25 +159,26 @@ export function App() {
       )}
 
       <div className="shell">
+        {!collapsed && <div className="sidebar-overlay" onClick={() => setCollapsed(true)} />}
         <aside className="sidebar">
           <div className="side-top">
-            <button className={`side-item ${screen === "dashboard" ? "active" : ""}`} onClick={() => setScreen("dashboard")} title="DASHBOARD">
+            <button className={`side-item ${screen === "dashboard" ? "active" : ""}`} onClick={() => { setScreen("dashboard"); setCollapsed(true); }} title="DASHBOARD">
               <DashboardIcon size={18} /><span className="side-label">DASHBOARD</span>
             </button>
           </div>
 
           <div className="side-mid">
-            <div className="side-section">PHASES</div>
-            {capsByPhase.map((p) => (
+                        {capsByPhase.map((p) => (
               <div key={p.id} className="phase-group">
-                <button className={`side-item phase ${expanded[p.id] ? "expanded" : ""}`} onClick={() => { if (collapsed) { setCollapsed(false); setExpanded((e) => ({ ...e, [p.id]: true })); } else { setExpanded((e) => ({ ...e, [p.id]: !e[p.id] })); } }} title={p.name.toUpperCase()}>
-                  <span className="phase-icon"><PhaseIcon size={16} /></span>
+                <button className={`side-item phase ${expanded[p.id] ? "expanded" : ""} ${p.items.some(c=>c.id===selectedCap) ? "active" : ""}`} onClick={() => { if (collapsed) { setCollapsed(false); setExpanded((e) => ({ ...e, [p.id]: true })); } else { setExpanded((e) => ({ ...e, [p.id]: !e[p.id] })); } }} title={p.name.toUpperCase()}>
+                  <span className="phase-icon">{(() => { const I = phaseIconMap[p.id] || CapabilityIcon; return <I size={16} />; })()}</span>
                   <span className="phase-chevron">{expanded[p.id] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
                   <span className="side-label">{p.name.toUpperCase()}</span>
                   <span className="count">{p.capability_count}</span>
                 </button>
                 {expanded[p.id] && !collapsed && p.items.map((c) => (
                   <button key={c.id} className={`side-item cap ${selectedCap === c.id && screen === "capability" ? "active" : ""}`} onClick={() => openCapability(c.id)} title={c.label}>
+                    <span className="cap-icon">{(() => { let h=0; for (let i=0;i<c.id.length;i++) h=(h*31+c.id.charCodeAt(i))>>>0; const I = CAP_ICONS[h % CAP_ICONS.length]; return <I size={14} />; })()}</span>
                     <span className="side-label">{c.label}</span>
                   </button>
                 ))}
@@ -171,10 +187,9 @@ export function App() {
           </div>
 
           <div className="side-bottom">
-            <div className="side-section">SYSTEM</div>
-            <button className={`side-item ${screen === "reports" ? "active" : ""}`} onClick={() => setScreen("reports")} title="REPORTS"><ReportsIcon size={18} /><span className="side-label">REPORTS</span></button>
-            <button className={`side-item ${screen === "providers" ? "active" : ""}`} onClick={() => setScreen("providers")} title="PROVIDERS"><ProvidersIcon size={18} /><span className="side-label">PROVIDERS</span></button>
-            <button className={`side-item ${screen === "jobs" ? "active" : ""}`} onClick={() => setScreen("jobs")} title="JOBS"><JobsIcon size={18} /><span className="side-label">JOBS</span></button>
+                        <button className={`side-item ${screen === "reports" ? "active" : ""}`} onClick={() => { setScreen("reports"); setCollapsed(true); }} title="REPORTS"><ReportsIcon size={18} /><span className="side-label">REPORTS</span></button>
+            <button className={`side-item ${screen === "providers" ? "active" : ""}`} onClick={() => { setScreen("providers"); setCollapsed(true); }} title="PROVIDERS"><ProvidersIcon size={18} /><span className="side-label">PROVIDERS</span></button>
+            <button className={`side-item ${screen === "jobs" ? "active" : ""}`} onClick={() => { setScreen("jobs"); setCollapsed(true); }} title="LOGS"><JobsIcon size={18} /><span className="side-label">LOGS</span></button>
             <div className="side-collapse">
               <button className="icon-btn collapse-btn" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? "EXPAND SIDEBAR" : "COLLAPSE SIDEBAR"} title={collapsed ? "EXPAND" : "COLLAPSE"}>
                 {collapsed ? <ExpandIcon size={18} /> : <CollapseIcon size={18} />}

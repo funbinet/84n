@@ -9,17 +9,18 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
   const [cap, setCap] = useState<CapabilityDetail | null>(null);
   const [opIndex, setOpIndex] = useState(0);
   const [inputs, setInputs] = useState<Record<string, string>>({});
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
   const [logs, setLogs] = useState<string[]>([]);
   const [status, setStatus] = useState("IDLE");
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState("");
-  const [tab, setTab] = useState<"raw" | "findings" | "assets">("raw");
+  const [tab, setTab] = useState<"raw" | "findings" | "assets" | "json">("raw");
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setCap(null); setResult(null); setLogs([]); setStatus("IDLE"); setError(""); setOpIndex(0);
+    setCap(null); setResult(null); setLogs([]); setStatus("IDLE"); setError(""); setOpIndex(0); setFieldErrors({});
     api.capability(capabilityId).then((c) => {
       if (!alive) return;
       setCap(c);
@@ -32,17 +33,33 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
 
   const op = useMemo<OperationSpec | null>(() => cap?.operations?.[opIndex] || null, [cap, opIndex]);
 
+  function validate(): boolean {
+    if (!cap) return false;
+    const errs: Record<string, string> = {};
+    for (const inp of cap.inputs) {
+      const v = (inputs[inp.key] || "").trim();
+      if (inp.required && !v) {
+        errs[inp.key] = `${inp.key.toUpperCase()} INPUT MISSING`;
+      } else if (v && inp.type === "number" && Number.isNaN(Number(v))) {
+        errs[inp.key] = `${inp.key.toUpperCase()} INVALID - EXPECTED NUMBER`;
+      }
+    }
+    setFieldErrors(errs);
+    return Object.keys(errs).length === 0;
+  }
+
   async function execute() {
     if (!cap || !op || running) return;
+    if (!validate()) return;
     setRunning(true); setError(""); setLogs([]); setResult(null); setStatus("PLANNING"); setTab("raw");
     try {
       const body = { capability_id: cap.id, operation_index: op.index, inputs };
       const plan = await api.plan(body);
-      setLogs((l) => [...l, `Command: ${plan.command_preview}`]);
+      setLogs((l) => [...l, `COMMAND: ${plan.command_preview}`]);
       setStatus("QUEUED");
       const started = await api.run(body);
       const runId = started.run_id;
-      setLogs((l) => [...l, `Run: ${runId}`]);
+      setLogs((l) => [...l, `RUN: ${runId}`]);
       subscribe(runId);
     } catch (e: any) {
       setError(String(e?.message || e));
@@ -76,101 +93,98 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
     ws.onerror = () => { setRunning(false); };
   }
 
-  async function save(scope: "raw" | "findings" | "assets" | "all") {
+  const [saveFormat, setSaveFormat] = useState<"json">("json");
+  async function saveOutput() {
     if (!result) return;
-    try { await api.saveReport(result.run_id, scope); } catch {}
-    let content = "";
-    let name = `${result.capability_id}-${result.run_id}`;
-    if (scope === "raw") { content = result.stdout || ""; name += ".txt"; }
-    else if (scope === "findings") { content = JSON.stringify(result.parsed.findings, null, 2); name += "-findings.json"; }
-    else if (scope === "assets") { content = JSON.stringify(result.parsed.assets, null, 2); name += "-assets.json"; }
-    else { content = JSON.stringify(result, null, 2); name += ".json"; }
-    const blob = new Blob([content], { type: "text/plain;charset=utf-8" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = name;
-    a.click();
-    URL.revokeObjectURL(a.href);
+    window.open(api.exportRun(result.run_id, saveFormat), "_blank");
   }
 
-  if (!cap) return <div className="panel"><p className="muted">{error || "Loading capability..."}</p></div>;
+  if (!cap) return <div className="panel"><p className="muted">{error || "LOADING CAPABILITY..."}</p></div>;
 
   return (
     <div className="workspace">
-      <section className="panel">
-        <div className="cap-header">
-          <div>
-            <h1>{cap.label}</h1>
-            <div className="muted mono">{cap.phase} / {cap.id}</div>
-            <p className="muted">{cap.summary}</p>
-          </div>
-          <div className="badges">
-            <span className="badge">RISK {cap.risk}</span>
-            <span className="badge">NOISE {cap.noise}</span>
-            <span className="badge">{cap.operations.length} OPS</span>
-            <span className={`badge ${status === "FAILED" || status === "PROVIDER-ERROR" ? "bad" : status === "OK" ? "good" : ""}`}>{status}</span>
-          </div>
+      <section className="panel seg">
+        <div className="cap-top">
+          <h1>{cap.label}</h1>
         </div>
-        <div className="ops">
+        <div className="seg-divider" />
+        <div className="badges">
+          <span className="badge">RISK {cap.risk}</span>
+          <span className="badge">NOISE {cap.noise}</span>
+          <span className="badge">{cap.operations.length} OPS</span>
+          <span className={`badge ${status === "FAILED" || status === "PROVIDER-ERROR" ? "bad" : status === "OK" ? "good" : ""}`}>{status}</span>
+        </div>
+        <div className="cap-meta">{cap.phase.toUpperCase()} / {cap.id}</div>
+        <div className="ops" style={{ marginTop: 14 }}>
           {cap.operations.map((o, i) => (
             <button key={o.index} className={`chip ${i === opIndex ? "active" : ""}`} onClick={() => setOpIndex(i)}>
-              {o.name} · {o.binary}
+              {o.name.toUpperCase()} · {o.binary}
             </button>
           ))}
         </div>
       </section>
 
-      <section className="panel">
-        <h2>01 INPUT PARAMETERS</h2>
-        {cap.inputs.length === 0 && <p className="muted">No inputs required.</p>}
-        <div className="inputs">
-          {cap.inputs.map((inp) => (
-            <label key={inp.key} className="field">
-              <span>{inp.key.toUpperCase()}{inp.required ? " *" : ""}</span>
-              <input value={inputs[inp.key] || ""} onChange={(e) => setInputs({ ...inputs, [inp.key]: e.target.value })} placeholder={inp.help || inp.key} />
-            </label>
-          ))}
-        </div>
-        <div className="actions">
-          <button className="btn primary icon-action" onClick={execute} disabled={running} title={running ? "RUNNING" : "EXECUTE"} aria-label={running ? "RUNNING" : "EXECUTE"}>
-            <PlayIcon size={16} />
-          </button>
-        </div>
-        {error && <p className="error">{error}</p>}
-      </section>
-
-      <section className="panel">
-        <h2>02 EXECUTION LOG</h2>
-        <div className="log">
-          {logs.length === 0 ? <div className="muted">No execution log yet.</div> : logs.map((l, i) => <div key={i} className={l.startsWith("ERR:") ? "error" : ""}>{l}</div>)}
-        </div>
-      </section>
-
-      <section className="panel">
-        <div className="output-head">
-          <h2>03 OUTPUT</h2>
-          <div className="save-menu">
-            <button className="btn icon-action" onClick={() => save("raw")} disabled={!result} title="SAVE RAW" aria-label="SAVE RAW"><SaveIcon size={14} /></button>
-            <button className="btn icon-action" onClick={() => save("findings")} disabled={!result} title="SAVE FINDINGS" aria-label="SAVE FINDINGS"><SaveIcon size={14} /></button>
-            <button className="btn icon-action" onClick={() => save("assets")} disabled={!result} title="SAVE ASSETS" aria-label="SAVE ASSETS"><SaveIcon size={14} /></button>
-            <button className="btn icon-action" onClick={() => save("all")} disabled={!result} title="SAVE ALL" aria-label="SAVE ALL"><SaveIcon size={14} /></button>
-            {result && <>
-              <a className="btn icon-action" href={api.exportRun(result.run_id, "json")} title="EXPORT JSON" aria-label="EXPORT JSON">JSON</a>
-              <a className="btn icon-action" href={api.exportRun(result.run_id, "csv")} title="EXPORT CSV" aria-label="EXPORT CSV">CSV</a>
-              <a className="btn icon-action" href={api.exportRun(result.run_id, "md")} title="EXPORT MD" aria-label="EXPORT MD">MD</a>
-              <a className="btn icon-action" href={api.exportRun(result.run_id, "txt")} title="EXPORT TXT" aria-label="EXPORT TXT">TXT</a>
-            </>}
+      <div className="two-col">
+        <section className="panel seg">
+          <div className="seg-title">EXECUTION LOG</div>
+          <div className="seg-divider" />
+          <div className="log">
+            {logs.length === 0 ? <div className="muted">NO EXECUTION LOG YET.</div> : logs.map((l, i) => <div key={i} className={l.startsWith("ERR:") ? "error" : ""}>{l}</div>)}
           </div>
-        </div>
-        <div className="tabs">
+        </section>
+
+        <section className="panel seg">
+          <div className="seg-title">INPUT PARAMETERS</div>
+          <div className="seg-divider" />
+          {cap.inputs.length === 0 && <p className="muted">NO INPUTS REQUIRED.</p>}
+          <div className="inputs">
+            {cap.inputs.map((inp) => {
+              const err = fieldErrors[inp.key];
+              return (
+                <label key={inp.key} className={`field ${err ? "invalid" : ""}`}>
+                  <span>{inp.key.toUpperCase()}{inp.required ? " *" : ""}</span>
+                  <input
+                    value={inputs[inp.key] || ""}
+                    onChange={(e) => {
+                      setInputs({ ...inputs, [inp.key]: e.target.value });
+                      if (fieldErrors[inp.key]) setFieldErrors({ ...fieldErrors, [inp.key]: "" });
+                    }}
+                    placeholder={inp.help || inp.key}
+                  />
+                  {err && <div className="field-msg">{err}</div>}
+                </label>
+              );
+            })}
+          </div>
+          <div className="actions">
+            <button className="btn primary icon-action execute-btn" onClick={execute} disabled={running} title={running ? "RUNNING" : "EXECUTE"} aria-label={running ? "RUNNING" : "EXECUTE"}>
+              <PlayIcon size={18} />
+            </button>
+          </div>
+          {error && <p className="error">{error}</p>}
+        </section>
+      </div>
+
+      <section className="panel seg">
+        <div className="seg-title">OUTPUT</div>
+        <div className="seg-divider" />
+        <div className="tabs" style={{ justifyContent: "center", marginTop: 0 }}>
           <button className={`tab ${tab === "raw" ? "active" : ""}`} onClick={() => setTab("raw")}>RAW</button>
           <button className={`tab ${tab === "findings" ? "active" : ""}`} onClick={() => setTab("findings")}>FINDINGS ({result?.parse_stats.findings || 0})</button>
           <button className={`tab ${tab === "assets" ? "active" : ""}`} onClick={() => setTab("assets")}>ASSETS ({result?.parse_stats.assets || 0})</button>
+          <button className={`tab ${tab === "json" ? "active" : ""}`} onClick={() => setTab("json")}>JSON</button>
+        </div>
+        <div className="output-head" style={{ justifyContent: "center", marginTop: 12 }}>
+          <div className="save-menu" style={{ justifyContent: "center" }}>
+            <button className="btn" onClick={() => setSaveFormat("json")} title="FORMAT">JSON</button>
+            <button className="btn icon-action" onClick={saveOutput} disabled={!result} title="SAVE OUTPUT" aria-label="SAVE OUTPUT"><SaveIcon size={16} /></button>
+          </div>
         </div>
         <div className="output">
-          {tab === "raw" && <pre>{result?.stdout || "No output yet."}</pre>}
+          {tab === "raw" && <pre>{result?.stdout || "NO OUTPUT YET."}</pre>}
           {tab === "findings" && <pre>{JSON.stringify(result?.parsed.findings || [], null, 2)}</pre>}
           {tab === "assets" && <pre>{JSON.stringify(result?.parsed.assets || [], null, 2)}</pre>}
+          {tab === "json" && <pre>{JSON.stringify(result || {}, null, 2)}</pre>}
         </div>
       </section>
     </div>
