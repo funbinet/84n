@@ -58,23 +58,33 @@ export const ServerIcon = (p: P) => <S {...p}><rect x="2" y="2" width="20" heigh
 
 export const CAP_ICONS = [CapabilityIcon,CapIconA,CapIconB,CapIconC,CapIconD,CapIconE,CapIconF,CapIconG,CapIconH,DnsIcon,WebIcon,BugIcon,CloudIcon,KeyIcon,MailIcon,TerminalIcon,FolderIcon,LockIcon,WifiIcon,CodeIcon,DatabaseIcon,FileIcon,RadarIcon,LinkIcon,ServerIcon];
 
+const CAP_POOL = [
+  DnsIcon,WebIcon,BugIcon,CloudIcon,KeyIcon,MailIcon,TerminalIcon,FolderIcon,LockIcon,WifiIcon,CodeIcon,DatabaseIcon,FileIcon,RadarIcon,LinkIcon,ServerIcon,
+  SearchIcon,GearIcon,ReportsIcon,JobsIcon,DownloadIcon,SaveIcon,PlayIcon,CopyIcon,RefreshIcon,EditIcon,
+  ReconIcon,SurfaceIcon,VulnIcon,ExploitIcon,PayloadIcon,EscalationIcon,CredsIcon,LateralIcon,PersistenceIcon,WirelessIcon,CtfIcon,
+  CapIconA,CapIconB,CapIconC,CapIconD,CapIconE,CapIconF,CapIconG,CapIconH,CapabilityIcon
+];
 export function iconForCapability(id: string, label: string) {
   const s = `${id} ${label}`.toLowerCase();
-  if (s.includes('dns') || s.includes('domain')) return DnsIcon;
-  if (s.includes('web') || s.includes('http') || s.includes('crawl') || s.includes('url')) return WebIcon;
-  if (s.includes('vuln') || s.includes('xss') || s.includes('sqli') || s.includes('inject')) return BugIcon;
-  if (s.includes('cloud') || s.includes('aws') || s.includes('azure') || s.includes('gcp')) return CloudIcon;
-  if (s.includes('cred') || s.includes('password') || s.includes('hash') || s.includes('token')) return KeyIcon;
-  if (s.includes('mail') || s.includes('smtp') || s.includes('email')) return MailIcon;
-  if (s.includes('shell') || s.includes('command') || s.includes('rce') || s.includes('exec')) return TerminalIcon;
-  if (s.includes('file') || s.includes('dir') || s.includes('path')) return FolderIcon;
-  if (s.includes('tls') || s.includes('ssl') || s.includes('cert') || s.includes('crypto')) return LockIcon;
-  if (s.includes('wifi') || s.includes('wireless') || s.includes('bluetooth') || s.includes('rf')) return WifiIcon;
-  if (s.includes('code') || s.includes('script') || s.includes('source')) return CodeIcon;
-  if (s.includes('db') || s.includes('sql') || s.includes('database')) return DatabaseIcon;
-  if (s.includes('port') || s.includes('scan') || s.includes('network') || s.includes('host')) return RadarIcon;
-  if (s.includes('api') || s.includes('endpoint') || s.includes('link')) return LinkIcon;
-  if (s.includes('server') || s.includes('service') || s.includes('container') || s.includes('kube')) return ServerIcon;
+  let bias = 0;
+  if (s.includes('dns') || s.includes('domain')) bias = 0;
+  else if (s.includes('web') || s.includes('http') || s.includes('crawl') || s.includes('url')) bias = 1;
+  else if (s.includes('vuln') || s.includes('xss') || s.includes('sqli') || s.includes('inject')) bias = 2;
+  else if (s.includes('cloud') || s.includes('aws') || s.includes('azure') || s.includes('gcp')) bias = 3;
+  else if (s.includes('cred') || s.includes('password') || s.includes('hash') || s.includes('token')) bias = 4;
+  else if (s.includes('mail') || s.includes('smtp') || s.includes('email')) bias = 5;
+  else if (s.includes('shell') || s.includes('command') || s.includes('rce') || s.includes('exec')) bias = 6;
+  else if (s.includes('file') || s.includes('dir') || s.includes('path')) bias = 7;
+  else if (s.includes('tls') || s.includes('ssl') || s.includes('cert') || s.includes('crypto')) bias = 8;
+  else if (s.includes('wifi') || s.includes('wireless') || s.includes('bluetooth') || s.includes('rf')) bias = 9;
+  else if (s.includes('code') || s.includes('script') || s.includes('source')) bias = 10;
+  else if (s.includes('db') || s.includes('sql') || s.includes('database')) bias = 11;
+  else if (s.includes('port') || s.includes('scan') || s.includes('network') || s.includes('host')) bias = 13;
+  else if (s.includes('api') || s.includes('endpoint') || s.includes('link')) bias = 14;
+  else if (s.includes('server') || s.includes('service') || s.includes('container') || s.includes('kube')) bias = 15;
+  else { let h=0; for (let i=0;i<id.length;i++) h=(h*31+id.charCodeAt(i))>>>0; return CAP_POOL[h % CAP_POOL.length]; }
+  // for keyword matches, still vary by id to avoid identical icons
   let h=0; for (let i=0;i<id.length;i++) h=(h*31+id.charCodeAt(i))>>>0;
-  return CAP_ICONS[h % CAP_ICONS.length];
+  const offset = h % 5;
+  return CAP_POOL[(bias + offset) % CAP_POOL.length];
 }

@@ -86,8 +86,13 @@ export function App() {
   return (
     <div className={`app ${collapsed ? "sidebar-collapsed" : ""}`}>
       <header className="header">
-        <div className="brand" onClick={() => { setScreen("dashboard"); setCollapsed(true); }} role="button" tabIndex={0}>
-          <img src={logo} alt="84N" className="logo" />
+        <div className="brand-area">
+          <button className="icon-btn mobile-menu-btn" onClick={() => setCollapsed((v) => !v)} aria-label="MENU" title="MENU">
+            {collapsed ? <ExpandIcon size={18} /> : <CollapseIcon size={18} />}
+          </button>
+          <div className="brand" onClick={() => { setScreen("dashboard"); setCollapsed(true); }} role="button" tabIndex={0}>
+            <img src={logo} alt="84N" className="logo" />
+          </div>
         </div>
 
         <div className="header-center">
@@ -98,9 +103,6 @@ export function App() {
         </div>
 
         <div className="header-actions" ref={gearRef}>
-          <button className="icon-btn mobile-menu-btn" onClick={() => setCollapsed((v) => !v)} aria-label="MENU" title="MENU">
-            {collapsed ? <ExpandIcon size={18} /> : <CollapseIcon size={18} />}
-          </button>
           <button className={`icon-btn ${gearOpen ? "active" : ""}`} onClick={() => setGearOpen((v) => !v)} aria-label="SETTINGS" title="SETTINGS">
             <GearIcon size={18} />
           </button>

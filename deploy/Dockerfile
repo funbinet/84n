@@ -31,6 +31,7 @@ COPY --from=engine-build /engine/target/release/e84n-api /usr/local/bin/84n-engi
 COPY --from=ui-build /ui/dist /app/ui/dist
 COPY engine/catalog /app/catalog
 COPY assets/brand /app/assets/brand
+COPY deploy/wordlists.zip /app/deploy/wordlists.zip
 COPY deploy/entrypoint.sh /usr/local/bin/84n-entrypoint
 RUN chmod +x /usr/local/bin/84n-engine /usr/local/bin/84n-entrypoint
 

@@ -22,3 +22,15 @@ Thumbs.db
 # Docker/local
 *.local
 *.tsbuildinfo
+
+# Wordlists (keep zip, ignore extracted content)
+deploy/wordlists/
+wordlists/
+**/wordlists/**/*.txt
+**/wordlists/**/*.rule
+
+# Reports/outputs
+/reports/
+/output/
+/outputs/
+/test-output/
