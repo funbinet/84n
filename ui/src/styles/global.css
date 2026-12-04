@@ -82,7 +82,7 @@ button { cursor: pointer; }
 .sidebar-collapsed .phase-group { margin-bottom: 0; }
 .sidebar-collapsed .side-collapse { justify-content: center; }
 
-.main { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 72px; background: var(--bg); }
+.main { flex: 1; min-width: 0; overflow-x: hidden; padding: 16px 16px 72px; background: var(--bg); }
 .workspace { display: grid; gap: 16px; align-content: start; width: 100%; max-width: none; margin: 0; min-width: 0; }
 .panel { border: 1px solid var(--border); padding: 16px; background: var(--bg); width: 100%; max-width: none; min-width: 0; overflow-x: auto; }
 h1, h2 { margin: 0 0 8px 0; font-weight: 600; letter-spacing: 0.5px; }
@@ -154,8 +154,8 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
   .sidebar {
     position: fixed; top: 61px; left: 0; bottom: 0; width: min(300px, 88vw);
     z-index: 40; transform: translateX(-100%); transition: transform .2s ease;
-    border-right: 1px solid var(--border); background: var(--bg); overflow: hidden;
-    visibility: hidden;
+    border-right: 1px solid var(--border); background: var(--bg); overflow-y: auto;
+    visibility: hidden; min-height: 0;
   }
   .app:not(.sidebar-collapsed) .sidebar { transform: translateX(0); visibility: visible; }
   .app:not(.sidebar-collapsed) .sidebar-overlay {
