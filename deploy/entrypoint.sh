@@ -4,6 +4,7 @@ set -euo pipefail
 DATA_DIR="${E84N_DATA_DIR:-/app/data}"
 REPORT_DIR="${E84N_REPORT_DIR:-$DATA_DIR/reports}"
 mkdir -p "$DATA_DIR/db" "$DATA_DIR/reports" "$DATA_DIR/artifacts" "$DATA_DIR/logs" "$DATA_DIR/exports" "$DATA_DIR/tmp" "$DATA_DIR/tools/bin" "$DATA_DIR/tools/manifests" "$DATA_DIR/tools/logs" "$DATA_DIR/secrets"
+mkdir -p "${E84N_WORDLISTS_DIR:-/app/wordlists}"
 mkdir -p "$REPORT_DIR"
 
 # Ensure tools bin is on PATH for downloaded providers
