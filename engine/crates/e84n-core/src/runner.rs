@@ -25,7 +25,9 @@ pub async fn run_plan_with_events(
     let started = Utc::now();
     let start_instant = Instant::now();
 
+    let resolved = resolve_binary(&plan.binary);
     let binary_path = which::which(&plan.binary)
+        .or_else(|_| which::which(&resolved))
         .map_err(|_| E84nError::ProviderMissing(plan.binary.clone()))?;
     tracing::debug!("run {} binary resolved: {}", run_id, binary_path.display());
 
@@ -124,6 +126,13 @@ pub async fn run_plan_with_events(
     })
 }
 
+
+fn resolve_binary(name: &str) -> String {
+    match name {
+        "httpx-pd" => "httpx".to_string(),
+        _ => name.to_string(),
+    }
+}
 fn cap_string(s: &str, max: usize) -> String {
     if s.len() > max { s[..max].to_string() } else { s.to_string() }
 }

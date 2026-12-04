@@ -11,8 +11,16 @@ pub struct InstallResult {
     pub path: Option<String>,
 }
 
-fn map_pacman(name: &str) -> Option<&'static str> {
+pub fn resolve_binary(name: &str) -> String {
     match name {
+        "httpx-pd" => "httpx".to_string(),
+        _ => name.to_string(),
+    }
+}
+
+fn map_pacman(name: &str) -> Option<&'static str> {
+    let n = resolve_binary(name);
+    match n.as_str() {
         "dig" | "nslookup" | "host" => Some("bind"),
         "whois" => Some("whois"),
         "nmap" => Some("nmap"),
@@ -36,6 +44,10 @@ fn map_pacman(name: &str) -> Option<&'static str> {
         "python3" | "python" => Some("python"),
         "go" => Some("go"),
         "ruby" => Some("ruby"),
+        "aws" => Some("aws-cli-v2"),
+        "az" => Some("azure-cli"),
+        "kubectl" => Some("kubectl"),
+        "docker" => Some("docker"),
         _ => None,
     }
 }
@@ -72,45 +84,66 @@ pub async fn install_provider(name: &str) -> InstallResult {
     if name.is_empty() {
         return InstallResult { name, status: "failed".into(), method: "none".into(), log: "empty name".into(), path: None };
     }
+    let resolved = resolve_binary(&name);
 
-    if let Ok(p) = which::which(&name) {
-        return InstallResult { name: name.clone(), status: "already_installed".into(), method: "existing".into(), log: "already present".into(), path: Some(p.to_string_lossy().to_string()) };
+    if let Ok(p) = which::which(&resolved).or_else(|_| which::which(&name)) {
+        let path = p.to_string_lossy().to_string();
+        // ensure alias symlink if needed
+        if resolved != name && which::which(&name).is_err() {
+            let _ = run_cmd(&format!("ln -sf {} /usr/local/bin/{}", path, name)).await;
+        }
+        let final_path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string()).or(Some(path));
+        return InstallResult { name, status: "already_installed".into(), method: "existing".into(), log: "already present".into(), path: final_path };
     }
 
     // 1) pacman mapping
     if let Some(pkg) = map_pacman(&name) {
         let (ok, log) = run_cmd(&format!("pacman -S --noconfirm --needed {}", pkg)).await;
         if ok {
-            let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+            if resolved != name {
+                if let Ok(p) = which::which(&resolved) {
+                    let _ = run_cmd(&format!("ln -sf {} /usr/local/bin/{}", p.to_string_lossy(), name)).await;
+                }
+            }
+            let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
             return InstallResult { name, status: "installed".into(), method: format!("pacman:{pkg}"), log, path };
         }
     }
 
-    // 2) direct pacman by name
-    let (ok, log1) = run_cmd(&format!("pacman -S --noconfirm --needed {} 2>&1", name)).await;
+    // 2) direct pacman by name (try resolved)
+    let (ok, log1) = run_cmd(&format!("pacman -S --noconfirm --needed {} 2>&1", resolved)).await;
     if ok {
-        let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+        if resolved != name {
+            if let Ok(p) = which::which(&resolved) {
+                let _ = run_cmd(&format!("ln -sf {} /usr/local/bin/{}", p.to_string_lossy(), name)).await;
+            }
+        }
+        let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
         return InstallResult { name, status: "installed".into(), method: "pacman".into(), log: log1, path };
     }
 
-    // 3) known release binary (ProjectDiscovery)
-    if let Some((repo, ver)) = pd_release(&name) {
+    // 3) known release binary (ProjectDiscovery) - use resolved name
+    if let Some((repo, ver)) = pd_release(&resolved) {
+        let n = &resolved;
         let cmd = format!(
             "tmp=/tmp/{n}.zip && curl -fsSL https://github.com/{repo}/releases/download/v{ver}/{n}_{ver}_linux_amd64.zip -o $tmp && mkdir -p /tmp/{n} && unzip -o $tmp -d /tmp/{n} >/dev/null && bin=$(find /tmp/{n} -type f -name {n} | head -n1) && install -m 0755 \"$bin\" /usr/local/bin/{n} && rm -rf $tmp /tmp/{n}",
-            n=name, repo=repo, ver=ver
+            n=n, repo=repo, ver=ver
         );
         let (ok, log2) = run_cmd(&cmd).await;
         if ok {
-            let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+            if resolved != name {
+                let _ = run_cmd(&format!("ln -sf /usr/local/bin/{} /usr/local/bin/{}", resolved, name)).await;
+            }
+            let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
             return InstallResult { name, status: "installed".into(), method: format!("release:{repo}@{ver}"), log: format!("{log1}\n{log2}"), path };
         }
         return InstallResult { name, status: "failed".into(), method: format!("release:{repo}@{ver}"), log: format!("{log1}\n{log2}"), path: None };
     }
 
     // 4) pipx fallback
-    let (ok, log3) = run_cmd(&format!("command -v pipx >/dev/null && pipx install {} 2>&1", name)).await;
+    let (ok, log3) = run_cmd(&format!("command -v pipx >/dev/null && pipx install {} 2>&1", resolved)).await;
     if ok {
-        let path = which::which(&name).ok().map(|p| p.to_string_lossy().to_string());
+        let path = which::which(&name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
         return InstallResult { name, status: "installed".into(), method: "pipx".into(), log: format!("{log1}\n{log3}"), path };
     }
 
@@ -118,10 +151,12 @@ pub async fn install_provider(name: &str) -> InstallResult {
 }
 
 pub fn provider_status(name: &str) -> serde_json::Value {
-    let path = which::which(name).ok().map(|p| p.to_string_lossy().to_string());
+    let resolved = resolve_binary(name);
+    let path = which::which(name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
     json!({
         "name": name,
         "binary": name,
+        "resolved_binary": resolved,
         "status": if path.is_some() { "available" } else { "missing" },
         "path": path,
     })
