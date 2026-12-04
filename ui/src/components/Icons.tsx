@@ -60,7 +60,7 @@ export const CAP_ICONS = [CapabilityIcon,CapIconA,CapIconB,CapIconC,CapIconD,Cap
 
 const CAP_POOL = [
   DnsIcon,WebIcon,BugIcon,CloudIcon,KeyIcon,MailIcon,TerminalIcon,FolderIcon,LockIcon,WifiIcon,CodeIcon,DatabaseIcon,FileIcon,RadarIcon,LinkIcon,ServerIcon,
-  SearchIcon,GearIcon,ReportsIcon,JobsIcon,DownloadIcon,SaveIcon,PlayIcon,CopyIcon,RefreshIcon,EditIcon,
+  SearchIcon,GearIcon,ReportsIcon,JobsIcon,DownloadIcon,SaveIcon,PlayIcon,EditIcon,
   ReconIcon,SurfaceIcon,VulnIcon,ExploitIcon,PayloadIcon,EscalationIcon,CredsIcon,LateralIcon,PersistenceIcon,WirelessIcon,CtfIcon,
   CapIconA,CapIconB,CapIconC,CapIconD,CapIconE,CapIconF,CapIconG,CapIconH,CapabilityIcon
 ];
