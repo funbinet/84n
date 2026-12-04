@@ -1,0 +1,23 @@
+# Runtime
+/data/
+/.env
+*.log
+
+# OS/editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Rust
+/engine/target/
+**/*.rs.bk
+
+# Node/Vite
+/ui/node_modules/
+/ui/dist/
+/ui/.vite/
+
+# Docker/local
+*.local
