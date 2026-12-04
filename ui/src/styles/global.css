@@ -131,7 +131,7 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
 .output { margin-top: 10px; border: 1px solid var(--border); padding: 12px; min-height: 180px; max-height: 360px; overflow: auto; }
 .output pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
 .table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
-.table th, .table td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: top; }
+.table th, .table td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: top; word-break: break-word; }
 .table th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 0.5px; }
 .table tr:last-child td { border-bottom: 1px solid var(--border); }
 
@@ -166,3 +166,5 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
 .report-editor { flex: 1; min-height: 300px; width: 100%; background: transparent; color: var(--fg); border: 1px solid var(--border); padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: none; }
 .report-editor:focus { outline: none; border-color: var(--accent); }
 .active-row td { color: var(--accent); }
+
+.format-menu { position: absolute; top: calc(100% + 6px); left: 0; display: grid; gap: 6px; padding: 8px; background: var(--bg); border: 1px solid var(--border); z-index: 20; }

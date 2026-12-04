@@ -93,7 +93,8 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
     ws.onerror = () => { setRunning(false); };
   }
 
-  const [saveFormat, setSaveFormat] = useState<"json">("json");
+  const [saveFormat, setSaveFormat] = useState<"json" | "csv">("json");
+  const [formatOpen, setFormatOpen] = useState(false);
   async function saveOutput() {
     if (!result) return;
     window.open(api.exportRun(result.run_id, saveFormat), "_blank");
@@ -126,14 +127,6 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
 
       <div className="two-col">
         <section className="panel seg">
-          <div className="seg-title">EXECUTION LOG</div>
-          <div className="seg-divider" />
-          <div className="log">
-            {logs.length === 0 ? <div className="muted">NO EXECUTION LOG YET.</div> : logs.map((l, i) => <div key={i} className={l.startsWith("ERR:") ? "error" : ""}>{l}</div>)}
-          </div>
-        </section>
-
-        <section className="panel seg">
           <div className="seg-title">INPUT PARAMETERS</div>
           <div className="seg-divider" />
           {cap.inputs.length === 0 && <p className="muted">NO INPUTS REQUIRED.</p>}
@@ -157,11 +150,19 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
             })}
           </div>
           <div className="actions">
-            <button className="btn primary icon-action execute-btn" onClick={execute} disabled={running} title={running ? "RUNNING" : "EXECUTE"} aria-label={running ? "RUNNING" : "EXECUTE"}>
+            <button className="btn primary icon-action execute-btn" onClick={execute} disabled={running || !!Object.values(fieldErrors).some(Boolean)} title={running ? "RUNNING" : "EXECUTE"} aria-label={running ? "RUNNING" : "EXECUTE"}>
               <PlayIcon size={18} />
             </button>
           </div>
           {error && <p className="error">{error}</p>}
+        </section>
+
+        <section className="panel seg">
+          <div className="seg-title">EXECUTION LOG</div>
+          <div className="seg-divider" />
+          <div className="log">
+            {logs.length === 0 ? <div className="muted">NO EXECUTION LOG YET.</div> : logs.map((l, i) => <div key={i} className={l.startsWith("ERR:") ? "error" : ""}>{l}</div>)}
+          </div>
         </section>
       </div>
 
@@ -175,8 +176,17 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
           <button className={`tab ${tab === "json" ? "active" : ""}`} onClick={() => setTab("json")}>JSON</button>
         </div>
         <div className="output-head" style={{ justifyContent: "center", marginTop: 12 }}>
-          <div className="save-menu" style={{ justifyContent: "center" }}>
-            <button className="btn" onClick={() => setSaveFormat("json")} title="FORMAT">JSON</button>
+          <div className="save-menu" style={{ justifyContent: "center", position: "relative" }}>
+            <div style={{ position: "relative" }}>
+              <button className="btn" onClick={() => setFormatOpen((v) => !v)} title="FORMAT">{saveFormat.toUpperCase()}</button>
+              {formatOpen && (
+                <div className="format-menu">
+                  {(["json","csv"] as const).map((f) => (
+                    <button key={f} className={`btn ${saveFormat===f?"primary":""}`} onClick={() => { setSaveFormat(f); setFormatOpen(false); }}>{f.toUpperCase()}</button>
+                  ))}
+                </div>
+              )}
+            </div>
             <button className="btn icon-action" onClick={saveOutput} disabled={!result} title="SAVE OUTPUT" aria-label="SAVE OUTPUT"><SaveIcon size={16} /></button>
           </div>
         </div>
