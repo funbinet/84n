@@ -17,6 +17,7 @@ export const DownloadIcon = (p: P) => <S {...p}><path d="M21 15v4a2 2 0 0 1-2 2H
 export const ChevronDown = (p: P) => <S {...p}><path d="m6 9 6 6 6-6"/></S>;
 export const ChevronRight = (p: P) => <S {...p}><path d="m9 18 6-6-6-6"/></S>;
 export const XIcon = (p: P) => <S {...p}><path d="M18 6 6 18M6 6l12 12"/></S>;
+export const EditIcon = (p: P) => <S {...p}><path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7"/><path d="M18.5 2.5a2.1 2.1 0 0 1 3 3L12 15l-4 1 1-4z"/></S>;
 export const PhaseIcon = (p: P) => <S {...p}><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></S>;
 export const ReconIcon = (p: P) => <S {...p}><circle cx="11" cy="11" r="6"/><path d="m20 20-3.2-3.2"/><path d="M11 8v6M8 11h6"/></S>;
 export const SurfaceIcon = (p: P) => <S {...p}><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/></S>;

@@ -57,13 +57,21 @@ export function Dashboard({ onOpenCapability }: { onOpenCapability: (id: string)
           </table>
         </section>
         <section className="panel seg">
-          <div className="seg-title">PROVIDER AVAILABILITY</div>
+          <div className="seg-title">CAPABILITY COUNT</div>
           <div className="seg-divider" />
-          <table className="table"><thead><tr><th>PHASE</th><th>AVAILABILITY</th></tr></thead>
-            <tbody>{phaseAvail.map((p:any)=><tr key={p.id}><td>{String(p.name).toUpperCase()}</td><td><AvailBar pct={p.pct}/></td></tr>)}</tbody>
+          <table className="table"><thead><tr><th>PHASE</th><th>CAPABILITIES</th></tr></thead>
+            <tbody>{(info?.phases||[]).map((p:any) => <tr key={p.id}><td>{String(p.name).toUpperCase()}</td><td>{p.capability_count}</td></tr>)}</tbody>
           </table>
         </section>
       </div>
+
+      <section className="panel seg">
+        <div className="seg-title">PROVIDER AVAILABILITY</div>
+        <div className="seg-divider" />
+        <table className="table"><thead><tr><th>PHASE</th><th>AVAILABILITY</th></tr></thead>
+          <tbody>{phaseAvail.map((p:any)=><tr key={p.id}><td>{String(p.name).toUpperCase()}</td><td><AvailBar pct={p.pct}/></td></tr>)}</tbody>
+        </table>
+      </section>
 
       <section className="panel seg">
         <div className="seg-title">RUN LOGS</div>

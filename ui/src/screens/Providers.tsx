@@ -72,7 +72,6 @@ export function Providers() {
           <button className="btn icon-action" onClick={() => setListOpen(v=>!v)} title={listOpen?"COLLAPSE":"EXPAND"} aria-label="TOGGLE LIST">
             {listOpen ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}
           </button>
-          <button className="btn icon-action" onClick={probe} disabled={loading} title="REFRESH PROVIDERS" aria-label="REFRESH"><DownloadIcon size={16} /></button>
         </div>
         {msg && <p className="muted" style={{textAlign:"center"}}>{msg}</p>}
         {listOpen && (

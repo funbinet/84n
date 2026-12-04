@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { api } from "../lib/api";
-import { SaveIcon } from "../components/Icons";
+import { SaveIcon, EditIcon } from "../components/Icons";
 
 export function Reports() {
   const [reports, setReports] = useState<any[]>([]);
@@ -46,7 +46,7 @@ export function Reports() {
             <div className="seg-title">PREVIEW</div>
             <div className="seg-divider" />
             <div className="actions" style={{justifyContent:"center", marginTop:0, marginBottom:8}}>
-              {!editing && <button className="btn" onClick={()=>setEditing(true)} disabled={!selected}>EDIT</button>}
+              {!editing && <button className="btn icon-action" onClick={()=>setEditing(true)} disabled={!selected} title="EDIT" aria-label="EDIT"><EditIcon size={16}/></button>}
               {editing && <button className={`btn icon-action ${dirty ? "primary" : ""}`} onClick={save} disabled={!selected} title="SAVE" aria-label="SAVE"><SaveIcon size={16}/></button>}
             </div>
             {!selected ? <p className="muted">SELECT A REPORT.</p> : editing ? (
