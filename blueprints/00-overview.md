@@ -4,38 +4,43 @@
 
 # 84N Blueprint 00 - Overview
 
-## What is 84N
+## What 84N Is
 
-**84N** is a fast, portable, resource-efficient offensive security operations framework for Linux. It provides a structured operator interface for running security capabilities across 11 phases, with live execution feedback, parsed findings/assets, and persistent reporting.
-
-84N is built as:
-
-- **Rust engine** for planning, execution, parsing, normalization, and persistence.
-- **Vite + React + TypeScript UI** for a lightweight, fast operator experience.
-- **Docker-first deployment** for reproducible Linux operation.
+**84N** is a Linux-first security operations platform. It combines a Rust execution engine, a Vite + React operator interface, and a Docker-first Arch Linux runtime to run catalog-driven security capabilities with live output, provider awareness, and report persistence.
 
 ## Design Goals
 
 | Goal | Meaning |
-|---|---|
-| Fast | Low startup overhead, responsive UI, live execution streaming |
-| Portable | Clone, build, run with Docker on Linux |
-| Efficient | Lower resource usage than heavy desktop runtimes |
-| Reliable | Argv-only execution, typed parsing, persistent storage |
-| Clear | Raw output, findings, assets, status, and errors are visible |
-| Consistent | Strict design system and predictable workflows |
+|:---|:---|
+| Fast | Low-overhead UI and engine, direct run streaming, minimal runtime layers. |
+| Portable | Docker-first deployment on Linux hosts. |
+| Operational | Clear capability selection, input validation, execution logs, and structured outputs. |
+| Reliable | Argv-only execution, explicit provider resolution, persistent run/report storage. |
+| Consistent | Strict 84N design system and predictable screen structure. |
 
 ## Operational Model
 
-84N organizes work into:
+| Layer | Description |
+|:---|:---|
+| Phases | 11 workflow domains (recon to CTF). |
+| Capabilities | 241 catalog-defined actions grouped by phase. |
+| Operations | Concrete provider commands/options for a capability. |
+| Runs | Planned and executed operations with logs, outputs, findings, and assets. |
+| Reports | Saved run bundles available for preview/export/edit flow. |
 
-1. **Phases** - 11 high-level operational domains.
-2. **Capabilities** - 241 discrete actions grouped by phase.
-3. **Operations** - sub-actions within a capability, each with a command/provider template.
-4. **Runs** - planned and executed operations with logs, outputs, and parsed results.
-5. **Reports** - saved bundles of raw output, findings, assets, and metadata.
+## Current Runtime
 
-## Default Runtime
+| Item | Value |
+|:---|:---|
+| Platform | Linux (Docker-capable host) |
+| Container base | Arch Linux |
+| UI/Engine port | `8411` |
+| UI | Vite + React + TypeScript |
+| Engine | Rust + Axum + Tokio |
+| Storage | SQLite + filesystem artifacts/reports |
+| Wordlists | Bundled zip unpacked on startup |
+
+## Quick Start
 
 ```bash
 git clone https://github.com/funbinet/84n.git
@@ -43,42 +48,36 @@ cd 84n
 docker compose up --build -d
 ```
 
-- UI: `http://localhost:8411`
-- Data: `./data`
-- Logs: `docker compose logs -f 84n`
-- Stop: `docker compose down`
-
-## Platform Scope
-
-84N targets **Linux systems capable of running Docker**. The default deployment assumes a trusted Linux operator host. Non-Linux platform packaging is out of scope for v1.
+Open `http://localhost:8411`.
 
 ## Blueprint Index
 
 | File | Purpose |
-|---|---|
-| [00-overview.md](00-overview.md) | Product overview and blueprint index |
-| [01-identity-brand.md](01-identity-brand.md) | Brand, logos, naming, voice |
-| [02-design-system.md](02-design-system.md) | Colors, themes, layout, components, accessibility |
-| [03-architecture.md](03-architecture.md) | System architecture and runtime topology |
-| [04-tech-stack.md](04-tech-stack.md) | Technology choices and rationale |
-| [05-catalog-model.md](05-catalog-model.md) | Phase/capability/operation catalog schema |
-| [06-execution-engine.md](06-execution-engine.md) | Planning, execution, parsing, jobs, realtime |
-| [07-api-realtime.md](07-api-realtime.md) | REST/WS contracts, errors, auth |
-| [08-data-storage-reports.md](08-data-storage-reports.md) | SQLite, artifacts, reports, exports |
-| [09-frontend.md](09-frontend.md) | UI screens, flows, state, interactions |
-| [10-docker-portability.md](10-docker-portability.md) | Docker, tools, volumes, Linux portability |
-| [11-security-testing-release.md](11-security-testing-release.md) | Security, QA, performance, release |
-| [12-showcase.md](12-showcase.md) | Showcase/fair/sponsor document template (post-v1) |
+|:---|:---|
+| [00-overview.md](00-overview.md) | Product overview and index |
+| [01-identity-brand.md](01-identity-brand.md) | Brand, naming, logos, voice |
+| [02-design-system.md](02-design-system.md) | Visual system and UI rules |
+| [03-architecture.md](03-architecture.md) | System architecture and data flow |
+| [04-tech-stack.md](04-tech-stack.md) | Technology choices |
+| [05-catalog-model.md](05-catalog-model.md) | Catalog schema and capability model |
+| [06-execution-engine.md](06-execution-engine.md) | Planning, execution, parsing, provider handling |
+| [07-api-realtime.md](07-api-realtime.md) | REST/WS API contracts |
+| [08-data-storage-reports.md](08-data-storage-reports.md) | Storage, reports, exports |
+| [09-frontend.md](09-frontend.md) | UI structure and behavior |
+| [10-docker-portability.md](10-docker-portability.md) | Docker/runtime/wordlists |
+| [11-security-testing-release.md](11-security-testing-release.md) | Security, testing, release checks |
+| [12-showcase.md](12-showcase.md) | Showcase template |
 
 ## v1 Acceptance Criteria
 
-- [ ] Docker-first startup works on Linux.
-- [ ] UI available at `http://localhost:8411`.
-- [ ] 11 phases and 241 capabilities loaded.
-- [ ] Operation dry-run and execution work.
-- [ ] Live logs stream in UI.
-- [ ] Raw/findings/assets render correctly.
-- [ ] Reports save and persist in `./data`.
-- [ ] Dark/light theme toggle works; dark default.
-- [ ] Only approved palette + red/green feedback used.
-- [ ] Supported tools run in default container.
+| Criteria | Status Target |
+|:---|:---|
+| Docker startup on Linux | Required |
+| UI available on port 8411 | Required |
+| Catalog loads 11 phases / 241 capabilities | Required |
+| Runs execute with live logs | Required |
+| Raw/findings/assets visible | Required |
+| Reports persist in mounted data volume | Required |
+| Providers/credentials manageable in UI | Required |
+| Theme/font/settings functional | Required |
+| No em dashes in product/docs | Required |

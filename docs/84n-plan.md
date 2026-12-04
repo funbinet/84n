@@ -6,19 +6,19 @@
 
 **Project:** 84N  
 **Workspace:** `/home/iturn/84n`  
-**Status:** Transition blueprint  
+**Status:** Active implementation plan  
 **Platform:** Linux (Docker-capable systems only)
 
 ---
 
 ## 1. Purpose
 
-This plan describes how 84N will be built as a new Rust + Vite/React + Docker system. It is a transition document: it maps the move from the legacy Loute codebase to the 84N target defined by the standalone blueprints.
+This plan describes how 84N is built and evolved as a Rust + Vite/React + Docker system on Linux.
 
 **Document boundary:**
-- `docs/84n-plan.md` = transition plan (may reference Loute as migration source).
-- `blueprints/*.md` = standalone 84N specifications (no Loute references).
-- `README.md` = 84N project readme (no Loute references).
+- `docs/84n-plan.md` = project plan and scope.
+- `blueprints/*.md` = implementation blueprints.
+- `README.md` = project overview and quick start.
 
 ## 2. Target Outcome
 
@@ -33,11 +33,9 @@ Deliver a fully functional 84N v1 that:
 - Saves reports and supports autosave.
 - Uses 84N brand system, dark default mode, light toggle.
 
-## 3. Source Baseline (Loute Reference)
+## 3. Baseline
 
-Loute is the reference implementation for capability model and operational intent. Key baseline facts:
-
-- Flutter/Dart UI + Rust core via flutter_rust_bridge.
+84N is a Rust + Vite/React implementation with a catalog-driven capability model and Docker-first Linux runtime.
 - 241 capabilities in 11 phases (`capabilities.toml.txt`).
 - Argv-only command runner in Rust.
 - Parsers and normalizer exist but UI/report wiring has gaps.
@@ -84,7 +82,7 @@ These gaps are fixed in 84N by design; they are not carried forward.
 **Goal:** Initialize 84N workspace, git, docs, blueprints, skeleton.
 
 - Git init, remotes: origin GitHub, codeberg.
-- Standalone blueprints and README (no Loute references).
+- Standalone blueprints and README (no 84N references).
 - Scaffold `engine/`, `ui/`, `deploy/`, `scripts/`.
 - Base `docker-compose.yml`, `.env.example`, `.gitignore`.
 - Brand assets in place.
@@ -154,7 +152,7 @@ These gaps are fixed in 84N by design; they are not carried forward.
 - Performance baseline (startup, idle RAM/CPU).
 - Security checks: input validation, path sandboxing, no shell exec.
 - Final docs update; remove this plan file before/at first public working release commit per owner decision.
-- First working commit (no Loute mention), no push.
+- First working commit (no 84N mention), no push.
 
 **Exit:** 84N v1 functional and release-ready.
 
@@ -171,7 +169,7 @@ These gaps are fixed in 84N by design; they are not carried forward.
 
 - Remotes: `origin=https://github.com/funbinet/84n.git` (main), `codeberg=https://codeberg.org/funbinet/84n.git`.
 - No push until explicitly requested.
-- Commits must not mention Loute.
+- Commits must not mention 84N.
 - First working commit happens after 84N is functional.
 - `docs/84n-plan.md` may be removed after transition is complete.
 

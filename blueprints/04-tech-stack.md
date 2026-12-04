@@ -4,68 +4,50 @@
 
 # 84N Blueprint 04 - Tech Stack
 
-## 1. Stack Summary
+## Stack
 
-| Layer | Technology | Version/Note |
-|---|---|---|
-| Language (engine) | Rust | stable, 2021 edition+ |
-| Async runtime | Tokio | multi-thread runtime |
-| Web framework | Axum | REST + WS |
-| Serialization | Serde, serde_json | JSON/TOML handling |
-| Catalog format | TOML | capability catalog source |
-| Database | SQLite | WAL mode, local persistence |
-| DB access | SQLx or rusqlite | migrations + typed queries |
-| Logging | tracing + tracing-subscriber | structured logs |
-| UI build | Vite | fast dev/build |
-| UI framework | React | component model |
-| UI language | TypeScript | typed UI contracts |
-| UI styling | CSS variables + tokenized styles | strict palette enforcement |
-| Packaging | Docker, Docker Compose | Linux portability |
-| Platform | Linux | Docker-capable hosts only |
+| Layer | Technology | Purpose |
+|:---|:---|:---|
+| Engine | Rust | Core domain logic, performance, safety |
+| Async runtime | Tokio | Process execution, API concurrency |
+| API | Axum | REST + WebSocket endpoints |
+| Storage | SQLite (rusqlite) | Local persistent state |
+| UI | React + TypeScript + Vite | Fast operator interface |
+| Styling | CSS (custom) | Strict design system implementation |
+| Packaging | Docker + Docker Compose | Reproducible Linux deployment |
+| Container base | Arch Linux | Rolling Linux runtime for tooling ecosystem |
 
-## 2. Why This Stack
+## Rationale
 
-### Rust Engine
-- Memory-safe, fast process orchestration.
-- Excellent for subprocess control, parsing, concurrency.
-- Low idle resource footprint.
+| Choice | Reason |
+|:---|:---|
+| Rust engine | Strong control over process execution and low overhead. |
+| Axum/Tokio | Simple async HTTP/WS service with good performance. |
+| Vite/React | Fast build/dev loop and lightweight UI runtime. |
+| Docker-first | Consistent startup on Linux hosts. |
+| Arch base | Linux-native package ecosystem and flexible tool installation. |
 
-### Axum
-- Lightweight, Tokio-native, clean routing and WS support.
+## Dependencies (High Level)
 
-### Vite + React + TypeScript
-- Vite provides fast builds and dev server.
-- React provides flexible component ecosystem and predictable UI composition.
-- TypeScript enforces API/UI contract safety.
+### Engine
+- `axum`, `tokio`, `tower-http`
+- `serde`, `serde_json`, `toml`
+- `rusqlite`
+- `uuid`, `chrono`, `which`
 
-### SQLite
-- Zero external DB dependency.
-- Portable, simple backups, good for local operator data.
+### UI
+- `react`, `react-dom`
+- `vite`, `typescript`
 
-### Docker
-- Reproducible environment for engine, UI, and security tools.
-- Simple Linux deployment.
+## Runtime Commands
 
-## 3. Out-of-Scope Technologies for v1
+```bash
+# full stack
+docker compose up --build -d
 
-- Heavy desktop GUI runtimes
-- Electron-based desktop shell
-- Node.js backend runtime
-- Cloud-dependent mandatory services
-- Non-Linux deployment targets
+# engine check
+cd engine && cargo check -p e84n-api
 
-## 4. Dependency Policy
-
-- Prefer mature, widely used crates/packages.
-- Pin major versions.
-- Minimize dependency count.
-- Audit dependencies for security.
-- Avoid UI libraries that impose non-palette styling difficult to override.
-
-## 5. Build Outputs
-
-| Output | Description |
-|---|---|
-| `84n-engine` | Rust binary serving API, WS, static UI |
-| `ui/dist` | Vite production build assets |
-| `84n:local` | Docker image containing runtime + tools + UI |
+# ui build
+cd ui && npm run build
+```

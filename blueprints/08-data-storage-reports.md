@@ -2,76 +2,57 @@
   <img src="84n-white.png" alt="84N" width="360" />
 </p>
 
-# 84N Blueprint 08 - Data, Storage & Reports
+# 84N Blueprint 08 - Data, Storage, and Reports
 
-## 1. Storage Model
+## Storage Model
 
-84N uses:
+84N uses SQLite for indexed state and filesystem for report/output artifacts.
 
-- **SQLite** for structured metadata: settings, runs, findings, assets, reports, audit.
-- **Filesystem** for large artifacts: raw stdout/stderr, exports, report bundles.
+| Store | Purpose |
+|:---|:---|
+| SQLite | Runs, settings, credentials metadata/values, report index |
+| Filesystem | Report content, artifacts, exports, logs |
 
-All persistent data lives under `/app/data` (Docker volume).
+## Default Paths (Container)
 
-## 2. Data Layout
+| Path | Purpose |
+|:---|:---|
+| `/app/data/db/84n.db` | SQLite database |
+| `/app/data/reports` | Saved report files |
+| `/app/data/artifacts` | Run artifacts |
+| `/app/data/exports` | Export outputs |
+| `/app/data/logs` | Runtime logs |
 
-```text
-/app/data/
-  db/84n.db
-  reports/
-  artifacts/
-  logs/
-  exports/
-  tmp/
-```
+Host mount default: `./data:/app/data`.
 
-## 3. SQLite Tables (Minimum)
+## Run Record
 
-- `settings(key, value_json, updated_at)`
-- `runs(id, capability_id, operation_index, operation_name, provider, command_preview, argv_json, inputs_json, status, exit_code, stdout_path, stderr_path, duration_ms, parse_stats_json, started_at, finished_at, error)`
-- `assets(id, run_id, kind, key, attrs_json, first_seen, last_seen)`
-- `findings(id, run_id, capability_id, title, detail, severity, confidence, mitre_json, dedupe_key, first_seen, last_seen)`
-- `reports(id, run_id, capability_id, operation_name, phase, status, base_name, dir_path, formats_json, autosaved, created_at)`
-- `artifacts(id, run_id, kind, path, sha256, bytes, media_type, created_at)`
-- `audit_log(id, ts, actor, action, detail_json)`
+Stored run data includes:
 
-## 4. Report Bundle
+- run id, capability, operation, provider
+- command preview
+- inputs (JSON)
+- status, exit code, duration
+- stdout/stderr
+- parse stats
+- timestamps
 
-A saved report creates:
+## Reports
 
-```text
-/app/data/reports/<yyyy>/<mm>/<dd>/<report_id>/
-  meta.json
-  raw.stdout.txt
-  raw.stderr.txt
-  parsed.findings.json
-  parsed.assets.json
-  report.json
-  report.txt
-  report.csv
-  report.html
-```
+Reports are saved from runs and indexed in SQLite.
 
-Formats depend on save scope and selected exports.
+- Report content is stored on filesystem (JSON content endpoint currently reads/writes `report.json` in report dir).
+- UI supports list, preview, edit, save.
+- Export endpoint supports JSON/CSV/MD/TXT.
 
-## 5. Save Scopes
+## Credentials
 
-| Scope | Includes |
-|---|---|
-| Raw | command metadata, stdout, stderr |
-| Findings | parsed findings export |
-| Assets | parsed assets export |
-| All | raw + findings + assets + metadata + selected exports |
+- Stored in SQLite `credentials` table.
+- API returns metadata for listing; values are used internally for run environment injection.
+- Values should be treated as sensitive local secrets.
 
-## 6. Autosave
+## Wordlists
 
-- Setting: `autosave_reports` (default false).
-- When enabled, autosave creditable runs (`ok`, `findings-present`).
-- Failures are not autosaved unless explicitly configured in future; v1 default is no.
-
-## 7. Retention & Backup
-
-- Data persists across container restarts via `./data` mount.
-- Backup = stop writes or stop container and copy `./data`.
-- Restore = replace `./data` contents before start.
-- Provide export/import utilities in later phase.
+- Bundled zip: `deploy/wordlists.zip`
+- Unpacked at startup to `E84N_WORDLISTS_DIR` (default `/app/wordlists`) when empty.
+- Extracted wordlist text files are gitignored.

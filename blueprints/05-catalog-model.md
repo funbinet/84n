@@ -4,137 +4,79 @@
 
 # 84N Blueprint 05 - Catalog Model
 
-## 1. Catalog Purpose
+## Source
 
-The catalog defines every executable capability in 84N. It is the source of truth for phases, capabilities, operations, inputs, providers, parsers, risk/noise metadata, and execution defaults.
+The capability catalog is defined in:
 
-## 2. Catalog Metrics
+```text
+engine/catalog/capabilities.toml
+```
 
-| Metric | Value |
-|---:|---:|
-| Phases | 11 |
-| Capabilities | 241 |
-| Source format | TOML |
-| Runtime | validated in-memory index |
+It is loaded by the Rust engine at startup and exposed through the API.
 
-## 3. Phases
+## Model
 
-| ID | Display | Capabilities |
-|---|---|---:|
-| `recon` | Reconnaissance | 22 |
-| `surface` | Attack Surface | 22 |
-| `vulnerability` | Vulnerability | 22 |
-| `payload` | Payload | 21 |
-| `escalation` | Escalation | 24 |
-| `credentials` | Credentials | 22 |
-| `lateral` | Lateral | 26 |
-| `persistence` | Persistence | 19 |
-| `exploitation` | Exploitation | 27 |
-| `wireless` | Wireless | 21 |
-| `ctf` | CTF Challenges | 15 |
+| Entity | Description |
+|:---|:---|
+| Phase | Workflow group (e.g. recon, surface, vulnerability). |
+| Capability | A user-facing action in a phase. |
+| Provider | A binary/tool that can perform the capability. |
+| Operation | A concrete command shape (argv template) under a provider. |
+| Input | Typed required/optional parameter used by operation templates. |
 
-## 4. Capability Schema
+## Schema (Current)
+
+The catalog uses nested schema 2:
+
+- `[[capability]]` defines capability metadata and inputs.
+- `[[capability.provider]]` defines provider binary.
+- `[[capability.provider.operation]]` defines operation name/args/output/timeout.
+
+### Example
 
 ```toml
 [[capability]]
-id = "recon.archive-mining"
-schema = 2
+id = "recon.subdomain-discovery"
 phase = "recon"
-label = "ARCHIVE MINING"
-summary = "Mine historical URL archives for forgotten endpoints and parameters"
-risk = "R0"
-noise = "silent"
-mitre = ["T1595", "T1590"]
-platforms = ["linux"]
-privileges = ["none"]
-network = true
-requires = []
-provides = ["asset:domain"]
+label = "SUBDOMAIN DISCOVERY"
+risk = "R1"
+noise = "low"
 parser = "lines"
 timeout = 900
-retry = 1
-concurrency = 4
-artifacts = ["text"]
-reversible = false
-cleanup = ""
-chains = []
-opsec_safe = true
-native = false
-shell_escape = true
 
-[[capability.inputs]]
-key = "domain"
-type = "domain"
-required = true
-default = ""
-help = "Target domain"
+inputs = [
+  { key = "domain", type = "domain", required = true }
+]
 
 [[capability.provider]]
-binary = "waybackurls"
+binary = "subfinder"
 
 [[capability.provider.operation]]
-name = "Historical URLs"
-args = ["{domain}"]
+name = "Passive Enumeration"
+args = ["-d", "{domain}", "-silent"]
 output = "lines"
 network = true
-timeout = 0
-probe = false
-stage = 1
 ```
 
-## 5. Field Definitions
+## Input Tokens
 
-### Capability
-- `id`: stable unique ID `<phase>.<slug>`.
-- `phase`: one of 11 phase IDs.
-- `risk`: `R0` passive to `R4` destructive/high impact.
-- `noise`: `silent|low|medium|high|screaming`.
-- `inputs`: typed user inputs.
-- `providers`: binaries and operations.
-- `parser`: default parser.
-- `timeout`: default seconds.
-- `shell_escape`: allows literal arg content; execution still argv-only.
+| Token | Meaning |
+|:---|:---|
+| `{key}` | Replaced with validated user input. |
+| `{artifacts}` | Resolved artifact directory path. |
+| `{wl:path}` | Resolved to configured wordlists directory (`E84N_WORDLISTS_DIR`). |
 
-### Input
-- `key`: placeholder name.
-- `type`: `domain|ip|cidr|url|port|path|file|text|number|bool|interface|username|email|hash|...`
-- `required`, `default`, `help`.
+## Planning Rules
 
-### Operation
-- `name`: UI label.
-- `args`: argv template tokens.
-- `output`: `lines|json|xml|text`.
-- `timeout`: override or inherit.
+- Required inputs must be present.
+- Unknown placeholders fail planning.
+- Wordlist tokens fail if the file is missing.
+- Commands are built as argv arrays (no shell interpolation).
 
-## 6. Validation Rules
+## Counts (Current)
 
-- Unique capability IDs.
-- Valid phase ID.
-- At least one provider and one operation.
-- Every `{token}` resolves to declared input or allowed synthetic token (`{artifacts}`, `{wl:<id>}`).
-- No empty argv element after resolution unless explicitly allowed.
-- No shell execution mode.
-- Timeouts > 0.
-- Input keys unique per capability.
-
-## 7. Catalog API Shape
-
-```json
-{
-  "id": "recon.archive-mining",
-  "phase": "recon",
-  "label": "ARCHIVE MINING",
-  "summary": "...",
-  "inputs": [{"key":"domain","type":"domain","required":true}],
-  "operations": [
-    {"index":0,"name":"Historical URLs","binary":"waybackurls","output":"lines"}
-  ]
-}
-```
-
-## 8. Catalog Governance
-
-- Catalog changes are versioned in git.
-- Any catalog change updates catalog hash.
-- Breaking schema changes require migration note and validator update.
-- UI and API must never hardcode capability-specific behavior except approved metadata rendering.
+| Metric | Value |
+|:---:|:---:|
+| Phases | 11 |
+| Capabilities | 241 |
+| Provider binaries (catalog refs) | 403 (unique, approximate by catalog) |

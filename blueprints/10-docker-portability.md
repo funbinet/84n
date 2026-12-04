@@ -2,46 +2,50 @@
   <img src="84n-white.png" alt="84N" width="360" />
 </p>
 
-# 84N Blueprint 10 - Docker & Portability
+# 84N Blueprint 10 - Docker and Portability
 
-## 1. Platform
+## Deployment Model
 
-84N v1 targets **Linux hosts with Docker and Docker Compose**.
-
-## 2. Default Commands
+84N is Docker-first for Linux hosts.
 
 ```bash
 docker compose up --build -d
-# UI: http://localhost:8411
-docker compose logs -f 84n
-docker compose down
 ```
 
-## 3. Compose Contract
+## Container
 
-- Service/container: `84n`
-- Port: `8411:8411`
-- Volume: `./data:/app/data`
-- No profiles
-- Default full tool access: `privileged: true`, `seccomp=unconfined`, `apparmor=unconfined`, required caps/devices
-- Restart: `unless-stopped`
-- Healthcheck: `/healthz`
+| Item | Value |
+|:---|:---|
+| Base image | Arch Linux |
+| Exposed port | `8411` |
+| Healthcheck | `GET /healthz` |
+| Entrypoint | `84n-entrypoint` |
+| Command | `84n-engine` |
 
-## 4. Image Build
+## Build Stages
 
-Multi-stage:
-1. Node/Vite build UI
-2. Rust build engine
-3. Debian-based runtime with security tools + engine + UI dist
+1. UI build stage (Node) builds Vite app.
+2. Engine build stage (Rust) builds `e84n-api`.
+3. Runtime stage (Arch) installs runtime packages, copies engine/UI/catalog/assets, configures entrypoint.
 
-## 5. Tooling
+## Runtime Directories
 
-Runtime image includes supported security tools and dependencies. A tool manifest defines required binaries, install method, and version checks. Provider probe reports availability in UI.
+| Path | Purpose |
+|:---|:---|
+| `/app/data` | Persistent state (mounted volume) |
+| `/app/catalog` | Capability catalog |
+| `/app/ui/dist` | Built UI assets |
+| `/app/wordlists` | Wordlists (unpacked from bundled zip) |
 
-## 6. Persistence
+## Wordlists
 
-`/app/data` contains DB, reports, artifacts, logs, exports. Data survives `docker compose down`.
+- `deploy/wordlists.zip` is copied into the image.
+- Entrypoint unpacks it into `E84N_WORDLISTS_DIR` when empty.
+- This keeps required `{wl:...}` paths available at runtime.
 
-## 7. Security Note
+## Portability Notes
 
-Default container is privileged for tool compatibility. Run on trusted Linux host; do not expose publicly without authentication and network controls.
+- Target platform is Linux with Docker.
+- Tool availability depends on installed binaries and provider mappings.
+- Arch base supports pacman-based installs; some tools require release binaries or additional manifests.
+- For offline/restricted environments, prebuilt images and preinstalled tools are recommended.

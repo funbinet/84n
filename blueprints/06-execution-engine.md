@@ -4,95 +4,60 @@
 
 # 84N Blueprint 06 - Execution Engine
 
-## 1. Execution Principles
+## Responsibilities
 
-- **Argv-only:** subprocesses are executed as `program + argv[]`.
-- **No shell:** no `sh -c`, no shell string evaluation.
-- **Observable:** every run has status, logs, exit code, duration, and parse stats.
-- **Persistent:** runs and outputs are stored in SQLite/filesystem.
-- **Safe by default:** validate inputs, resolve wordlists, sandbox paths.
+| Component | Responsibility |
+|:---|:---|
+| Catalog | Load/normalize capabilities and operations. |
+| Dispatch/Planner | Validate inputs and build execution plan (argv). |
+| Runner | Spawn subprocess, capture stdout/stderr, enforce timeout. |
+| Parser/Normalizer | Convert raw output into findings/assets/stats. |
+| Jobs | Track run lifecycle and stream events. |
+| Providers | Probe/install/resolve provider binaries. |
 
-## 2. Run Lifecycle
+## Execution Flow
 
-```text
-queued -> planning -> running -> parsing -> completed
-                                   \-> failed|timeout|cancelled
-```
+1. Receive run/plan request.
+2. Resolve capability + operation.
+3. Validate required inputs.
+4. Resolve placeholders (`{input}`, `{artifacts}`, `{wl:...}`).
+5. Resolve binary (including alias mapping where needed).
+6. Spawn process with argv.
+7. Stream `status/stdout/stderr/parsed/completed` events.
+8. Persist run result and parsed output.
 
-## 3. Planning
+## Safety Rules
 
-`plan(capability_id, operation_index, inputs)`:
+- No shell command-string execution.
+- Argv array only.
+- Input requiredness enforced before run.
+- Output capped to protect UI/storage.
+- Provider missing returns explicit error/status.
 
-1. Load capability and operation.
-2. Validate required inputs and types.
-3. Apply defaults.
-4. Resolve `{wl:*}` tokens to allowed wordlist paths.
-5. Resolve `{input}` placeholders.
-6. Resolve `{artifacts}` to run artifact directory.
-7. Resolve provider binary path.
-8. Build argv and command preview.
-9. Return `ExecutionPlan`.
+## Provider Resolution
 
-### Planning Errors
+- Provider availability is detected via PATH lookup (`which`).
+- Alias resolution maps catalog names to installed names when needed (example: `httpx-pd` -> `httpx`).
+- Install endpoint attempts:
+  1. pacman mapping / pacman package name
+  2. known release binary install
+  3. fallback methods (where configured)
 
-- `CAPABILITY_NOT_FOUND`
-- `OPERATION_NOT_FOUND`
-- `INPUT_VALIDATION`
-- `WORDLIST_MISSING`
-- `PLACEHOLDER_UNRESOLVED`
-- `PROVIDER_MISSING`
+## Run Statuses
 
-## 4. Running
+| Status | Meaning |
+|:---|:---|
+| `queued` | Run accepted |
+| `running` | Process active |
+| `ok` | Exit code 0 |
+| `findings-present` | Exit code 1 (tool-specific) |
+| `usage` | Bad args/usage exit |
+| `timeout` | Process exceeded timeout |
+| `provider-error` | Missing provider/spawn/runtime error |
+| `failed` | General failure |
 
-- Spawn via Tokio process API.
-- Capture stdout/stderr pipes.
-- Stream lines/chunks over WebSocket.
-- Write raw buffers to artifact files.
-- Enforce timeout.
-- Support cancel (graceful then force kill).
+## Known Limits
 
-## 5. Status Mapping
-
-| Condition | Status |
-|---|---|
-| exit 0 | `ok` |
-| exit 1 | `findings-present` (or parser override) |
-| exit 2 | `usage` |
-| exit 124 | `timeout` |
-| exit 126 | `not-executable` |
-| exit 127 | `not-found` |
-| exit 130 | `cancelled` |
-| other | `provider-error` |
-
-## 6. Parsing & Normalization
-
-- Select parser by operation output/capability parser.
-- Parse stdout into `ParseOutcome {assets, findings, artifacts, unparsed_count}`.
-- Normalize assets/findings for dedupe and persistence.
-- Return parsed data in API output endpoint; UI must not infer by JSON-decoding raw stdout.
-
-## 7. Realtime Events
-
-```json
-{"type":"status","run_id":"r1","status":"running"}
-{"type":"stdout","run_id":"r1","line":"..."}
-{"type":"stderr","run_id":"r1","line":"..."}
-{"type":"parsed","run_id":"r1","assets":3,"findings":0,"unparsed":0}
-{"type":"completed","run_id":"r1","exit_code":0,"status":"ok"}
-```
-
-## 8. Output Contract
-
-Every completed run exposes:
-
-- command preview
-- argv (internal/audited)
-- exit code
-- status
-- duration
-- stdout
-- stderr
-- parse stats
-- parsed assets
-- parsed findings
-- artifact/report paths if saved
+- Provider install coverage is not complete for all 403 catalog binaries.
+- Wordlist-dependent operations require the referenced wordlist files to exist.
+- Some tools require API keys/credentials or specific runtime environment.

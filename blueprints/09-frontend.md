@@ -4,55 +4,43 @@
 
 # 84N Blueprint 09 - Frontend
 
-## 1. UI Stack
+## UI Stack
 
-- Vite
-- React
-- TypeScript
-- Tokenized CSS (strict palette)
-- WebSocket client for live run events
+- React + TypeScript + Vite
+- Custom CSS following 84N design system
+- REST + WebSocket integration with engine API
 
-## 2. Screen Map
+## Main Screens
 
-| Screen | Purpose |
-|---|---|
-| Dashboard | overview, recent runs, stats |
-| Capability Workspace | select capability/operation, inputs, execute, logs, output |
-| Reports | browse/view/download/delete reports |
-| Providers | tool availability/probe matrix |
-| Jobs | run history and details |
-| Settings | theme, autosave, runtime/config preferences |
+| Screen | Description |
+|:---|:---|
+| Dashboard | Overview metrics, phase usage, capability counts, provider availability, recent runs. |
+| Capability Workspace | Capability header/meta, operation selector, input parameters, execution log, output (raw/findings/assets/json), export. |
+| Logs | Run history list and run detail (inputs, stdout, findings, assets). |
+| Providers | Provider list with install action and detail popup, credentials form/list, per-phase provider availability. |
+| Reports | Report list and preview panel with edit/save flow. |
 
-## 3. Capability Workspace
+## Layout Rules
 
-### Structure
-1. Header (capability metadata, badges, status)
-2. Action/group selector
-3. `01 INPUT PARAMETERS`
-4. `02 EXECUTION LOG`
-5. `03 OUTPUT` with tabs `RAW | FINDINGS (n) | ASSETS (n)` and Save control
+- Header: logo left, search center, settings right. Mobile menu toggle appears before logo.
+- Sidebar: collapsed by default, phase icons visible in collapsed state, capability navigation in expanded state.
+- Workspace: full-width layout (no centered max-width container).
+- Responsive: mobile/tablet/desktop without horizontal overflow.
 
-### Execute Flow
-- Validate inputs client-side.
-- Call plan endpoint.
-- Call execute endpoint.
-- Subscribe to WS events.
-- Render live log.
-- Fetch final output and render parsed findings/assets.
+## Capability Workspace Behavior
 
-## 4. State Model
+- Required inputs validated before execution.
+- Invalid inputs show red outline and message.
+- Execution log and input parameters are shown side-by-side on large screens.
+- Output section is full width below.
+- Output tabs: `RAW`, `FINDINGS`, `ASSETS`, `JSON`.
+- Save/export supports format selection (JSON/CSV).
 
-- `catalogStore`: phases/capabilities/operations.
-- `runStore`: active run, logs, status, output.
-- `reportsStore`: report list/detail.
-- `settingsStore`: theme, autosave, preferences.
-- `providersStore`: tool matrix.
+## Settings
 
-## 5. UX Requirements
-
-- Dark default, light toggle near settings.
-- Same layout structure across app.
-- Save button in output section right side.
-- No raw-stdout JSON guessing for parsed tabs; use API parsed output.
-- Explicit empty/error states.
-- Keyboard accessible controls and visible focus.
+Settings dropdown controls:
+- theme (dark/light)
+- autosave reports
+- reports path
+- bind address (display/config field)
+- font (JetBrains Mono, Iosevka, Cascadia Code)

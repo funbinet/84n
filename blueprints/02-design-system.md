@@ -4,116 +4,59 @@
 
 # 84N Blueprint 02 - Design System
 
-## 1. Theme Model
+## Color Palette
 
-84N supports **Dark** and **Light** modes. Default is **Dark**.
+Only these colors are used (plus transparency where needed for overlays):
 
-### Dark Mode Tokens
+| Token | Hex | Role |
+|:---|:---:|:---|
+| Accent | `#F2780C` | Primary action, focus, active state |
+| Light | `#F2F1F2` | Light surface / dark-mode foreground |
+| Muted Light | `#A6A6A6` | Muted text/borders in dark mode |
+| Muted Dark | `#595959` | Muted text/borders in light mode |
+| Dark | `#0D0D0D` | Dark surface / light-mode foreground |
+| Positive | `#00FF00` | Success/positive only |
+| Negative | `#FF0000` | Error/negative only |
 
-| Token | Value |
-|---|---|
-| `--bg` | `#0D0D0D` |
-| `--fg` | `#F2F1F2` |
-| `--muted` | `#A6A6A6` |
-| `--border` | `#A6A6A6` |
-| `--accent` | `#F2780C` |
-| `--positive` | `#00FF00` |
-| `--negative` | `#FF0000` |
+## Theme Behavior
 
-### Light Mode Tokens
+| Mode | Background | Foreground | Muted |
+|:---|:---:|:---:|:---:|
+| Dark (default) | `#0D0D0D` | `#F2F1F2` | `#A6A6A6` |
+| Light | `#F2F1F2` | `#0D0D0D` | `#595959` |
 
-| Token | Value |
-|---|---|
-| `--bg` | `#F2F1F2` |
-| `--fg` | `#0D0D0D` |
-| `--muted` | `#595959` |
-| `--border` | `#595959` |
-| `--accent` | `#F2780C` |
-| `--positive` | `#00FF00` |
-| `--negative` | `#FF0000` |
+## Typography
 
-## 2. Theme Toggle
+| Role | Font |
+|:---|:---|
+| Default UI | JetBrains Mono |
+| Alternate UI | Iosevka |
+| Alternate UI | Cascadia Code |
 
-- Located in **header right side, near settings icon**.
-- Toggles dark/light globally.
-- Default: dark on first load.
-- Persisted in local storage for instant boot and in backend settings for persistence.
+Font selection is user-controlled in the header settings dropdown and persisted locally.
 
-## 3. Layout
+## Layout Rules
 
-84N keeps a stable operator layout:
+- No decorative gradients or color noise.
+- Full-width workspace content; avoid centered max-width containers that create negative space.
+- Section titles are centered and separated by dividers where the screen uses segmented panels.
+- Tables use full-width rows and consistent column separators.
+- Mobile layout must not introduce horizontal overflow.
 
-```text
-┌──────────────────────────────────────────────────────────────┐
-│ Header: logo / context                     theme   settings │
-├───────────────┬──────────────────────────────────────────────┤
-│ Sidebar       │ Main Workspace                               │
-│ Dashboard     │                                              │
-│ Phases        │  Screen content                              │
-│ Reports       │                                              │
-│ Providers     │                                              │
-│ Jobs          │                                              │
-│ Settings      │                                              │
-└───────────────┴──────────────────────────────────────────────┘
-```
+## Core Components
 
-### Capability Workspace Layout
+| Component | Rule |
+|:---|:---|
+| Header | Logo left, centered search, settings dropdown right. Mobile menu toggle appears before logo. |
+| Side Panel | Collapsed by default; phases/capabilities navigable; active item outlined. |
+| Capability Workspace | Input parameters and execution log are paired; output is full width below. |
+| Buttons | Icon/action buttons use accent on active/focus; destructive/failed states use negative. |
+| Forms | Invalid required fields show red outline/message and block execution. |
+| Availability bars | Show slider + percentage. |
 
-```text
-[Capability header]
-[Action/group selector]
-[01 INPUT PARAMETERS]
-[02 EXECUTION LOG]
-[03 OUTPUT: RAW | FINDINGS | ASSETS] [Save]
-```
+## Accessibility
 
-## 4. Components
-
-### Buttons
-- Default: transparent/bg surface + border + fg text.
-- Primary: accent border/text or accent fill with dark text.
-- Disabled: muted border/text.
-- Destructive: red only when semantically destructive/error.
-
-### Inputs
-- Border: muted.
-- Focus: accent.
-- Error: red border/message.
-- Labels always visible.
-
-### Tabs
-- Inactive: muted.
-- Active: accent border/text.
-- Counts displayed in tab labels.
-
-### Badges
-- Bordered pills.
-- Neutral badges use fg/muted/accent.
-- Success/failure badges may use green/red.
-
-### Log Viewer
-- Monospace.
-- Default text fg.
-- stderr/error red.
-- success markers green.
-- Auto-scroll with user lock/unlock.
-
-### Tables
-- Dense rows, clear borders, monospace for IDs/paths/commands.
-- Empty state text explicit.
-
-## 5. Accessibility
-
-- Keyboard focus visible (accent).
-- Theme toggle keyboard operable.
-- Do not convey status by color alone; include labels/icons/text.
-- Contrast must remain readable in both modes.
-- Motion minimal; respect reduced-motion preference.
-
-## 6. Content Rules
-
-- Show command preview before/with execution.
-- Show exit code, status, duration.
-- Show stderr separately or clearly marked.
-- Show "No output produced" when stdout empty.
-- Show "No parsed findings/assets" distinctly from "no output".
+- Keyboard-focusable controls.
+- Visible focus/active states.
+- Status never conveyed by color alone; labels are included.
+- Minimum touch target size respected for icon buttons.

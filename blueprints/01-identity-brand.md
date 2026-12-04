@@ -2,87 +2,46 @@
   <img src="84n-white.png" alt="84N" width="360" />
 </p>
 
-# 84N Blueprint 01 - Identity & Brand
+# 84N Blueprint 01 - Identity and Brand
 
-## 1. Name
+## Name
 
-| Form | Use |
-|---|---|
-| `84N` | Product name, headings, UI wordmark text |
-| `84n` | repo, package, container, image, filesystem identifiers |
-| `E84N_` | environment variable prefix (shell-safe) |
+**84N** is the product name. Use `84N` in UI, docs, headings, and package names where appropriate.
 
-## 2. Brand Positioning
+## Brand Direction
 
-84N is an operator-grade security framework: precise, fast, portable, and disciplined. The brand should feel technical and controlled, not decorative or noisy.
+| Attribute | Direction |
+|:---|:---|
+| Tone | Technical, direct, operator-focused |
+| Visual style | Stark, high-contrast, minimal, no decorative noise |
+| Primary accent | `#F2780C` |
+| Default mode | Dark |
 
-### Voice
+## Logos
 
-- Direct
-- Technical
-- Calm under pressure
-- Evidence-oriented
-- No hype
+| Asset | Usage |
+|:---|:---|
+| `assets/brand/84n-white.png` | Default logo, dark backgrounds, favicon/default browser icon |
+| `assets/brand/84n-black.png` | Light backgrounds/light mode UI |
 
-## 3. Logos
+Rules:
+- Do not stretch, recolor, or add effects to logos.
+- Keep clear space around the mark.
+- Use the white logo as the default repository/social preview source unless a light-surface context requires black.
 
-| Asset | File | Use |
-|---|---|---|
-| Light logo | `assets/brand/84n-white.png` | Dark backgrounds, dark mode header, docs header |
-| Dark logo | `assets/brand/84n-black.png` | Light backgrounds, light mode header |
+## Voice
 
-### Usage Rules
+- Use short, clear, technical language.
+- Prefer actionable status labels (`QUEUED`, `RUNNING`, `OK`, `FAILED`, `MISSING`).
+- Avoid marketing-heavy copy in operator workflows.
+- Avoid em dashes in UI copy, docs, and commit messages.
 
-- Do not stretch or distort.
-- Maintain clear space around logo.
-- Use white logo on dark surfaces, black logo on light surfaces.
-- Docs use `84n-white.png` centered at top.
-- Do not recolor logos outside provided assets except generating standard favicon/app icons from them.
+## Naming Conventions
 
-## 4. Color Palette (Strict)
-
-| Token | Hex | Role |
-|---|---|---|
-| `--accent` | `#F2780C` | Primary action, focus, active state |
-| `--light` | `#F2F1F2` | Light surface / dark-mode foreground |
-| `--muted-light` | `#A6A6A6` | Muted dark-mode text/border |
-| `--muted-dark` | `#595959` | Muted light-mode text/border |
-| `--dark` | `#0D0D0D` | Dark surface / light-mode foreground |
-| `--positive` | `#00FF00` | Positive feedback only |
-| `--negative` | `#FF0000` | Negative feedback only |
-
-### Rules
-
-- No additional colors.
-- No shades, tints, gradients, or opacity-based palette variants for normal UI styling.
-- Red/green only for feedback/status meaning.
-- Accent is for direction and interaction, not large-area decoration.
-
-## 5. Typography
-
-| Use | Style |
-|---|---|
-| UI text | Clean geometric/grotesk sans (self-hosted in app) |
-| Logs/commands/code/IDs | Monospace (self-hosted in app) |
-| Headings | Sans, strong weight, tight spacing |
-| Body | Sans, regular/medium, high readability |
-
-Typography must remain readable at dense operator layouts.
-
-## 6. Iconography
-
-- Simple line/outline icons.
-- Icon color follows current theme foreground/muted/accent rules.
-- Status icons may use green/red only when conveying feedback.
-
-## 7. Naming Conventions
-
-| Entity | Convention | Example |
-|---|---|---|
-| Container | `84n` | `84n` |
-| Image | `84n:<tag>` | `84n:local` |
-| Compose project | `84n` | `name: 84n` |
-| DB file | `84n.db` | `/app/data/db/84n.db` |
-| Env vars | `E84N_*` | `E84N_BIND` |
-| API base | `/api/v1` | `/api/v1/runs` |
-| Docs header | centered white logo | `84n-white.png` |
+| Item | Convention |
+|:---|:---|
+| Product | `84N` |
+| Engine binary | `84n-engine` |
+| Data paths | `/app/data/...` inside container |
+| Capability IDs | `phase.capability-name` |
+| API base | `/api/v1` |

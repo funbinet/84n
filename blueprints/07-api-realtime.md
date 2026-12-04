@@ -2,90 +2,79 @@
   <img src="84n-white.png" alt="84N" width="360" />
 </p>
 
-# 84N Blueprint 07 - API & Realtime
+# 84N Blueprint 07 - API and Realtime
 
-## 1. API Principles
+## Base
 
-- JSON over HTTP for commands/queries.
-- WebSocket for live run events.
-- Versioned base path: `/api/v1`.
-- Consistent error envelope.
-- Local-first; optional bearer token.
+- REST base: `/api/v1`
+- WebSocket: `/api/v1/ws/runs/{id}`
+- Health: `/healthz`, `/readyz`
 
-## 2. REST Endpoints
+## Core Endpoints
 
-### System
 | Method | Path | Purpose |
-|---|---|---|
-| GET | `/healthz` | liveness |
-| GET | `/readyz` | readiness |
-| GET | `/api/v1/system/info` | version, catalog hash, counts |
+|:---|:---|:---|
+| GET | `/system/info` | System/catalog info |
+| GET | `/system/phase-availability` | Per-phase provider availability |
+| GET | `/phases` | Phase list |
+| GET | `/capabilities` | Capability summaries |
+| GET | `/capabilities/{id}` | Capability detail |
+| POST | `/runs/plan` | Build/validate execution plan |
+| POST | `/runs` | Start run |
+| GET | `/runs` | List runs |
+| GET | `/runs/{id}` | Run detail |
+| GET | `/runs/{id}/output` | Raw output |
+| GET | `/runs/{id}/export?format=json|csv|md|txt` | Export run |
+| POST | `/runs/{id}/save-report` | Save report |
+| GET | `/reports` | List reports |
+| GET | `/reports/{id}/content` | Read report content |
+| PUT | `/reports/{id}/content` | Update report content |
+| DELETE | `/reports/{id}` | Delete report |
+| GET | `/providers` | Provider status list |
+| POST | `/providers/probe` | Probe providers |
+| POST | `/providers/install` | Install provider (best effort) |
+| GET | `/credentials` | List stored credential metadata |
+| PUT | `/credentials` | Save/update credential |
+| GET | `/settings` | Get settings |
+| PATCH | `/settings` | Update settings |
 
-### Catalog
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/v1/phases` | phases |
-| GET | `/api/v1/capabilities` | list/filter capabilities |
-| GET | `/api/v1/capabilities/:id` | capability detail |
-| GET | `/api/v1/capabilities/:id/operations` | operations |
-
-### Runs
-| Method | Path | Purpose |
-|---|---|---|
-| POST | `/api/v1/runs/plan` | dry-run plan |
-| POST | `/api/v1/runs` | execute operation |
-| GET | `/api/v1/runs` | list runs |
-| GET | `/api/v1/runs/:id` | run detail |
-| GET | `/api/v1/runs/:id/output` | raw + parsed output |
-| POST | `/api/v1/runs/:id/cancel` | cancel |
-| POST | `/api/v1/runs/:id/save-report` | save report |
-
-### Reports
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/v1/reports` | list reports |
-| GET | `/api/v1/reports/:id` | metadata |
-| GET | `/api/v1/reports/:id/download?format=...` | download |
-| DELETE | `/api/v1/reports/:id` | delete |
-
-### Settings/Providers/Wordlists
-| Method | Path | Purpose |
-|---|---|---|
-| GET | `/api/v1/settings` | get settings |
-| PATCH | `/api/v1/settings` | update settings |
-| GET | `/api/v1/providers` | provider matrix |
-| POST | `/api/v1/providers/probe` | probe tools |
-| GET | `/api/v1/wordlists` | wordlist registry |
-
-## 3. Error Envelope
+## Run Request
 
 ```json
 {
-  "error": {
-    "code": "INPUT_VALIDATION",
-    "message": "missing required input: domain",
-    "details": {"field":"domain"}
+  "capability_id": "recon.dns-mapping",
+  "operation_index": 0,
+  "inputs": {
+    "domain": "example.com"
   }
 }
 ```
 
-## 4. WebSocket
+## WebSocket Events
 
-Endpoint: `/api/v1/ws/runs/:id`
+Events stream as JSON messages:
 
-Events:
-- `status`
-- `stdout`
-- `stderr`
-- `progress`
-- `parsed`
-- `completed`
-- `error`
+| Type | Fields |
+|:---|:---|
+| `status` | run status |
+| `stdout` | line |
+| `stderr` | line |
+| `parsed` | parse stats |
+| `completed` | exit/status/duration |
+| `error` | message |
 
-Clients reconnect with exponential backoff and resume by fetching run output.
+## Error Shape
 
-## 5. Auth
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "missing required input: domain"
+  }
+}
+```
 
-- Default local mode: no external auth required on trusted host.
-- Optional `E84N_AUTH_TOKEN`: require `Authorization: Bearer <token>` for API and WS.
-- Never expose unauthenticated instance publicly.
+## Notes
+
+- Provider install is currently synchronous HTTP (may be long-running for some packages).
+- Credentials are stored locally and returned in masked/metadata form by list endpoint.

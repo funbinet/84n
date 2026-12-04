@@ -4,115 +4,82 @@
 
 # 84N Blueprint 03 - Architecture
 
-## 1. Architectural Style
+## Architectural Style
 
-84N uses a **local-first, service-oriented monolith** packaged in Docker:
+84N is a local-first, Docker-packaged monolith:
 
-- Rust engine process provides domain logic, API, realtime events, and static UI serving.
-- Vite/React UI runs in browser and communicates via REST + WebSocket.
-- SQLite and filesystem provide persistence.
-- Security tools execute as local subprocesses inside the 84N container.
+- Rust engine serves REST API, WebSocket events, and static UI assets.
+- React UI consumes API/WS.
+- SQLite stores state; filesystem stores reports/artifacts.
+- Tool providers execute as local subprocesses inside the container.
 
-## 2. Component Diagram
+## Runtime Diagram
 
 ```text
 ┌──────────────────────────────────────────────────────────────┐
-│                      Browser (Vite/React UI)                 │
-│  Dashboard | Capabilities | Runs | Reports | Settings        │
+│ Browser UI (Vite/React)                                      │
+│ Dashboard | Capability | Logs | Providers | Reports          │
 └───────────────┬──────────────────────────────┬───────────────┘
-                │ REST / JSON                  │ WS events
+                │ REST JSON                    │ WebSocket
                 ▼                              ▼
 ┌──────────────────────────────────────────────────────────────┐
-│                         84N Engine (Rust)                    │
-│  API Layer                                                   │
-│  - /api/v1 REST                                              │
-│  - /api/v1/ws events                                         │
-│                                                              │
-│  Services                                                    │
-│  - CatalogService      - ProviderService                     │
-│  - PlanService         - WordlistService                     │
-│  - RunService          - ReportService                       │
-│  - ParseService        - SettingsService                     │
-│  - NormalizeService    - AuditService                        │
-│                                                              │
-│  Storage                                                     │
-│  - SQLite repositories                                       │
-│  - Artifact/report filesystem                                │
+│ 84N Engine (Rust / Axum / Tokio)                             │
+│  Catalog   Planner   Runner   Parser/Normalizer              │
+│  Providers Credentials Settings Reports Jobs/WS              │
+│  SQLite + filesystem persistence                             │
 └───────────────┬──────────────────────────────────────────────┘
-                │ argv-only subprocess
+                │ argv-only subprocess (no shell command strings)
                 ▼
 ┌──────────────────────────────────────────────────────────────┐
-│                    Tool Runtime (Linux container)            │
-│ nmap curl dig waybackurls gau nuclei ffuf ...                │
+│ Arch Linux container runtime                                  │
+│ system packages + installed provider binaries + wordlists    │
 └──────────────────────────────────────────────────────────────┘
 ```
 
-## 3. Runtime Topology
+## Core Flows
 
-### Production (Docker default)
+### Plan and Execute
 
-- Single container `84n`
-- Engine listens on `0.0.0.0:8411`
-- UI static assets embedded/served by engine
-- Volume mount: `./data:/app/data`
-- Optional read-only wordlists mount: `./wordlists:/app/wordlists:ro`
+1. UI loads catalog phases/capabilities.
+2. User selects capability and operation.
+3. UI posts plan request with inputs.
+4. Engine validates required inputs and resolves argv/placeholders.
+5. UI posts run request.
+6. Runner spawns provider binary with argv.
+7. Stdout/stderr/status stream over WebSocket.
+8. Parser normalizes findings/assets.
+9. Run/result is persisted and visible in Logs/Reports.
 
-### Development
+### Provider Install
 
-- Rust engine: `cargo run` on `8411`
-- Vite dev server: `5173` proxying `/api` and `/ws` to `8411`
+1. UI requests install for a provider binary.
+2. Engine resolves binary alias/mapping.
+3. Engine attempts install (pacman mapping, known release binary, fallback).
+4. Result includes status/method/log/path.
 
-## 4. Data Flow - Execution
-
-1. UI requests capability operations.
-2. User fills inputs and clicks Execute.
-3. UI calls plan endpoint.
-4. Engine validates inputs, resolves placeholders/wordlists/provider, builds argv plan.
-5. UI calls execute endpoint.
-6. RunService creates run record (`queued`).
-7. Runner spawns subprocess with argv array.
-8. Stdout/stderr stream to WS clients and buffers.
-9. On exit, parser extracts assets/findings.
-10. Normalizer persists findings/assets.
-11. Run completes; UI fetches final output.
-12. User saves report (or autosave applies).
-
-## 5. Process Boundaries
+## Process Boundaries
 
 | Boundary | Rule |
-|---|---|
-| UI <-> Engine | HTTP/WS only, no direct DB access |
-| Engine <-> Tools | argv-only subprocess, no shell |
-| Engine <-> Filesystem | confined to `/app/data`, catalog dir, wordlists dir |
-| Engine <-> DB | SQLite via repository layer |
+|:---|:---|
+| UI to Engine | HTTP/WS only |
+| Engine to Tools | argv-only subprocess, no shell interpolation |
+| Engine to Storage | SQLite + confined data/report directories |
+| Credentials | Stored locally, injected as process env for runs |
 
-## 6. Concurrency Model
+## Concurrency
 
-- API handled by Tokio async runtime.
-- Each run executes in a managed task with timeout/cancellation.
-- Output streaming uses broadcast/mpsc channels per run.
-- DB writes serialized through repository/service layer; SQLite WAL mode enabled.
-- Configurable max concurrent runs.
+- Tokio async runtime for API and process management.
+- Per-run output streaming channels.
+- Run lifecycle tracked as queued/running/completed/failed.
+- Output capped for safety.
 
-## 7. Directory Responsibilities
+## Key Paths
 
 | Path | Responsibility |
-|---|---|
-| `engine/` | Rust workspace, domain, API, runner, parsers, storage |
-| `ui/` | Vite+React+TS frontend |
-| `deploy/` | Dockerfile, entrypoint, tool install, healthcheck |
-| `assets/brand/` | logos and brand assets |
-| `docs/` | plan and project docs |
-| `blueprints/` | standalone implementation specs |
-| `data/` | runtime persistent data (gitignored) |
-
-## 8. Scalability & Limits
-
-v1 is single-node local operator deployment. It should handle:
-
-- 241 capabilities indexed in memory
-- concurrent runs limited by config
-- large stdout/stderr with caps
-- report/artifact growth on local disk
-
-Future scaling (out of v1 scope): multi-user auth, Postgres, remote workers, distributed queue.
+|:---|:---|
+| `engine/` | Rust engine and catalog |
+| `ui/` | React UI |
+| `deploy/` | Dockerfile, entrypoint, tool install |
+| `assets/brand/` | Logos |
+| `blueprints/` | Design/implementation docs |
+| `data/` | Runtime persistent data (host mount) |

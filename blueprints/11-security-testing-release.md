@@ -2,45 +2,38 @@
   <img src="84n-white.png" alt="84N" width="360" />
 </p>
 
-# 84N Blueprint 11 - Security, Testing & Release
+# 84N Blueprint 11 - Security, Testing, and Release
 
-## 1. Security
+## Security Model
 
-- Argv-only execution, no shell.
-- Input validation and placeholder resolution.
-- Wordlist/path sandboxing under allowed dirs.
-- Optional bearer token (`E84N_AUTH_TOKEN`).
-- Audit log for plans/runs/saves/deletes.
-- Privileged container warning in docs.
+| Area | Rule |
+|:---|:---|
+| Execution | Argv-only subprocess execution (no shell command strings). |
+| Input validation | Required inputs validated before planning/execution. |
+| Credentials | Stored locally; injected as environment variables only for runs. |
+| Scope | Intended for authorized testing/research/lab use. |
+| Filesystem | Runtime data confined to configured app/data directories. |
 
-## 2. Testing
+## Testing Checklist
 
-### Rust
-- Unit tests: catalog, planner, runner status mapping, parsers, normalizer.
-- Integration: plan/execute mock binaries, SQLite persistence, report save.
+| Check | Command/Action |
+|:---|:---|
+| Engine compile | `cd engine && cargo check -p e84n-api` |
+| UI build | `cd ui && npm run build` |
+| Docker build/run | `docker compose up --build -d` |
+| Health | `curl http://localhost:8411/healthz` |
+| Provider probe | `POST /api/v1/providers/probe` |
+| Run smoke test | Execute known installed capability (e.g. `dig`) |
+| UI smoke | Verify dashboard/capability/providers/logs/reports on desktop and mobile widths |
 
-### API
-- Contract tests for all v1 endpoints.
-- WS event tests.
+## Release Checklist
 
-### UI
-- Component tests for workspace/log/output/save.
-- E2E smoke: execute, view raw/findings/assets, save report, theme toggle.
-
-### Docker
-- Clean build/run smoke.
-- Healthcheck, UI 8411, persistence across restart.
-
-## 3. Performance Targets
-
-- Fast startup on warm Docker cache.
-- Low idle CPU/RAM relative to desktop GUI stacks.
-- Live log latency acceptable for operator use.
-- Large output capped and virtualized in UI.
-
-## 4. Release
-
-- Semver: `v1.0.0` etc.
-- Changelog.
-- Tagged Docker images.
-- First public working commit after v1 functional; no push without explicit request.
+- Catalog loads (11 phases / 241 capabilities).
+- UI serves on port 8411.
+- No em dashes in UI/docs/commit messages.
+- No legacy naming references in 84N code/docs.
+- Wordlists zip present and unpack verified.
+- Provider install/probe/status endpoints functional.
+- Credentials saved and used by runs.
+- Reports save/preview/export functional.
+- README and blueprints match current behavior.
