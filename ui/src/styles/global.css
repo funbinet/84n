@@ -82,7 +82,7 @@ button { cursor: pointer; }
 .sidebar-collapsed .phase-group { margin-bottom: 0; }
 .sidebar-collapsed .side-collapse { justify-content: center; }
 
-.main { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 56px; background: var(--bg); }
+.main { flex: 1; min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 72px; background: var(--bg); }
 .workspace { display: grid; gap: 16px; align-content: start; width: 100%; max-width: none; margin: 0; min-width: 0; }
 .panel { border: 1px solid var(--border); padding: 16px; background: var(--bg); width: 100%; max-width: none; min-width: 0; overflow-x: auto; }
 h1, h2 { margin: 0 0 8px 0; font-weight: 600; letter-spacing: 0.5px; }
