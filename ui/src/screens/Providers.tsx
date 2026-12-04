@@ -73,7 +73,7 @@ export function Providers() {
       <section className="panel seg">
         <div className="seg-title">PROVIDERS</div>
         <div className="seg-divider" />
-        <div className="cap-meta" style={{marginBottom:12}}>{host ? `HOST: ${String(host.os_id||"").toUpperCase()} / PKG: ${String(host.pkg_manager||"").toUpperCase()}` : "HOST MODE"}</div>
+        <div className="cap-meta" style={{marginBottom:12}}>HOST TOOLS MODE</div>
         <div className="actions" style={{justifyContent:"center", marginTop:0, marginBottom:12}}>
           <button className="btn icon-action" onClick={() => setListOpen(v=>!v)} title={listOpen?"COLLAPSE":"EXPAND"} aria-label="TOGGLE LIST">
             {listOpen ? <ChevronDown size={16}/> : <ChevronRight size={16}/>}
