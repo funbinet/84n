@@ -16,11 +16,14 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
   const [result, setResult] = useState<RunResult | null>(null);
   const [error, setError] = useState("");
   const [tab, setTab] = useState<"raw" | "findings" | "assets" | "json">("raw");
+  const [startedAt, setStartedAt] = useState<number | null>(null);
+  const [progress, setProgress] = useState(0);
+  const [runTimeout, setRunTimeout] = useState(60);
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setCap(null); setResult(null); setLogs([]); setStatus("IDLE"); setError(""); setOpIndex(0); setFieldErrors({});
+    setCap(null); setResult(null); setLogs([]); setStatus("IDLE"); setError(""); setOpIndex(0); setFieldErrors({}); setProgress(0); setStartedAt(null);
     api.capability(capabilityId).then((c) => {
       if (!alive) return;
       setCap(c);
@@ -30,6 +33,16 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
     }).catch((e) => alive && setError(String(e)));
     return () => { alive = false; wsRef.current?.close(); };
   }, [capabilityId]);
+
+  useEffect(() => {
+    if (!running || !startedAt) return;
+    const t = setInterval(() => {
+      const ms = Date.now() - startedAt;
+      const pct = Math.min(95, Math.floor((ms / (Math.max(1, runTimeout) * 1000)) * 100));
+      setProgress(pct);
+    }, 250);
+    return () => clearInterval(t);
+  }, [running, startedAt, runTimeout]);
 
   const op = useMemo<OperationSpec | null>(() => cap?.operations?.[opIndex] || null, [cap, opIndex]);
 
@@ -51,9 +64,13 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
   async function execute() {
     if (!cap || !op || running) return;
     if (!validate()) return;
+    const timeout = (op.timeout && op.timeout > 0 ? op.timeout : cap.timeout) || 60;
+    setRunTimeout(timeout);
     setRunning(true); setError(""); setLogs([]); setResult(null); setStatus("PLANNING"); setTab("raw");
+    setStartedAt(Date.now()); setProgress(2);
     try {
       const body = { capability_id: cap.id, operation_index: op.index, inputs };
+      setLogs((l) => [...l, `STARTED: ${new Date().toLocaleTimeString()}`]);
       const plan = await api.plan(body);
       setLogs((l) => [...l, `COMMAND: ${plan.command_preview}`]);
       setStatus("QUEUED");
@@ -64,6 +81,8 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
     } catch (e: any) {
       setError(String(e?.message || e));
       setStatus("FAILED");
+      setProgress(100);
+      setLogs((l) => [...l, `ERROR: ${String(e?.message || e)}`, `FINISHED: ${new Date().toLocaleTimeString()}`]);
       setRunning(false);
     }
   }
@@ -85,12 +104,17 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
             const detail = await api.runDetail(runId);
             setResult(detail);
             setStatus(detail.status.toUpperCase());
+            if ((detail as any).stderr && !(detail as any).stdout) {
+              // keep stderr visible in logs context; raw tab will show stdout
+            }
           } catch {}
+          setLogs((l) => [...l, `FINISHED: ${new Date().toLocaleTimeString()}`]);
+          setProgress(100);
           setRunning(false);
         }
       } catch {}
     };
-    ws.onerror = () => { setRunning(false); };
+    ws.onerror = () => { setRunning(false); setProgress(100); };
   }
 
   const [saveFormat, setSaveFormat] = useState<"json" | "csv">("json");
@@ -101,6 +125,8 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
   }
 
   if (!cap) return <div className="panel"><p className="muted">{error || "LOADING CAPABILITY..."}</p></div>;
+
+  const statusClass = status === "OK" ? "good" : (status === "FAILED" || status === "PROVIDER-ERROR") ? "bad" : (status === "RUNNING" || status === "QUEUED" || status === "PLANNING") ? "warn" : "";
 
   return (
     <div className="workspace">
@@ -113,7 +139,7 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
           <span className="badge">RISK {cap.risk}</span>
           <span className="badge">NOISE {cap.noise}</span>
           <span className="badge">{cap.operations.length} OPS</span>
-          <span className={`badge ${status === "FAILED" || status === "PROVIDER-ERROR" ? "bad" : status === "OK" ? "good" : ""}`}>{status}</span>
+          <span className={`badge ${statusClass}`}>{status}</span>
         </div>
         <div className="cap-meta">{cap.phase.toUpperCase()} / {cap.id}</div>
         <div className="ops" style={{ marginTop: 14 }}>
@@ -142,6 +168,7 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
                       setInputs({ ...inputs, [inp.key]: e.target.value });
                       if (fieldErrors[inp.key]) setFieldErrors({ ...fieldErrors, [inp.key]: "" });
                     }}
+                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); execute(); } }}
                     placeholder={inp.help || inp.key}
                   />
                   {err && <div className="field-msg">{err}</div>}
@@ -161,7 +188,12 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
           <div className="seg-title">EXECUTION LOG</div>
           <div className="seg-divider" />
           <div className="log">
-            {logs.length === 0 ? <div className="muted">NO EXECUTION LOG YET.</div> : logs.map((l, i) => <div key={i} className={l.startsWith("ERR:") ? "error" : ""}>{l}</div>)}
+            {logs.length === 0 ? <div className="muted">NO EXECUTION LOG YET.</div> : logs.map((l, i) => <div key={i} className={l.startsWith("ERR:") || l.startsWith("ERROR:") ? "error" : ""}>{l}</div>)}
+            {result?.stderr && !logs.some((l)=>l.includes(result.stderr)) && <div className="error">ERR: {result.stderr}</div>}
+          </div>
+          <div className="run-progress">
+            <div className="run-progress-bar"><div className="run-progress-fill" style={{ width: `${running ? Math.max(progress, 5) : progress}%` }} /></div>
+            <div className="run-progress-meta"><span className="muted">{running ? "RUNNING" : (status === "IDLE" ? "IDLE" : "DONE")}</span><span className="mono">{running ? progress : (result ? 100 : 0)}%</span></div>
           </div>
         </section>
       </div>
@@ -191,7 +223,7 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
           </div>
         </div>
         <div className="output">
-          {tab === "raw" && <pre>{result?.stdout || "NO OUTPUT YET."}</pre>}
+          {tab === "raw" && <pre>{result ? [result.stdout, result.stderr ? `\n[STDERR]\n${result.stderr}` : ""].filter(Boolean).join("") || "NO OUTPUT." : "NO OUTPUT YET."}</pre>}
           {tab === "findings" && <pre>{JSON.stringify(result?.parsed.findings || [], null, 2)}</pre>}
           {tab === "assets" && <pre>{JSON.stringify(result?.parsed.assets || [], null, 2)}</pre>}
           {tab === "json" && <pre>{JSON.stringify(result || {}, null, 2)}</pre>}
