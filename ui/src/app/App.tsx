@@ -6,7 +6,7 @@ import { CapabilityWorkspace } from "../screens/CapabilityWorkspace";
 import { Reports } from "../screens/Reports";
 import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
-import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, CAP_ICONS } from "../components/Icons";
+import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, iconForCapability } from "../components/Icons";
 
 type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs";
 type FontChoice = "jetbrains" | "iosevka" | "cascadia";
@@ -178,7 +178,7 @@ export function App() {
                 </button>
                 {expanded[p.id] && !collapsed && p.items.map((c) => (
                   <button key={c.id} className={`side-item cap ${selectedCap === c.id && screen === "capability" ? "active" : ""}`} onClick={() => openCapability(c.id)} title={c.label}>
-                    <span className="cap-icon">{(() => { let h=0; for (let i=0;i<c.id.length;i++) h=(h*31+c.id.charCodeAt(i))>>>0; const I = CAP_ICONS[h % CAP_ICONS.length]; return <I size={14} />; })()}</span>
+                    <span className="cap-icon">{(() => { const I = iconForCapability(c.id, c.label); return <I size={14} />; })()}</span>
                     <span className="side-label">{c.label}</span>
                   </button>
                 ))}

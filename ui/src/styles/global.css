@@ -75,7 +75,8 @@ button { cursor: pointer; }
 .sidebar-collapsed .shell { grid-template-columns: 72px 1fr; }
 .sidebar-collapsed .side-label, .sidebar-collapsed .count, .sidebar-collapsed .side-section, .sidebar-collapsed .phase-chevron { display: none; }
 .sidebar-collapsed .phase-icon { display: inline-flex; }
-.sidebar-collapsed .side-item { justify-content: center; padding-left: 8px; padding-right: 8px; }
+.sidebar-collapsed .side-item { justify-content: center; padding-left: 8px; padding-right: 8px; border-color: transparent; }
+.sidebar-collapsed .side-item:hover, .sidebar-collapsed .side-item.active { border-color: var(--accent); }
 .sidebar-collapsed .side-item.cap { display: none; }
 .sidebar-collapsed .side-mid { display: flex; flex-direction: column; justify-content: space-evenly; align-items: stretch; overflow-y: auto; }
 .sidebar-collapsed .phase-group { margin-bottom: 0; }

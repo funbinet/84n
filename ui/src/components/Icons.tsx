@@ -38,4 +38,42 @@ export const CapIconE = (p: P) => <S {...p}><path d="M4 7h16M4 12h16M4 17h10"/><
 export const CapIconF = (p: P) => <S {...p}><path d="M12 3l7 3v5c0 5-3 7.5-7 10-4-2.5-7-5-7-10V6z"/></S>;
 export const CapIconG = (p: P) => <S {...p}><path d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"/></S>;
 export const CapIconH = (p: P) => <S {...p}><path d="M3 5h18v14H3z"/><path d="M7 9h4v6H7z"/></S>;
-export const CAP_ICONS = [CapabilityIcon,CapIconA,CapIconB,CapIconC,CapIconD,CapIconE,CapIconF,CapIconG,CapIconH];
+export const DnsIcon = (p: P) => <S {...p}><rect x="2" y="4" width="20" height="6" rx="1"/><rect x="2" y="14" width="20" height="6" rx="1"/><path d="M6 7h.01M6 17h.01"/></S>;
+export const WebIcon = (p: P) => <S {...p}><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></S>;
+export const BugIcon = (p: P) => <S {...p}><path d="M8 2l1.88 1.88M14.12 3.88 16 2M9 7.13v-1a3 3 0 1 1 6 0v1"/><path d="M12 20c-3.3 0-6-2.7-6-6v-3a4 4 0 0 1 4-4h4a4 4 0 0 1 4 4v3c0 3.3-2.7 6-6 6z"/><path d="M12 20v-9M6.53 9C4.6 8.8 3 7.1 3 5M6 13H2M6 17H3M20.97 5c0 2.1-1.6 3.8-3.53 4M22 13h-4M21 17h-3"/></S>;
+export const CloudIcon = (p: P) => <S {...p}><path d="M18 10h-1.26A8 8 0 1 0 9 20h9a5 5 0 0 0 0-10z"/></S>;
+export const KeyIcon = (p: P) => <S {...p}><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></S>;
+export const MailIcon = (p: P) => <S {...p}><path d="M4 4h16v16H4z"/><path d="m22 6-10 7L2 6"/></S>;
+export const TerminalIcon = (p: P) => <S {...p}><path d="M4 17l6-5-6-5M12 19h8"/></S>;
+export const FolderIcon = (p: P) => <S {...p}><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></S>;
+export const LockIcon = (p: P) => <S {...p}><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></S>;
+export const WifiIcon = (p: P) => <S {...p}><path d="M5 12.55a11 11 0 0 1 14.08 0M1.42 9a16 16 0 0 1 21.16 0M8.53 16.11a6 6 0 0 1 6.95 0M12 20h.01"/></S>;
+export const CodeIcon = (p: P) => <S {...p}><path d="M16 18l6-6-6-6M8 6l-6 6 6 6"/></S>;
+export const DatabaseIcon = (p: P) => <S {...p}><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/><path d="M3 12c0 1.66 4 3 9 3s9-1.34 9-3"/></S>;
+export const FileIcon = (p: P) => <S {...p}><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/></S>;
+export const RadarIcon = (p: P) => <S {...p}><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2v4M12 18v4"/></S>;
+export const LinkIcon = (p: P) => <S {...p}><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></S>;
+export const ServerIcon = (p: P) => <S {...p}><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></S>;
+
+export const CAP_ICONS = [CapabilityIcon,CapIconA,CapIconB,CapIconC,CapIconD,CapIconE,CapIconF,CapIconG,CapIconH,DnsIcon,WebIcon,BugIcon,CloudIcon,KeyIcon,MailIcon,TerminalIcon,FolderIcon,LockIcon,WifiIcon,CodeIcon,DatabaseIcon,FileIcon,RadarIcon,LinkIcon,ServerIcon];
+
+export function iconForCapability(id: string, label: string) {
+  const s = `${id} ${label}`.toLowerCase();
+  if (s.includes('dns') || s.includes('domain')) return DnsIcon;
+  if (s.includes('web') || s.includes('http') || s.includes('crawl') || s.includes('url')) return WebIcon;
+  if (s.includes('vuln') || s.includes('xss') || s.includes('sqli') || s.includes('inject')) return BugIcon;
+  if (s.includes('cloud') || s.includes('aws') || s.includes('azure') || s.includes('gcp')) return CloudIcon;
+  if (s.includes('cred') || s.includes('password') || s.includes('hash') || s.includes('token')) return KeyIcon;
+  if (s.includes('mail') || s.includes('smtp') || s.includes('email')) return MailIcon;
+  if (s.includes('shell') || s.includes('command') || s.includes('rce') || s.includes('exec')) return TerminalIcon;
+  if (s.includes('file') || s.includes('dir') || s.includes('path')) return FolderIcon;
+  if (s.includes('tls') || s.includes('ssl') || s.includes('cert') || s.includes('crypto')) return LockIcon;
+  if (s.includes('wifi') || s.includes('wireless') || s.includes('bluetooth') || s.includes('rf')) return WifiIcon;
+  if (s.includes('code') || s.includes('script') || s.includes('source')) return CodeIcon;
+  if (s.includes('db') || s.includes('sql') || s.includes('database')) return DatabaseIcon;
+  if (s.includes('port') || s.includes('scan') || s.includes('network') || s.includes('host')) return RadarIcon;
+  if (s.includes('api') || s.includes('endpoint') || s.includes('link')) return LinkIcon;
+  if (s.includes('server') || s.includes('service') || s.includes('container') || s.includes('kube')) return ServerIcon;
+  let h=0; for (let i=0;i<id.length;i++) h=(h*31+id.charCodeAt(i))>>>0;
+  return CAP_ICONS[h % CAP_ICONS.length];
+}
