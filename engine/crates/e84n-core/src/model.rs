@@ -1,0 +1,157 @@
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhaseSummary {
+    pub id: String,
+    pub name: String,
+    pub capability_count: usize,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapabilitySummary {
+    pub id: String,
+    pub phase: String,
+    pub label: String,
+    pub summary: String,
+    pub risk: String,
+    pub noise: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InputSpec {
+    pub key: String,
+    #[serde(rename = "type", default = "default_text")]
+    pub input_type: String,
+    #[serde(default)]
+    pub required: bool,
+    #[serde(default)]
+    pub default: String,
+    #[serde(default)]
+    pub help: String,
+}
+fn default_text() -> String { "text".to_string() }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct OperationSpec {
+    pub index: usize,
+    pub name: String,
+    pub binary: String,
+    pub args: Vec<String>,
+    pub output: String,
+    pub network: bool,
+    pub probe: bool,
+    pub stage: i64,
+    pub timeout: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CapabilityDetail {
+    pub id: String,
+    pub phase: String,
+    pub label: String,
+    pub summary: String,
+    pub risk: String,
+    pub noise: String,
+    pub mitre: Vec<String>,
+    pub platforms: Vec<String>,
+    pub privileges: Vec<String>,
+    pub network: bool,
+    pub parser: String,
+    pub timeout: u64,
+    pub opsec_safe: bool,
+    pub inputs: Vec<InputSpec>,
+    pub operations: Vec<OperationSpec>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ExecutionPlan {
+    pub capability_id: String,
+    pub operation_index: usize,
+    pub operation_name: String,
+    pub provider: String,
+    pub binary: String,
+    pub argv: Vec<String>,
+    pub command_preview: String,
+    pub timeout_secs: u64,
+    pub parser: String,
+    pub resolved_inputs: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ParsedAsset {
+    pub kind: String,
+    pub key: String,
+    #[serde(default)]
+    pub attrs: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ParsedFinding {
+    pub title: String,
+    pub detail: String,
+    pub severity: String,
+    #[serde(default)]
+    pub confidence: f32,
+    #[serde(default)]
+    pub mitre: Vec<String>,
+    #[serde(default)]
+    pub attrs: BTreeMap<String, serde_json::Value>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ParseOutcome {
+    #[serde(default)]
+    pub assets: Vec<ParsedAsset>,
+    #[serde(default)]
+    pub findings: Vec<ParsedFinding>,
+    #[serde(default)]
+    pub unparsed_count: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct RunResult {
+    pub run_id: String,
+    pub capability_id: String,
+    pub operation_index: usize,
+    pub operation_name: String,
+    pub provider: String,
+    pub command_preview: String,
+    pub exit_code: i32,
+    pub status: String,
+    pub stdout: String,
+    pub stderr: String,
+    pub duration_ms: u64,
+    pub parsed: ParseOutcome,
+    pub parse_stats: ParseStats,
+    pub started_at: String,
+    pub finished_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct ParseStats {
+    pub assets: usize,
+    pub findings: usize,
+    pub unparsed: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SystemInfo {
+    pub name: String,
+    pub version: String,
+    pub catalog_hash: String,
+    pub capability_count: usize,
+    pub phases: Vec<PhaseSummary>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum RunEvent {
+    Status { run_id: String, status: String },
+    Stdout { run_id: String, line: String },
+    Stderr { run_id: String, line: String },
+    Parsed { run_id: String, assets: usize, findings: usize, unparsed: u32 },
+    Completed { run_id: String, exit_code: i32, status: String, duration_ms: u64 },
+    Error { run_id: String, message: String },
+}
+

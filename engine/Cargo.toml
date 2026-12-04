@@ -1,0 +1,29 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/e84n-core",
+  "crates/e84n-storage",
+  "crates/e84n-api",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+authors = ["84N Contributors"]
+
+[workspace.dependencies]
+anyhow = "1"
+axum = { version = "0.8", features = ["ws", "macros"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["full"] }
+toml = "0.8"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
+uuid = { version = "1", features = ["v4", "serde"] }
+thiserror = "2"
+sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
+rusqlite = { version = "0.32", features = ["bundled"] }
+chrono = { version = "0.4", features = ["serde"] }

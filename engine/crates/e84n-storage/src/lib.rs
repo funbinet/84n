@@ -1,0 +1,198 @@
+use anyhow::{Context, Result};
+use rusqlite::{params, Connection};
+use std::path::Path;
+use std::sync::Mutex;
+
+use e84n_core::model::RunResult;
+
+pub struct Storage {
+    conn: Mutex<Connection>,
+}
+
+impl Storage {
+    pub fn open(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref();
+        if let Some(parent) = path.parent() {
+            std::fs::create_dir_all(parent).with_context(|| format!("create db dir {}", parent.display()))?;
+        }
+        let conn = Connection::open(path).with_context(|| format!("open db {}", path.display()))?;
+        conn.execute_batch("PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL;")?;
+        let storage = Self { conn: Mutex::new(conn) };
+        storage.migrate()?;
+        Ok(storage)
+    }
+
+    fn migrate(&self) -> Result<()> {
+        let sql = include_str!("../migrations/001_init.sql");
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        conn.execute_batch(sql).context("run migrations")?;
+        Ok(())
+    }
+
+    pub fn insert_run(&self, run: &RunResult) -> Result<()> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        conn.execute(
+            "INSERT OR REPLACE INTO runs (id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16)",
+            params![
+                run.run_id, run.capability_id, run.operation_index as i64, run.operation_name, run.provider, run.command_preview,
+                run.status, run.exit_code, run.stdout, run.stderr, run.duration_ms as i64,
+                run.parse_stats.assets as i64, run.parse_stats.findings as i64, run.parse_stats.unparsed as i64,
+                run.started_at, run.finished_at
+            ],
+        ).context("insert run")?;
+        Ok(())
+    }
+
+    pub fn list_runs(&self, limit: i64) -> Result<Vec<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, capability_id, operation_index, operation_name, status, exit_code, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at FROM runs ORDER BY started_at DESC LIMIT ?1"
+        )?;
+        let rows = stmt.query_map([limit], |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "capability_id": row.get::<_, String>(1)?,
+                "operation_index": row.get::<_, i64>(2)?,
+                "operation_name": row.get::<_, String>(3)?,
+                "status": row.get::<_, String>(4)?,
+                "exit_code": row.get::<_, Option<i64>>(5)?,
+                "duration_ms": row.get::<_, Option<i64>>(6)?,
+                "parse_assets": row.get::<_, i64>(7)?,
+                "parse_findings": row.get::<_, i64>(8)?,
+                "parse_unparsed": row.get::<_, i64>(9)?,
+                "started_at": row.get::<_, String>(10)?,
+            }))
+        })?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r?); }
+        Ok(out)
+    }
+
+    pub fn get_run(&self, id: &str) -> Result<Option<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at FROM runs WHERE id = ?1"
+        )?;
+        let mut rows = stmt.query([id])?;
+        if let Some(row) = rows.next()? {
+            Ok(Some(serde_json::json!({
+                "run_id": row.get::<_, String>(0)?,
+                "capability_id": row.get::<_, String>(1)?,
+                "operation_index": row.get::<_, i64>(2)?,
+                "operation_name": row.get::<_, String>(3)?,
+                "provider": row.get::<_, String>(4)?,
+                "command_preview": row.get::<_, String>(5)?,
+                "status": row.get::<_, String>(6)?,
+                "exit_code": row.get::<_, Option<i64>>(7)?,
+                "stdout": row.get::<_, Option<String>>(8)?,
+                "stderr": row.get::<_, Option<String>>(9)?,
+                "duration_ms": row.get::<_, Option<i64>>(10)?,
+                "parse_stats": {"assets": row.get::<_, i64>(11)?, "findings": row.get::<_, i64>(12)?, "unparsed": row.get::<_, i64>(13)?},
+                "started_at": row.get::<_, String>(14)?,
+                "finished_at": row.get::<_, String>(15)?,
+            })))
+        } else {
+            Ok(None)
+        }
+    }
+
+    pub fn set_setting(&self, key: &str, value: &serde_json::Value) -> Result<()> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let now = chrono::Utc::now().to_rfc3339();
+        conn.execute(
+            "INSERT INTO settings (key, value_json, updated_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT(key) DO UPDATE SET value_json=excluded.value_json, updated_at=excluded.updated_at",
+            params![key, value.to_string(), now],
+        )?;
+        Ok(())
+    }
+
+    pub fn get_settings(&self) -> Result<serde_json::Value> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT key, value_json FROM settings")?;
+        let rows = stmt.query_map([], |row| {
+            let k: String = row.get(0)?;
+            let v: String = row.get(1)?;
+            Ok((k, v))
+        })?;
+        let mut obj = serde_json::Map::new();
+        for r in rows {
+            let (k, v) = r?;
+            obj.insert(k, serde_json::from_str(&v).unwrap_or(serde_json::Value::String(v)));
+        }
+        if !obj.contains_key("theme_mode") { obj.insert("theme_mode".into(), serde_json::json!("dark")); }
+        if !obj.contains_key("autosave_reports") { obj.insert("autosave_reports".into(), serde_json::json!(false)); }
+        Ok(serde_json::Value::Object(obj))
+    }
+
+    pub fn insert_report(&self, report: &serde_json::Value) -> Result<()> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        conn.execute(
+            "INSERT OR REPLACE INTO reports (id, run_id, capability_id, operation_name, phase, status, dir_path, created_at)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8)",
+            params![
+                report.get("id").and_then(|v| v.as_str()).unwrap_or_default(),
+                report.get("run_id").and_then(|v| v.as_str()),
+                report.get("capability_id").and_then(|v| v.as_str()).unwrap_or_default(),
+                report.get("operation_name").and_then(|v| v.as_str()).unwrap_or_default(),
+                report.get("phase").and_then(|v| v.as_str()).unwrap_or_default(),
+                report.get("status").and_then(|v| v.as_str()).unwrap_or_default(),
+                report.get("dir_path").and_then(|v| v.as_str()).unwrap_or_default(),
+                report.get("created_at").and_then(|v| v.as_str()).unwrap_or_default(),
+            ],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_reports(&self, limit: i64) -> Result<Vec<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT id, run_id, capability_id, operation_name, phase, status, dir_path, created_at FROM reports ORDER BY created_at DESC LIMIT ?1")?;
+        let rows = stmt.query_map([limit], |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "run_id": row.get::<_, Option<String>>(1)?,
+                "capability_id": row.get::<_, String>(2)?,
+                "operation_name": row.get::<_, String>(3)?,
+                "phase": row.get::<_, String>(4)?,
+                "status": row.get::<_, String>(5)?,
+                "dir_path": row.get::<_, String>(6)?,
+                "created_at": row.get::<_, String>(7)?,
+            }))
+        })?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r?); }
+        Ok(out)
+    }
+
+    pub fn delete_report(&self, id: &str) -> Result<()> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        conn.execute("DELETE FROM reports WHERE id = ?1", params![id])?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use e84n_core::model::{ParseOutcome, ParseStats, RunResult};
+
+    #[test]
+    fn inserts_and_lists_run() {
+        let dir = std::env::temp_dir().join(format!("84n-test-{}", uuid::Uuid::new_v4()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = dir.join("test.db");
+        let store = Storage::open(&db).unwrap();
+        let run = RunResult {
+            run_id: "run_1".into(), capability_id: "recon.test".into(), operation_index: 0,
+            operation_name: "Run".into(), provider: "echo".into(), command_preview: "echo hi".into(),
+            exit_code: 0, status: "ok".into(), stdout: "hi".into(), stderr: "".into(), duration_ms: 10,
+            parsed: ParseOutcome::default(), parse_stats: ParseStats { assets: 0, findings: 0, unparsed: 1 },
+            started_at: "2026-01-01T00:00:00Z".into(), finished_at: "2026-01-01T00:00:01Z".into(),
+        };
+        store.insert_run(&run).unwrap();
+        let runs = store.list_runs(10).unwrap();
+        assert_eq!(runs.len(), 1);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

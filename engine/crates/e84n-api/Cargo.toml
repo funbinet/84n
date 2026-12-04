@@ -1,0 +1,23 @@
+[package]
+name = "e84n-api"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+axum.workspace = true
+e84n-core = { path = "../e84n-core" }
+e84n-storage = { path = "../e84n-storage" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true
+tower-http.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+uuid.workspace = true
+chrono.workspace = true
+futures-util = "0.3"
+which = "7"
+
+

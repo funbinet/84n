@@ -1,0 +1,319 @@
+mod jobs;
+
+use axum::{
+    extract::{Path, State, ws::{WebSocket, WebSocketUpgrade, Message}},
+    http::StatusCode,
+    response::IntoResponse,
+    routing::{get, post, delete},
+    Json, Router,
+};
+use e84n_core::{catalog::Catalog, dispatch};
+use e84n_storage::Storage;
+use jobs::JobManager;
+use serde::Deserialize;
+use serde_json::json;
+use std::{collections::BTreeMap, net::SocketAddr, path::PathBuf, sync::Arc};
+use tower_http::{cors::CorsLayer, services::{ServeDir, ServeFile}, trace::TraceLayer};
+use tracing_subscriber::{layer::SubscriberExt, util::SubscriberInitExt};
+use futures_util::{SinkExt, StreamExt};
+
+#[derive(Clone)]
+struct AppState {
+    catalog: Arc<Catalog>,
+    storage: Arc<Storage>,
+    jobs: JobManager,
+}
+
+#[derive(Debug, Deserialize)]
+struct PlanRequest {
+    capability_id: String,
+    operation_index: usize,
+    #[serde(default)]
+    inputs: BTreeMap<String, String>,
+}
+
+#[derive(Debug, Deserialize)]
+struct RunRequest {
+    capability_id: String,
+    operation_index: usize,
+    #[serde(default)]
+    inputs: BTreeMap<String, String>,
+}
+
+#[tokio::main]
+async fn main() -> anyhow::Result<()> {
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::try_from_default_env().unwrap_or_else(|_| "e84n_api=info,tower_http=info".into()))
+        .with(tracing_subscriber::fmt::layer())
+        .init();
+
+    let bind = std::env::var("E84N_BIND").unwrap_or_else(|_| "0.0.0.0:8411".to_string());
+    let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+    let db_path = std::env::var("E84N_DB_PATH").unwrap_or_else(|_| format!("{}/db/84n.db", data_dir));
+    let catalog_path = resolve_catalog_path();
+    let catalog = Arc::new(Catalog::load_from_file(&catalog_path)?);
+    let storage = Arc::new(Storage::open(&db_path)?);
+    let jobs = JobManager::new(catalog.clone(), storage.clone());
+    tracing::info!("loaded catalog: {} capabilities", catalog.capabilities().len());
+
+    let state = AppState { catalog, storage, jobs };
+
+    let api = Router::new()
+        .route("/system/info", get(system_info))
+        .route("/phases", get(phases))
+        .route("/capabilities", get(capabilities))
+        .route("/capabilities/{id}", get(capability_detail))
+        .route("/capabilities/{id}/operations", get(capability_operations))
+        .route("/runs/plan", post(plan_run))
+        .route("/runs", post(execute_run).get(list_runs))
+        .route("/runs/{id}", get(get_run))
+        .route("/runs/{id}/output", get(get_run_output))
+        .route("/runs/{id}/save-report", post(save_report))
+        .route("/reports", get(list_reports))
+        .route("/reports/{id}", delete(delete_report))
+        .route("/settings", get(get_settings).patch(patch_settings))
+        .route("/providers", get(get_providers))
+        .route("/providers/probe", post(probe_providers))
+        .route("/wordlists", get(get_wordlists))
+        .route("/ws/runs/{id}", get(ws_run));
+
+    let ui_dir = resolve_ui_dir();
+    let index = ui_dir.join("index.html");
+    let ui_fallback = ServeDir::new(&ui_dir).not_found_service(ServeFile::new(index));
+
+    let app = Router::new()
+        .route("/healthz", get(healthz))
+        .route("/readyz", get(readyz))
+        .nest("/api/v1", api)
+        .fallback_service(ui_fallback)
+        .layer(CorsLayer::permissive())
+        .layer(TraceLayer::new_for_http())
+        .with_state(state);
+
+    let addr: SocketAddr = bind.parse()?;
+    tracing::info!("84N engine listening on http://{}", addr);
+    let listener = tokio::net::TcpListener::bind(addr).await?;
+    axum::serve(listener, app).await?;
+    Ok(())
+}
+
+async fn healthz() -> impl IntoResponse { Json(json!({"status":"ok"})) }
+
+async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
+    if state.catalog.capabilities().is_empty() {
+        (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"status":"not_ready"})))
+    } else {
+        (StatusCode::OK, Json(json!({"status":"ready","capabilities": state.catalog.capabilities().len()})))
+    }
+}
+
+async fn system_info(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.system_info()) }
+async fn phases(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phases()) }
+async fn capabilities(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.capabilities()) }
+
+async fn capability_detail(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.catalog.capability(&id) {
+        Some(cap) => (StatusCode::OK, Json(json!(cap))).into_response(),
+        None => err(StatusCode::NOT_FOUND, "NOT_FOUND", "capability not found"),
+    }
+}
+
+async fn capability_operations(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.catalog.capability(&id) {
+        Some(cap) => (StatusCode::OK, Json(json!(cap.operations))).into_response(),
+        None => err(StatusCode::NOT_FOUND, "NOT_FOUND", "capability not found"),
+    }
+}
+
+async fn plan_run(State(state): State<AppState>, Json(req): Json<PlanRequest>) -> impl IntoResponse {
+    let Some(cap) = state.catalog.capability(&req.capability_id) else {
+        return err(StatusCode::NOT_FOUND, "NOT_FOUND", "capability not found");
+    };
+    match dispatch::plan_operation(cap, req.operation_index, &req.inputs) {
+        Ok(plan) => (StatusCode::OK, Json(json!(plan))).into_response(),
+        Err(e) => err(StatusCode::BAD_REQUEST, "PLAN_ERROR", &e.to_string()),
+    }
+}
+
+async fn execute_run(State(state): State<AppState>, Json(req): Json<RunRequest>) -> impl IntoResponse {
+    match state.jobs.start_run(req.capability_id, req.operation_index, req.inputs).await {
+        Ok(run_id) => (StatusCode::ACCEPTED, Json(json!({"run_id": run_id, "status": "queued"}))).into_response(),
+        Err(e) => err(StatusCode::BAD_REQUEST, "RUN_ERROR", &e),
+    }
+}
+
+async fn list_runs(State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.list_runs(100) {
+        Ok(runs) => (StatusCode::OK, Json(json!(runs))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn get_run(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    if let Some(result) = state.jobs.get_result(&id).await {
+        return (StatusCode::OK, Json(json!(result))).into_response();
+    }
+    match state.storage.get_run(&id) {
+        Ok(Some(run)) => (StatusCode::OK, Json(run)).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn get_run_output(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    if let Some(result) = state.jobs.get_result(&id).await {
+        return (StatusCode::OK, Json(json!({
+            "run": {"id": result.run_id, "status": result.status, "exit_code": result.exit_code, "duration_ms": result.duration_ms},
+            "raw": {"stdout": result.stdout, "stderr": result.stderr},
+            "parsed": result.parsed,
+            "parse_stats": result.parse_stats
+        }))).into_response();
+    }
+    match state.storage.get_run(&id) {
+        Ok(Some(run)) => (StatusCode::OK, Json(json!({
+            "run": {"id": run.get("run_id"), "status": run.get("status"), "exit_code": run.get("exit_code"), "duration_ms": run.get("duration_ms")},
+            "raw": {"stdout": run.get("stdout"), "stderr": run.get("stderr")},
+            "parsed": {"assets": [], "findings": [], "unparsed_count": 0},
+            "parse_stats": run.get("parse_stats")
+        }))).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run output not found"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SaveReportRequest {
+    #[serde(default = "default_scope")] scope: String,
+}
+fn default_scope() -> String { "all".to_string() }
+
+async fn save_report(Path(id): Path<String>, State(state): State<AppState>, Json(req): Json<SaveReportRequest>) -> impl IntoResponse {
+    let Some(result) = state.jobs.get_result(&id).await else {
+        return err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found");
+    };
+    let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+    let ts = chrono::Utc::now().format("%Y/%m/%d");
+    let report_id = format!("rep_{}", uuid::Uuid::new_v4().simple());
+    let dir = std::path::PathBuf::from(&data_dir).join("reports").join(ts.to_string()).join(&report_id);
+    if let Err(e) = std::fs::create_dir_all(&dir) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, "FS_ERROR", &e.to_string());
+    }
+    let _scope = req.scope;
+    let _ = std::fs::write(dir.join("raw.stdout.txt"), &result.stdout);
+    let _ = std::fs::write(dir.join("raw.stderr.txt"), &result.stderr);
+    let _ = std::fs::write(dir.join("parsed.findings.json"), serde_json::to_string_pretty(&result.parsed.findings).unwrap_or_default());
+    let _ = std::fs::write(dir.join("parsed.assets.json"), serde_json::to_string_pretty(&result.parsed.assets).unwrap_or_default());
+    let meta = json!({
+        "id": report_id, "run_id": result.run_id, "capability_id": result.capability_id,
+        "operation_name": result.operation_name, "status": result.status, "exit_code": result.exit_code,
+        "command_preview": result.command_preview, "parse_stats": result.parse_stats,
+        "created_at": chrono::Utc::now().to_rfc3339(), "dir_path": dir.to_string_lossy(),
+    });
+    let _ = std::fs::write(dir.join("report.json"), serde_json::to_string_pretty(&meta).unwrap_or_default());
+
+    let rec = json!({
+        "id": report_id, "run_id": result.run_id, "capability_id": result.capability_id,
+        "operation_name": result.operation_name, "phase": result.capability_id.split('.').next().unwrap_or(""),
+        "status": result.status, "dir_path": dir.to_string_lossy(), "created_at": chrono::Utc::now().to_rfc3339()
+    });
+    if let Err(e) = state.storage.insert_report(&rec) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string());
+    }
+    (StatusCode::OK, Json(json!({"report_id": rec["id"], "dir_path": rec["dir_path"]}))).into_response()
+}
+
+async fn list_reports(State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.list_reports(100) {
+        Ok(r) => (StatusCode::OK, Json(json!(r))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn delete_report(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.delete_report(&id) {
+        Ok(_) => (StatusCode::OK, Json(json!({"deleted": id}))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn get_settings(State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.get_settings() {
+        Ok(s) => (StatusCode::OK, Json(s)).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn patch_settings(State(state): State<AppState>, Json(body): Json<serde_json::Value>) -> impl IntoResponse {
+    if let Some(obj) = body.as_object() {
+        for (k, v) in obj {
+            let _ = state.storage.set_setting(k, v);
+        }
+    }
+    get_settings(State(state)).await.into_response()
+}
+
+async fn get_providers() -> impl IntoResponse { Json(json!([])) }
+
+async fn probe_providers(State(state): State<AppState>) -> impl IntoResponse {
+    let mut bins = std::collections::BTreeSet::new();
+    for c in state.catalog.capabilities() {
+        if let Some(detail) = state.catalog.capability(&c.id) {
+            for op in &detail.operations { bins.insert(op.binary.clone()); }
+        }
+    }
+    let mut out = Vec::new();
+    for b in bins {
+        let found = which::which(&b).is_ok();
+        out.push(json!({"name": b, "binary": b, "status": if found {"available"} else {"missing"}}));
+    }
+    (StatusCode::OK, Json(json!(out))).into_response()
+}
+
+async fn get_wordlists() -> impl IntoResponse { Json(json!([])) }
+
+async fn ws_run(ws: WebSocketUpgrade, Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    ws.on_upgrade(move |socket| handle_ws(socket, id, state))
+}
+
+async fn handle_ws(socket: WebSocket, run_id: String, state: AppState) {
+    let (mut sender, mut receiver) = socket.split();
+    let mut rx = state.jobs.subscribe(&run_id).await;
+
+    // drain incoming (ignore client messages for now)
+    tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
+
+    // send existing result if complete
+    if let Some(result) = state.jobs.get_result(&run_id).await {
+        let msg = json!({"type":"completed","run_id":result.run_id,"exit_code":result.exit_code,"status":result.status,"duration_ms":result.duration_ms});
+        let _ = sender.send(Message::Text(msg.to_string().into())).await;
+        return;
+    }
+
+    while let Ok(ev) = rx.recv().await {
+        let text = serde_json::to_string(&ev).unwrap_or_else(|_| "{}".to_string());
+        if sender.send(Message::Text(text.into())).await.is_err() { break; }
+        if matches!(ev, e84n_core::model::RunEvent::Completed { .. } | e84n_core::model::RunEvent::Error { .. }) { break; }
+    }
+}
+
+fn err(status: StatusCode, code: &str, message: &str) -> axum::response::Response {
+    (status, Json(json!({"error":{"code":code,"message":message}}))).into_response()
+}
+
+fn resolve_catalog_path() -> PathBuf {
+    if let Ok(p) = std::env::var("E84N_CATALOG_PATH") { return PathBuf::from(p); }
+    for c in ["/app/catalog/capabilities.toml", "engine/catalog/capabilities.toml", "catalog/capabilities.toml", "../catalog/capabilities.toml"] {
+        let p = PathBuf::from(c);
+        if p.exists() { return p; }
+    }
+    PathBuf::from("engine/catalog/capabilities.toml")
+}
+
+fn resolve_ui_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("E84N_UI_DIR") { return PathBuf::from(p); }
+    for c in ["/app/ui/dist", "ui/dist", "../ui/dist"] {
+        let p = PathBuf::from(c);
+        if p.exists() { return p; }
+    }
+    PathBuf::from("ui/dist")
+}

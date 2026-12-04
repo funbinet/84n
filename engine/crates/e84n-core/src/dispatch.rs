@@ -1,0 +1,154 @@
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+
+use crate::error::{E84nError, Result};
+use crate::model::{CapabilityDetail, ExecutionPlan};
+
+pub fn plan_operation(
+    cap: &CapabilityDetail,
+    operation_index: usize,
+    inputs: &BTreeMap<String, String>,
+) -> Result<ExecutionPlan> {
+    let op = cap
+        .operations
+        .iter()
+        .find(|o| o.index == operation_index)
+        .ok_or_else(|| E84nError::OperationNotFound {
+            capability: cap.id.clone(),
+            index: operation_index,
+        })?;
+
+    let mut resolved_inputs = BTreeMap::new();
+    for spec in &cap.inputs {
+        let value = inputs
+            .get(&spec.key)
+            .map(|v| v.trim().to_string())
+            .filter(|v| !v.is_empty())
+            .or_else(|| {
+                if spec.default.is_empty() {
+                    None
+                } else {
+                    Some(spec.default.clone())
+                }
+            });
+
+        match value {
+            Some(v) => {
+                resolved_inputs.insert(spec.key.clone(), v);
+            }
+            None if spec.required => {
+                return Err(E84nError::InputValidation(format!(
+                    "missing required input: {}",
+                    spec.key
+                )));
+            }
+            None => {}
+        }
+    }
+
+    let artifacts_dir = std::env::var("E84N_DATA_DIR")
+        .map(|d| format!("{}/artifacts", d))
+        .unwrap_or_else(|_| "/app/data/artifacts".to_string());
+
+    let mut argv = Vec::with_capacity(op.args.len());
+    for arg in &op.args {
+        let mut resolved = arg.clone();
+        for (k, v) in &resolved_inputs {
+            resolved = resolved.replace(&format!("{{{}}}", k), v);
+        }
+        resolved = resolved.replace("{artifacts}", &artifacts_dir);
+        resolved = resolve_wordlist_token(&resolved)?;
+        if resolved.contains('{') && resolved.contains('}') {
+            // leave unresolved marker detection simple
+            if let Some(token) = extract_unresolved(&resolved) {
+                return Err(E84nError::PlaceholderUnresolved(token));
+            }
+        }
+        argv.push(resolved);
+    }
+
+    let command_preview = build_preview(&op.binary, &argv);
+
+    Ok(ExecutionPlan {
+        capability_id: cap.id.clone(),
+        operation_index: op.index,
+        operation_name: op.name.clone(),
+        provider: op.binary.clone(),
+        binary: op.binary.clone(),
+        argv,
+        command_preview,
+        timeout_secs: if op.timeout == 0 { cap.timeout } else { op.timeout },
+        parser: if op.output == "json" { "json".to_string() } else { cap.parser.clone() },
+        resolved_inputs,
+    })
+}
+
+fn resolve_wordlist_token(value: &str) -> Result<String> {
+    if !value.contains("{wl:") {
+        return Ok(value.to_string());
+    }
+    let mut out = value.to_string();
+    let base = std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| "/app/wordlists".to_string());
+    while let Some(start) = out.find("{wl:") {
+        let end = out[start..]
+            .find('}')
+            .map(|i| start + i)
+            .ok_or_else(|| E84nError::PlaceholderUnresolved("{wl:...}".to_string()))?;
+        let token = &out[start + 4..end];
+        if token.is_empty() || token.contains("..") || token.starts_with('/') {
+            return Err(E84nError::WordlistMissing(token.to_string()));
+        }
+        let path = PathBuf::from(&base).join(token);
+        if !path.exists() {
+            return Err(E84nError::WordlistMissing(token.to_string()));
+        }
+        out.replace_range(start..=end, &path.to_string_lossy());
+    }
+    Ok(out)
+}
+
+fn extract_unresolved(s: &str) -> Option<String> {
+    let start = s.find('{')?;
+    let end = s[start..].find('}')? + start;
+    Some(s[start..=end].to_string())
+}
+
+fn build_preview(binary: &str, argv: &[String]) -> String {
+    let mut parts = Vec::with_capacity(argv.len() + 1);
+    parts.push(binary.to_string());
+    parts.extend(argv.iter().cloned());
+    parts.join(" ")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{CapabilityDetail, InputSpec, OperationSpec};
+
+    fn cap() -> CapabilityDetail {
+        CapabilityDetail {
+            id: "recon.test".into(), phase: "recon".into(), label: "TEST".into(),
+            summary: "".into(), risk: "R0".into(), noise: "silent".into(),
+            mitre: vec![], platforms: vec![], privileges: vec![], network: true,
+            parser: "lines".into(), timeout: 60, opsec_safe: true,
+            inputs: vec![InputSpec { key: "domain".into(), input_type: "domain".into(), required: true, default: "".into(), help: "".into() }],
+            operations: vec![OperationSpec { index: 0, name: "Run".into(), binary: "echo".into(), args: vec!["{domain}".into()], output: "lines".into(), network: true, probe: false, stage: 1, timeout: 0 }],
+        }
+    }
+
+    #[test]
+    fn plans_operation() {
+        let mut inputs = BTreeMap::new();
+        inputs.insert("domain".into(), "example.com".into());
+        let plan = plan_operation(&cap(), 0, &inputs).unwrap();
+        assert_eq!(plan.argv, vec!["example.com"]);
+        assert_eq!(plan.binary, "echo");
+    }
+
+    #[test]
+    fn missing_required_input_fails() {
+        let inputs = BTreeMap::new();
+        let err = plan_operation(&cap(), 0, &inputs).unwrap_err();
+        assert!(err.to_string().contains("missing required input"));
+    }
+}
