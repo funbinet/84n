@@ -98,15 +98,15 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
         if (msg.type === "status") setStatus(msg.status.toUpperCase());
         if (msg.type === "stdout") setLogs((l) => [...l, msg.line]);
         if (msg.type === "stderr") setLogs((l) => [...l, `ERR: ${msg.line}`]);
+        if (msg.type === "error") {
+          setLogs((l) => [...l, `ERROR: ${(msg as any).message || "run error"}`]);
+        }
         if (msg.type === "completed" || msg.type === "error") {
           ws.close();
           try {
             const detail = await api.runDetail(runId);
             setResult(detail);
             setStatus(detail.status.toUpperCase());
-            if ((detail as any).stderr && !(detail as any).stdout) {
-              // keep stderr visible in logs context; raw tab will show stdout
-            }
           } catch {}
           setLogs((l) => [...l, `FINISHED: ${new Date().toLocaleTimeString()}`]);
           setProgress(100);

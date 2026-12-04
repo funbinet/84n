@@ -92,7 +92,7 @@ pub async fn run_plan_with_events(
         cap_string(&stderr_lines.join("\n"), 8 * 1024 * 1024)
     };
 
-    let status = status_override.unwrap_or_else(|| classify_exit(exit_code).to_string());
+    let status = status_override.unwrap_or_else(|| classify_exit(exit_code, &stdout, &stderr).to_string());
     let status = if status.starts_with("provider-error:") { "provider-error".to_string() } else { status };
     let parsed = normalize::normalize(parser::parse(&plan.parser, &stdout));
     let parse_stats = ParseStats {
@@ -143,10 +143,16 @@ fn emit(events: &Option<mpsc::UnboundedSender<RunEvent>>, event: RunEvent) {
     }
 }
 
-fn classify_exit(code: i32) -> &'static str {
+fn classify_exit(code: i32, stdout: &str, stderr: &str) -> &'static str {
     match code {
         0 => "ok",
-        1 => "findings-present",
+        1 => {
+            let err = format!("{}\n{}", stdout, stderr).to_lowercase();
+            let looks_error = ["[ftl]", "could not run", "fatal", "panic", "no templates provided", "template", "permission denied", "not found", "invalid", "error:", "err:"]
+                .iter().any(|k| err.contains(k));
+            let has_output = !stdout.trim().is_empty();
+            if looks_error && !has_output { "provider-error" } else { "findings-present" }
+        }
         2 => "usage",
         124 => "timeout",
         126 => "not-executable",
