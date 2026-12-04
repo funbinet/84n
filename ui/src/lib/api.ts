@@ -1,0 +1,33 @@
+import type { CapabilityDetail, CapabilitySummary, PhaseSummary, RunResult } from "./types";
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    headers: { "Content-Type": "application/json", ...(init?.headers || {}) },
+    ...init,
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(text || `HTTP ${res.status}`);
+  }
+  return res.json() as Promise<T>;
+}
+
+export const api = {
+  systemInfo: () => request<any>("/api/v1/system/info"),
+  phases: () => request<PhaseSummary[]>("/api/v1/phases"),
+  capabilities: (phase?: string) => request<CapabilitySummary[]>(`/api/v1/capabilities${phase ? `?phase=${encodeURIComponent(phase)}` : ""}`),
+  capability: (id: string) => request<CapabilityDetail>(`/api/v1/capabilities/${encodeURIComponent(id)}`),
+  operations: (id: string) => request<any[]>(`/api/v1/capabilities/${encodeURIComponent(id)}/operations`),
+  plan: (body: any) => request<any>("/api/v1/runs/plan", { method: "POST", body: JSON.stringify(body) }),
+  run: (body: any) => request<{ run_id: string; status: string }>("/api/v1/runs", { method: "POST", body: JSON.stringify(body) }),
+  runs: () => request<any[]>("/api/v1/runs"),
+  runDetail: (id: string) => request<RunResult>(`/api/v1/runs/${encodeURIComponent(id)}`),
+  runOutput: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/output`),
+  saveReport: (runId: string, scope = "all") => request<any>(`/api/v1/runs/${encodeURIComponent(runId)}/save-report`, { method: "POST", body: JSON.stringify({ scope }) }),
+  reports: () => request<any[]>("/api/v1/reports"),
+  deleteReport: (id: string) => request<any>(`/api/v1/reports/${encodeURIComponent(id)}`, { method: "DELETE" }),
+  settings: () => request<any>("/api/v1/settings"),
+  patchSettings: (body: any) => request<any>("/api/v1/settings", { method: "PATCH", body: JSON.stringify(body) }),
+  providers: () => request<any[]>("/api/v1/providers"),
+  probeProviders: () => request<any[]>("/api/v1/providers/probe", { method: "POST" }),
+};
