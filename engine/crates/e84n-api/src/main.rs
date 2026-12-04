@@ -61,6 +61,7 @@ async fn main() -> anyhow::Result<()> {
 
     let api = Router::new()
         .route("/system/info", get(system_info))
+        .route("/system/phase-availability", get(phase_availability))
         .route("/phases", get(phases))
         .route("/capabilities", get(capabilities))
         .route("/capabilities/{id}", get(capability_detail))
@@ -113,6 +114,7 @@ async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn system_info(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.system_info()) }
+async fn phase_availability(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phase_availability()) }
 async fn phases(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phases()) }
 async fn capabilities(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.capabilities()) }
 

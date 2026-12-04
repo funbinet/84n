@@ -9,10 +9,12 @@ export function Dashboard({ onOpenCapability }: { onOpenCapability: (id: string)
   const [info, setInfo] = useState<any>(null);
   const [runs, setRuns] = useState<any[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
+  const [phaseAvailData, setPhaseAvailData] = useState<any[]>([]);
   useEffect(() => {
     api.systemInfo().then(setInfo).catch(() => {});
     api.runs().then(setRuns).catch(() => {});
     api.getProviders().then(setProviders).catch(() => {});
+    api.phaseAvailability().then(setPhaseAvailData).catch(() => {});
   }, []);
 
   const overall = useMemo(() => {
@@ -29,9 +31,10 @@ export function Dashboard({ onOpenCapability }: { onOpenCapability: (id: string)
   }, [info, runs]);
 
   const phaseAvail = useMemo(() => {
+    if (phaseAvailData.length) return [...phaseAvailData].sort((a:any,b:any)=> (b.pct||0)-(a.pct||0));
     const phases = info?.phases || [];
     return phases.map((p:any)=>({ ...p, pct: overall })).sort((a:any,b:any)=>b.pct-a.pct);
-  }, [info, overall]);
+  }, [info, overall, phaseAvailData]);
 
   return (
     <div className="workspace">

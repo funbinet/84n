@@ -10,6 +10,7 @@ export function Providers() {
   const [providers, setProviders] = useState<any[]>([]);
   const [creds, setCreds] = useState<any[]>([]);
   const [info, setInfo] = useState<any>(null);
+  const [phaseAvailData, setPhaseAvailData] = useState<any[]>([]);
   const [loading, setLoading] = useState(false);
   const [listOpen, setListOpen] = useState(true);
   const [installing, setInstalling] = useState<Record<string, string>>({});
@@ -21,6 +22,7 @@ export function Providers() {
     try { setInfo(await api.systemInfo()); } catch {}
     try { setProviders(await api.getProviders()); } catch { try { setProviders(await api.probeProviders()); } catch {} }
     try { setCreds(await api.credentials()); } catch {}
+    try { setPhaseAvailData(await api.phaseAvailability()); } catch {}
   }
   useEffect(() => { loadAll(); }, []);
 
@@ -59,9 +61,10 @@ export function Providers() {
   }, [providers]);
 
   const phaseStatus = useMemo(() => {
+    if (phaseAvailData.length) return [...phaseAvailData].sort((a:any,b:any)=> (b.pct||0)-(a.pct||0));
     const phases = info?.phases || [];
     return phases.map((p:any)=>({ ...p, pct: overall })).sort((a:any,b:any)=>b.pct-a.pct);
-  }, [info, overall]);
+  }, [info, overall, phaseAvailData]);
 
   return (
     <div className="workspace">

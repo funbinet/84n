@@ -143,6 +143,36 @@ impl Catalog {
             phases: self.phases(),
         }
     }
+
+    pub fn phase_availability(&self) -> Vec<serde_json::Value> {
+        let mut by_phase: BTreeMap<String, std::collections::BTreeSet<String>> = BTreeMap::new();
+        for c in &self.capabilities {
+            let entry = by_phase.entry(c.phase.clone()).or_default();
+            for op in &c.operations {
+                entry.insert(op.binary.clone());
+            }
+        }
+        by_phase.into_iter().map(|(phase, bins)| {
+            let total = bins.len();
+            let available = bins.iter().filter(|b| crate::catalog::binary_available(b)).count();
+            let pct = if total == 0 { 0 } else { ((available as f64 / total as f64) * 100.0).round() as usize };
+            serde_json::json!({
+                "phase": phase,
+                "name": phase_name(&phase),
+                "total_binaries": total,
+                "available_binaries": available,
+                "pct": pct,
+            })
+        }).collect()
+    }
+}
+
+pub fn binary_available(name: &str) -> bool {
+    let resolved = match name {
+        "httpx-pd" => "httpx",
+        _ => name,
+    };
+    which::which(name).is_ok() || which::which(resolved).is_ok()
 }
 
 fn normalize_capability(c: CapabilityRaw) -> CapabilityDetail {
