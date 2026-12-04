@@ -9,7 +9,7 @@
 84N runs locally as a web app on Linux (host tools mode).
 
 ```bash
-./scripts/run-local.sh
+./scripts/run.sh
 ```
 
 ## Runtime
@@ -40,5 +40,5 @@
 
 ## Notes
 
-- Docker/Arch container runtime is removed from the default project path.
+- No Docker runtime is included.
 - Sudo is optional and only used when enabled in settings for install commands that require privileges.

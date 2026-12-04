@@ -42,6 +42,6 @@ Rules:
 |:---|:---|
 | Product | `84N` |
 | Engine binary | `84n-engine` |
-| Data paths | `/app/data/...` inside container |
+| Data paths | `./data/...` on host |
 | Capability IDs | `phase.capability-name` |
 | API base | `/api/v1` |

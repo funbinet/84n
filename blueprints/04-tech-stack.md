@@ -14,7 +14,7 @@
 | Storage | SQLite (rusqlite) | Local persistent state |
 | UI | React + TypeScript + Vite | Fast operator interface |
 | Styling | CSS (custom) | Strict design system implementation |
-| Packaging | Docker + local run script | Reproducible Linux deployment |
+| Packaging | Local run script (`run.sh`) | Simple local Linux deployment |
 | Container base | Linux | Rolling Linux runtime for tooling ecosystem |
 
 ## Rationale
@@ -43,7 +43,7 @@
 
 ```bash
 # full stack
-./scripts/run-local.sh
+./scripts/run.sh
 
 # engine check
 cd engine && cargo check -p e84n-api

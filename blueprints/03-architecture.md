@@ -6,12 +6,12 @@
 
 ## Architectural Style
 
-84N is a local-first, Docker-packaged monolith:
+84N is a local-first host-run monolith:
 
 - Rust engine serves REST API, WebSocket events, and static UI assets.
 - React UI consumes API/WS.
 - SQLite stores state; filesystem stores reports/artifacts.
-- Tool providers execute as local subprocesses inside the container.
+- Tool providers execute as local subprocesses on the host.
 
 ## Runtime Diagram
 
@@ -79,7 +79,7 @@
 |:---|:---|
 | `engine/` | Rust engine and catalog |
 | `ui/` | React UI |
-| `deploy/` | Dockerfile, entrypoint, tool install |
+| `deploy/` | Bundled wordlists/assets |
 | `assets/brand/` | Logos |
 | `blueprints/` | Design/implementation docs |
 | `data/` | Runtime persistent data (host mount) |

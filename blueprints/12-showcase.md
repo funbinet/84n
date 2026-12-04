@@ -10,13 +10,13 @@ This document is a template for presenting 84N in demos, fairs, sponsor decks, a
 
 ## One-Line Description
 
-84N is a Linux-first, Docker-packaged security operations platform with a Rust engine and a Vite + React operator console.
+84N is a Linux-first host-run security operations platform with a Rust engine and a Vite + React operator console.
 
 ## Demo Flow
 
 | Step | What to show |
 |:---|:---|
-| 1 | Start with `docker compose up --build -d` and open `http://localhost:8411` |
+| 1 | Start with `./scripts/run.sh` and open `http://0.0.0.0:8411` |
 | 2 | Dashboard: phases, runs, provider availability |
 | 3 | Capability Workspace: select operation, validate inputs, execute, stream logs |
 | 4 | Output: raw/findings/assets/JSON and export |
@@ -29,4 +29,4 @@ This document is a template for presenting 84N in demos, fairs, sponsor decks, a
 - Argv-only execution (no shell interpolation).
 - Real-time run streaming.
 - Provider status and credential management.
-- Docker-first Linux portability.
+- Local host-tools Linux runtime.

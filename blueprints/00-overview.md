@@ -32,7 +32,7 @@
 
 | Item | Value |
 |:---|:---|
-| Platform | Linux (Docker-capable host) |
+| Platform | Linux host (Arch/Debian supported) |
 | Container base | Linux |
 | UI/Engine port | `8411` |
 | UI | Vite + React + TypeScript |
@@ -45,7 +45,7 @@
 ```bash
 git clone https://github.com/funbinet/84n.git
 cd 84n
-./scripts/run-local.sh
+./scripts/run.sh
 ```
 
 Open `http://127.0.0.1:8411`.
@@ -64,7 +64,7 @@ Open `http://127.0.0.1:8411`.
 | [07-api-realtime.md](07-api-realtime.md) | REST/WS API contracts |
 | [08-data-storage-reports.md](08-data-storage-reports.md) | Storage, reports, exports |
 | [09-frontend.md](09-frontend.md) | UI structure and behavior |
-| [10-docker-portability.md](10-docker-portability.md) | Docker/runtime/wordlists |
+| [10-docker-portability.md](10-docker-portability.md) | Local runtime/wordlists |
 | [11-security-testing-release.md](11-security-testing-release.md) | Security, testing, release checks |
 | [12-showcase.md](12-showcase.md) | Showcase template |
 
@@ -72,7 +72,7 @@ Open `http://127.0.0.1:8411`.
 
 | Criteria | Status Target |
 |:---|:---|
-| Docker startup on Linux | Required |
+| Local host startup on Linux | Required |
 | UI available on port 8411 | Required |
 | Catalog loads 11 phases / 241 capabilities | Required |
 | Runs execute with live logs | Required |

@@ -37,7 +37,7 @@
 ```bash
 git clone https://github.com/funbinet/84n.git
 cd 84n
-./scripts/run-local.sh
+./scripts/run.sh
 ```
 
 Open:
@@ -60,7 +60,7 @@ E84N_DATA_DIR=./data E84N_BIND=127.0.0.1:8411 ./engine/target/release/e84n-api
 - The Providers screen shows detected OS/package manager and provider status.
 - Install actions use host package managers (Arch: `pacman`, Debian/Ubuntu: `apt-get`).
 - Sudo is optional: enable in the header settings dropdown and set a sudo password only when required.
-- No in-container tool runtime is used.
+- No container runtime is used.
 
 ## Data Paths
 

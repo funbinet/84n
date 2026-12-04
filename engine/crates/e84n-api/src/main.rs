@@ -399,7 +399,6 @@ struct InstallProviderReq { name: String }
 async fn install_provider(State(state): State<AppState>, Json(body): Json<InstallProviderReq>) -> impl IntoResponse {
     let name = body.name.trim().to_string();
     if name.is_empty() { return err(StatusCode::BAD_REQUEST, "VALIDATION", "name required"); }
-    let settings = state.storage.get_settings().unwrap_or(serde_json::json!({}));
     // read raw sudo password (get_settings masks it)
     let sudo_enabled = state.storage.get_setting_raw("sudo_enabled").ok().flatten().and_then(|v| v.as_bool()).unwrap_or(false);
     let sudo_password = state.storage.get_setting_raw("sudo_password").ok().flatten().and_then(|v| v.as_str().map(|s| s.to_string())).filter(|s| !s.is_empty());
