@@ -82,7 +82,7 @@ button { cursor: pointer; }
 .sidebar-collapsed .phase-group { margin-bottom: 0; }
 .sidebar-collapsed .side-collapse { justify-content: center; }
 
-.main { min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px; background: var(--bg); }
+.main { min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 28px; background: var(--bg); }
 .workspace { display: grid; gap: 16px; align-content: start; width: 100%; max-width: none; margin: 0; }
 .panel { border: 1px solid var(--border); padding: 16px; background: var(--bg); width: 100%; max-width: none; }
 h1, h2 { margin: 0 0 8px 0; font-weight: 600; letter-spacing: 0.5px; }
@@ -166,11 +166,14 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
   .dropdown { width: min(320px, calc(100vw - 24px)); right: -8px; }
 }
 
-.reports-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: 0; flex: 1; }
-.reports-list, .reports-preview { min-height: 0; overflow: auto; border: 1px solid var(--border); padding: 12px; }
-.reports-preview { display: flex; flex-direction: column; }
-.report-editor { flex: 1; min-height: 300px; width: 100%; background: transparent; color: var(--fg); border: 1px solid var(--border); padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: none; }
+.reports-split { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; min-height: 0; flex: 1; align-items: stretch; }
+.reports-list, .reports-preview { min-height: 280px; overflow: auto; border: 1px solid var(--border); padding: 12px; background: var(--bg); }
+.reports-preview { display: flex; flex-direction: column; min-width: 0; }
+.reports-list { min-width: 0; }
+.report-editor { flex: 1; min-height: 260px; width: 100%; background: transparent; color: var(--fg); border: 1px solid var(--border); padding: 12px; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; resize: vertical; }
 .report-editor:focus { outline: none; border-color: var(--accent); }
 .active-row td { color: var(--accent); }
+.table-wrap { width: 100%; overflow-x: auto; }
+.report-preview { min-height: 220px; }
 
 .format-menu { position: absolute; top: calc(100% + 6px); left: 0; display: grid; gap: 6px; padding: 8px; background: var(--bg); border: 1px solid var(--border); z-index: 20; }
