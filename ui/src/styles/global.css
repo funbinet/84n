@@ -82,7 +82,7 @@ button { cursor: pointer; }
 .sidebar-collapsed .phase-group { margin-bottom: 0; }
 .sidebar-collapsed .side-collapse { justify-content: center; }
 
-.main { min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 28px; background: var(--bg); }
+.main { min-height: 0; min-width: 0; overflow-y: auto; overflow-x: hidden; padding: 16px 16px 40px; background: var(--bg); }
 .workspace { display: grid; gap: 16px; align-content: start; width: 100%; max-width: none; margin: 0; }
 .panel { border: 1px solid var(--border); padding: 16px; background: var(--bg); width: 100%; max-width: none; }
 h1, h2 { margin: 0 0 8px 0; font-weight: 600; letter-spacing: 0.5px; }
@@ -131,7 +131,8 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
 .tab.active { color: var(--accent); border-color: var(--accent); }
 .output { margin-top: 10px; border: 1px solid var(--border); padding: 12px; min-height: 180px; max-height: 360px; overflow: auto; }
 .output pre { margin: 0; white-space: pre-wrap; word-break: break-word; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; }
-.table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+.table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; min-width: 520px; }
+.panel > .table, .panel .table-wrap > .table { min-width: 520px; }
 .table th, .table td { border-bottom: 1px solid var(--border); padding: 10px 8px; text-align: left; vertical-align: top; word-break: break-word; }
 .table th { color: var(--muted); font-weight: 500; font-size: 11px; letter-spacing: 0.5px; }
 .table tr:last-child td { border-bottom: 1px solid var(--border); }
