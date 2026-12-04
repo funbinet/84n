@@ -7,10 +7,10 @@ export function Reports() {
   return (
     <div className="workspace">
       <section className="panel">
-        <h1>Reports</h1>
-        <p className="muted">Saved execution reports and exports.</p>
-        {reports.length === 0 ? <p className="muted">No reports saved yet.</p> : (
-          <table className="table"><thead><tr><th>ID</th><th>Capability</th><th>Status</th><th>Created</th></tr></thead>
+        <h1>REPORTS</h1>
+        <p className="muted">SAVED EXECUTION REPORTS AND EXPORTS.</p>
+        {reports.length === 0 ? <p className="muted">NO REPORTS SAVED YET.</p> : (
+          <table className="table"><thead><tr><th>ID</th><th>CAPABILITY</th><th>STATUS</th><th>CREATED</th></tr></thead>
             <tbody>{reports.map((r) => <tr key={r.id}><td className="mono">{r.id}</td><td>{r.capability_id}</td><td>{r.status}</td><td>{r.created_at}</td></tr>)}</tbody>
           </table>
         )}

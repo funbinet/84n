@@ -12,23 +12,23 @@ export function Dashboard({ onOpenCapability }: { onOpenCapability: (id: string)
   return (
     <div className="workspace">
       <section className="panel">
-        <h1>Dashboard</h1>
-        <p className="muted">84N operator console.</p>
+        <h1>DASHBOARD</h1>
+        <p className="muted">84N OPERATOR CONSOLE</p>
         {error && <p className="error">{error}</p>}
         {info && (
           <div className="stats">
-            <div className="stat"><span className="label">Version</span><span>{info.version}</span></div>
-            <div className="stat"><span className="label">Capabilities</span><span>{info.capability_count}</span></div>
-            <div className="stat"><span className="label">Phases</span><span>{info.phases?.length || 0}</span></div>
-            <div className="stat"><span className="label">Catalog Hash</span><span className="mono">{info.catalog_hash}</span></div>
+            <div className="stat"><span className="label">VERSION</span><span>{info.version}</span></div>
+            <div className="stat"><span className="label">CAPABILITIES</span><span>{info.capability_count}</span></div>
+            <div className="stat"><span className="label">PHASES</span><span>{info.phases?.length || 0}</span></div>
+            <div className="stat"><span className="label">CATALOG HASH</span><span className="mono">{info.catalog_hash}</span></div>
           </div>
         )}
       </section>
       <section className="panel">
-        <h2>Recent Runs</h2>
-        {runs.length === 0 ? <p className="muted">No runs yet.</p> : (
+        <h2>RECENT RUNS</h2>
+        {runs.length === 0 ? <p className="muted">NO RUNS YET.</p> : (
           <table className="table">
-            <thead><tr><th>Run</th><th>Capability</th><th>Status</th><th>Duration</th></tr></thead>
+            <thead><tr><th>RUN</th><th>CAPABILITY</th><th>STATUS</th><th>DURATION</th></tr></thead>
             <tbody>
               {runs.slice(0, 20).map((r) => (
                 <tr key={r.id} onClick={() => onOpenCapability(r.capability_id)} style={{cursor:"pointer"}}>

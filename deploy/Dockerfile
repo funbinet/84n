@@ -6,21 +6,23 @@ RUN npm ci
 COPY ui/ ./
 RUN npm run build
 
-# Stage 2: Rust build
-FROM rust:1-bookworm AS engine-build
+# Stage 2: Rust build (Arch for toolchain consistency)
+FROM archlinux:latest AS engine-build
+RUN pacman -Syu --noconfirm rust cargo pkgconf openssl ca-certificates && pacman -Scc --noconfirm
 WORKDIR /engine
-RUN apt-get update && apt-get install -y --no-install-recommends pkg-config libssl-dev ca-certificates && rm -rf /var/lib/apt/lists/*
 COPY engine/ ./
 RUN cargo build --release -p e84n-api
 
-# Stage 3: Runtime
-FROM debian:bookworm-slim AS runtime
-ENV DEBIAN_FRONTEND=noninteractive
+# Stage 3: Runtime (Arch Linux)
+FROM archlinux:latest AS runtime
 WORKDIR /app
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ca-certificates curl wget git jq sqlite3 tzdata iproute2 iputils-ping dnsutils procps file unzip \
-  && rm -rf /var/lib/apt/lists/*
+RUN pacman -Syu --noconfirm \
+    ca-certificates curl wget git jq sqlite unzip zip file \
+    iproute2 iputils bind openbsd-netcat nmap \
+    whois tcpdump traceroute net-tools procps-ng iana-etc \
+    python python-pip ripgrep which sudo base-devel \
+  && pacman -Scc --noconfirm
 
 COPY deploy/tool-install.sh /tmp/tool-install.sh
 RUN chmod +x /tmp/tool-install.sh && /tmp/tool-install.sh && rm /tmp/tool-install.sh

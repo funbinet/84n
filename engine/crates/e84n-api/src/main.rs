@@ -1,9 +1,9 @@
 mod jobs;
 
 use axum::{
-    extract::{Path, State, ws::{WebSocket, WebSocketUpgrade, Message}},
+    extract::{Path, Query, State, ws::{WebSocket, WebSocketUpgrade, Message}},
     http::StatusCode,
-    response::IntoResponse,
+    response::{IntoResponse, Response},
     routing::{get, post, delete},
     Json, Router,
 };
@@ -68,12 +68,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/runs", post(execute_run).get(list_runs))
         .route("/runs/{id}", get(get_run))
         .route("/runs/{id}/output", get(get_run_output))
+        .route("/runs/{id}/export", get(export_run))
         .route("/runs/{id}/save-report", post(save_report))
         .route("/reports", get(list_reports))
         .route("/reports/{id}", delete(delete_report))
         .route("/settings", get(get_settings).patch(patch_settings))
         .route("/providers", get(get_providers))
         .route("/providers/probe", post(probe_providers))
+        .route("/credentials", get(list_credentials).put(upsert_credential))
         .route("/wordlists", get(get_wordlists))
         .route("/ws/runs/{id}", get(ws_run));
 
@@ -182,6 +184,49 @@ async fn get_run_output(Path(id): Path<String>, State(state): State<AppState>) -
 }
 
 #[derive(Debug, Deserialize)]
+struct ExportQuery { #[serde(default = "default_export_format")] format: String }
+fn default_export_format() -> String { "json".to_string() }
+
+async fn export_run(Path(id): Path<String>, Query(q): Query<ExportQuery>, State(state): State<AppState>) -> Response {
+    let Some(result) = state.jobs.get_result(&id).await else {
+        return err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found");
+    };
+    let fmt = q.format.to_lowercase();
+    match fmt.as_str() {
+        "json" => {
+            let body = serde_json::to_string_pretty(&result).unwrap_or_default();
+            ([("content-type","application/json; charset=utf-8"),("content-disposition","attachment; filename=\"run.json\"")], body).into_response()
+        }
+        "txt" | "raw" => {
+            ([("content-type","text/plain; charset=utf-8"),("content-disposition","attachment; filename=\"run.txt\"")], result.stdout.clone()).into_response()
+        }
+        "md" => {
+            let mut md = format!("# 84N RUN {}\n\n- Capability: {}\n- Operation: {}\n- Status: {}\n- Exit: {}\n- Duration ms: {}\n\n## STDOUT\n\n```\n{}\n```\n\n## STDERR\n\n```\n{}\n```\n", result.run_id, result.capability_id, result.operation_name, result.status, result.exit_code, result.duration_ms, result.stdout, result.stderr);
+            md.push_str("\n## FINDINGS\n\n");
+            for f in &result.parsed.findings { md.push_str(&format!("- [{}] {}\n", f.severity.to_uppercase(), f.title)); }
+            ([("content-type","text/markdown; charset=utf-8"),("content-disposition","attachment; filename=\"run.md\"")], md).into_response()
+        }
+        "csv" => {
+            let mut csv = String::from("kind,key,title,severity,detail\n");
+            for a in &result.parsed.assets {
+                csv.push_str(&format!("asset,{},{},,\n", csv_escape(&a.key), csv_escape(&a.kind)));
+            }
+            for f in &result.parsed.findings {
+                csv.push_str(&format!("finding,,{},{},{}\n", csv_escape(&f.title), csv_escape(&f.severity), csv_escape(&f.detail)));
+            }
+            ([("content-type","text/csv; charset=utf-8"),("content-disposition","attachment; filename=\"run.csv\"")], csv).into_response()
+        }
+        _ => err(StatusCode::BAD_REQUEST, "BAD_FORMAT", "supported formats: json,csv,txt,md"),
+    }
+}
+
+fn csv_escape(s: &str) -> String {
+    let needs = s.contains(',') || s.contains('"') || s.contains('\n');
+    if !needs { return s.to_string(); }
+    format!("\"{}\"", s.replace('"', "\"\""))
+}
+
+#[derive(Debug, Deserialize)]
 struct SaveReportRequest {
     #[serde(default = "default_scope")] scope: String,
 }
@@ -192,9 +237,14 @@ async fn save_report(Path(id): Path<String>, State(state): State<AppState>, Json
         return err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found");
     };
     let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+    let settings = state.storage.get_settings().unwrap_or(serde_json::json!({}));
+    let report_root = settings.get("report_dir").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+        .map(|s| s.to_string())
+        .or_else(|| std::env::var("E84N_REPORT_DIR").ok())
+        .unwrap_or_else(|| format!("{}/reports", data_dir));
     let ts = chrono::Utc::now().format("%Y/%m/%d");
     let report_id = format!("rep_{}", uuid::Uuid::new_v4().simple());
-    let dir = std::path::PathBuf::from(&data_dir).join("reports").join(ts.to_string()).join(&report_id);
+    let dir = std::path::PathBuf::from(&report_root).join(ts.to_string()).join(&report_id);
     if let Err(e) = std::fs::create_dir_all(&dir) {
         return err(StatusCode::INTERNAL_SERVER_ERROR, "FS_ERROR", &e.to_string());
     }
@@ -267,6 +317,26 @@ async fn probe_providers(State(state): State<AppState>) -> impl IntoResponse {
         out.push(json!({"name": b, "binary": b, "status": if found {"available"} else {"missing"}}));
     }
     (StatusCode::OK, Json(json!(out))).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct CredentialUpsert { provider: String, key_name: String, value: String }
+
+async fn list_credentials(State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.list_credentials() {
+        Ok(v) => (StatusCode::OK, Json(json!(v))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn upsert_credential(State(state): State<AppState>, Json(body): Json<CredentialUpsert>) -> impl IntoResponse {
+    if body.provider.trim().is_empty() || body.key_name.trim().is_empty() {
+        return err(StatusCode::BAD_REQUEST, "VALIDATION", "provider and key_name required");
+    }
+    match state.storage.upsert_credential(body.provider.trim(), body.key_name.trim(), &body.value) {
+        Ok(_) => (StatusCode::OK, Json(json!({"ok": true}))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
 }
 
 async fn get_wordlists() -> impl IntoResponse { Json(json!([])) }

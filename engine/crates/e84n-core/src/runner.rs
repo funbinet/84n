@@ -12,13 +12,14 @@ use crate::normalize;
 use crate::parser;
 
 pub async fn run_plan(plan: &ExecutionPlan) -> Result<RunResult> {
-    run_plan_with_events(plan, None, None).await
+    run_plan_with_events(plan, None, None, std::collections::BTreeMap::new()).await
 }
 
 pub async fn run_plan_with_events(
     plan: &ExecutionPlan,
     events: Option<mpsc::UnboundedSender<RunEvent>>,
     run_id_override: Option<String>,
+    env: std::collections::BTreeMap<String, String>,
 ) -> Result<RunResult> {
     let run_id = run_id_override.unwrap_or_else(|| format!("run_{}", Uuid::new_v4().simple()));
     let started = Utc::now();
@@ -30,6 +31,7 @@ pub async fn run_plan_with_events(
 
     let mut cmd = Command::new(&binary_path);
     cmd.args(&plan.argv);
+    cmd.envs(&env);
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd.kill_on_drop(true);

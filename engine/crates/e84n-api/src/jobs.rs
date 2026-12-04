@@ -80,7 +80,8 @@ impl JobManager {
                 }
             });
 
-            let run_outcome = runner::run_plan_with_events(&plan, Some(event_tx), Some(run_id2.clone())).await;
+            let cred_env = mgr.inner.storage.credential_env_for_provider(&plan.provider).unwrap_or_default();
+            let run_outcome = runner::run_plan_with_events(&plan, Some(event_tx), Some(run_id2.clone()), cred_env).await;
             tracing::info!("run {} finished: {}", run_id2, match &run_outcome { Ok(r) => format!("ok status={}", r.status), Err(e) => format!("err {e}") });
             match run_outcome {
                 Ok(result) => {
@@ -90,9 +91,11 @@ impl JobManager {
                         let autosave = settings.get("autosave_reports").and_then(|v| v.as_bool()).unwrap_or(false);
                         if autosave && (result.status == "ok" || result.status == "findings-present") {
                             let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
+                            let report_root = settings.get("report_dir").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
+                                .map(|s| s.to_string()).unwrap_or_else(|| format!("{}/reports", data_dir));
                             let ts = chrono::Utc::now().format("%Y/%m/%d");
                             let report_id = format!("rep_{}", uuid::Uuid::new_v4().simple());
-                            let dir = std::path::PathBuf::from(&data_dir).join("reports").join(ts.to_string()).join(&report_id);
+                            let dir = std::path::PathBuf::from(&report_root).join(ts.to_string()).join(&report_id);
                             if std::fs::create_dir_all(&dir).is_ok() {
                                 let _ = std::fs::write(dir.join("raw.stdout.txt"), &result.stdout);
                                 let _ = std::fs::write(dir.join("raw.stderr.txt"), &result.stderr);

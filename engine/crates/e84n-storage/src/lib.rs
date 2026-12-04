@@ -23,9 +23,11 @@ impl Storage {
     }
 
     fn migrate(&self) -> Result<()> {
-        let sql = include_str!("../migrations/001_init.sql");
+        let sql1 = include_str!("../migrations/001_init.sql");
+        let sql2 = include_str!("../migrations/002_providers_credentials.sql");
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
-        conn.execute_batch(sql).context("run migrations")?;
+        conn.execute_batch(sql1).context("run migration 001")?;
+        conn.execute_batch(sql2).context("run migration 002")?;
         Ok(())
     }
 
@@ -169,6 +171,51 @@ impl Storage {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         conn.execute("DELETE FROM reports WHERE id = ?1", params![id])?;
         Ok(())
+    }
+
+    // Credentials (simple persistence; values should be redacted in logs/UI where appropriate)
+    pub fn upsert_credential(&self, provider: &str, key_name: &str, value: &str) -> Result<()> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let now = chrono::Utc::now().to_rfc3339();
+        let id = format!("cred_{}_{}", provider.replace('.', "_"), key_name.replace('.', "_"));
+        conn.execute(
+            "INSERT INTO credentials (id, provider, key_name, value_enc, created_at, updated_at) VALUES (?1,?2,?3,?4,?5,?6)
+             ON CONFLICT(provider, key_name) DO UPDATE SET value_enc=excluded.value_enc, updated_at=excluded.updated_at",
+            params![id, provider, key_name, value, now, now],
+        )?;
+        Ok(())
+    }
+
+    pub fn list_credentials(&self) -> Result<Vec<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT provider, key_name, updated_at, CASE WHEN length(value_enc)>0 THEN 1 ELSE 0 END as has_value FROM credentials ORDER BY provider, key_name")?;
+        let rows = stmt.query_map([], |row| {
+            Ok(serde_json::json!({
+                "provider": row.get::<_, String>(0)?,
+                "key_name": row.get::<_, String>(1)?,
+                "updated_at": row.get::<_, String>(2)?,
+                "configured": row.get::<_, i64>(3)? == 1,
+            }))
+        })?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r?); }
+        Ok(out)
+    }
+
+    pub fn get_credential_value(&self, provider: &str, key_name: &str) -> Result<Option<String>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT value_enc FROM credentials WHERE provider=?1 AND key_name=?2")?;
+        let mut rows = stmt.query(params![provider, key_name])?;
+        if let Some(row) = rows.next()? { Ok(Some(row.get(0)?)) } else { Ok(None) }
+    }
+
+    pub fn credential_env_for_provider(&self, provider: &str) -> Result<std::collections::BTreeMap<String, String>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT key_name, value_enc FROM credentials WHERE provider=?1 OR provider='*'")?;
+        let rows = stmt.query_map([provider], |row| Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?)))?;
+        let mut env = std::collections::BTreeMap::new();
+        for r in rows { let (k,v)=r?; if !v.is_empty() { env.insert(k,v); } }
+        Ok(env)
     }
 }
 

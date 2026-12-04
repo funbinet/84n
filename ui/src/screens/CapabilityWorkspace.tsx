@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { CapabilityDetail, OperationSpec, RunEvent, RunResult } from "../lib/types";
+import { PlayIcon, SaveIcon } from "../components/Icons";
 
 type Props = { capabilityId: string };
 
@@ -131,7 +132,9 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
           ))}
         </div>
         <div className="actions">
-          <button className="btn primary" onClick={execute} disabled={running}>{running ? "RUNNING" : "Execute"}</button>
+          <button className="btn primary icon-action" onClick={execute} disabled={running} title={running ? "RUNNING" : "EXECUTE"} aria-label={running ? "RUNNING" : "EXECUTE"}>
+            <PlayIcon size={16} />
+          </button>
         </div>
         {error && <p className="error">{error}</p>}
       </section>
@@ -147,10 +150,16 @@ export function CapabilityWorkspace({ capabilityId }: Props) {
         <div className="output-head">
           <h2>03 OUTPUT</h2>
           <div className="save-menu">
-            <button className="btn" onClick={() => save("raw")} disabled={!result}>Save Raw</button>
-            <button className="btn" onClick={() => save("findings")} disabled={!result}>Save Findings</button>
-            <button className="btn" onClick={() => save("assets")} disabled={!result}>Save Assets</button>
-            <button className="btn" onClick={() => save("all")} disabled={!result}>Save All</button>
+            <button className="btn icon-action" onClick={() => save("raw")} disabled={!result} title="SAVE RAW" aria-label="SAVE RAW"><SaveIcon size={14} /></button>
+            <button className="btn icon-action" onClick={() => save("findings")} disabled={!result} title="SAVE FINDINGS" aria-label="SAVE FINDINGS"><SaveIcon size={14} /></button>
+            <button className="btn icon-action" onClick={() => save("assets")} disabled={!result} title="SAVE ASSETS" aria-label="SAVE ASSETS"><SaveIcon size={14} /></button>
+            <button className="btn icon-action" onClick={() => save("all")} disabled={!result} title="SAVE ALL" aria-label="SAVE ALL"><SaveIcon size={14} /></button>
+            {result && <>
+              <a className="btn icon-action" href={api.exportRun(result.run_id, "json")} title="EXPORT JSON" aria-label="EXPORT JSON">JSON</a>
+              <a className="btn icon-action" href={api.exportRun(result.run_id, "csv")} title="EXPORT CSV" aria-label="EXPORT CSV">CSV</a>
+              <a className="btn icon-action" href={api.exportRun(result.run_id, "md")} title="EXPORT MD" aria-label="EXPORT MD">MD</a>
+              <a className="btn icon-action" href={api.exportRun(result.run_id, "txt")} title="EXPORT TXT" aria-label="EXPORT TXT">TXT</a>
+            </>}
           </div>
         </div>
         <div className="tabs">

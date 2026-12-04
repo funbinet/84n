@@ -1,81 +1,195 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { CapabilitySummary, PhaseSummary } from "../lib/types";
 import { Dashboard } from "../screens/Dashboard";
 import { CapabilityWorkspace } from "../screens/CapabilityWorkspace";
 import { Reports } from "../screens/Reports";
-import { Settings } from "../screens/Settings";
 import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
+import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, PhaseIcon } from "../components/Icons";
 
-type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs" | "settings";
+type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs";
+type FontChoice = "jetbrains" | "iosevka" | "cascadia";
+
+const FONT_STACKS: Record<FontChoice, string> = {
+  jetbrains: '"JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace',
+  iosevka: '"Iosevka", "JetBrains Mono", ui-monospace, monospace',
+  cascadia: '"Cascadia Code", "JetBrains Mono", ui-monospace, monospace',
+};
 
 export function App() {
   const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("84n-theme") === "light" ? "light" : "dark"));
+  const [font, setFont] = useState<FontChoice>(() => {
+    const v = localStorage.getItem("84n-font") as FontChoice;
+    return (["jetbrains","iosevka","cascadia"] as string[]).includes(v) ? v : "jetbrains";
+  });
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [phases, setPhases] = useState<PhaseSummary[]>([]);
   const [caps, setCaps] = useState<CapabilitySummary[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ recon: true });
   const [selectedCap, setSelectedCap] = useState<string>("");
+  const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem("84n-sidebar-collapsed") === "1");
+  const [gearOpen, setGearOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [search, setSearch] = useState("");
+  const [settings, setSettings] = useState<any>({ theme_mode: "dark", autosave_reports: false, report_dir: "" });
+  const gearRef = useRef<HTMLDivElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => { document.documentElement.setAttribute("data-theme", theme); localStorage.setItem("84n-theme", theme); }, [theme]);
-  useEffect(() => { api.phases().then(setPhases).catch(() => {}); api.capabilities().then(setCaps).catch(() => {}); }, []);
+  useEffect(() => { document.documentElement.style.setProperty("--font-ui", FONT_STACKS[font]); localStorage.setItem("84n-font", font); }, [font]);
+  useEffect(() => { localStorage.setItem("84n-sidebar-collapsed", collapsed ? "1" : "0"); }, [collapsed]);
+  useEffect(() => { api.phases().then(setPhases).catch(() => {}); api.capabilities().then(setCaps).catch(() => {}); api.settings().then(setSettings).catch(() => {}); }, []);
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => { if (gearRef.current && !gearRef.current.contains(e.target as Node)) setGearOpen(false); };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, []);
+  useEffect(() => { if (searchOpen) setTimeout(() => searchRef.current?.focus(), 0); }, [searchOpen]);
 
   const logo = theme === "dark" ? "/84n-white.png" : "/84n-black.png";
   const capsByPhase = phases.map((p) => ({ ...p, items: caps.filter((c) => c.phase === p.id) }));
 
-  function openCapability(id: string) { setSelectedCap(id); setScreen("capability"); }
+  const searchResults = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return [];
+    const out: { kind: string; label: string; sub: string; action: () => void }[] = [];
+    for (const c of caps) {
+      const hay = `${c.id} ${c.label} ${c.summary} ${c.phase}`.toLowerCase();
+      if (hay.includes(q)) out.push({ kind: "CAPABILITY", label: c.label, sub: `${c.phase} / ${c.id}`, action: () => openCapability(c.id) });
+    }
+    for (const p of phases) {
+      if (p.name.toLowerCase().includes(q) || p.id.includes(q)) out.push({ kind: "PHASE", label: p.name.toUpperCase(), sub: `${p.capability_count} CAPABILITIES`, action: () => { setExpanded((e) => ({ ...e, [p.id]: true })); setSearchOpen(false); } });
+    }
+    return out.slice(0, 20);
+  }, [search, caps, phases]);
+
+  function openCapability(id: string) { setSelectedCap(id); setScreen("capability"); setSearchOpen(false); setSearch(""); }
+  async function patchSetting(key: string, value: any) {
+    const next = { ...settings, [key]: value };
+    setSettings(next);
+    try { await api.patchSettings({ [key]: value }); } catch {}
+  }
 
   return (
-    <div className="app">
+    <div className={`app ${collapsed ? "sidebar-collapsed" : ""}`}>
       <header className="header">
-        <div className="brand">
+        <div className="brand" onClick={() => setScreen("dashboard")} role="button" tabIndex={0}>
           <img src={logo} alt="84N" className="logo" />
-          <div>
-            <div className="title">84N</div>
-            <div className="subtitle">Security Operations Framework</div>
-          </div>
         </div>
-        <div className="header-actions">
-          <button className="btn" onClick={() => setTheme((t) => (t === "dark" ? "light" : "dark"))} title="Toggle theme">
-            {theme === "dark" ? "Light" : "Dark"}
+
+        <div className="header-center">
+          <button className="search-trigger" onClick={() => setSearchOpen(true)} aria-label="SEARCH">
+            <SearchIcon size={16} />
+            <span>SEARCH CAPABILITIES, ACTIONS, PROVIDERS</span>
           </button>
-          <button className="btn" onClick={() => setScreen("settings")} title="Settings">Settings</button>
+        </div>
+
+        <div className="header-actions" ref={gearRef}>
+          <button className={`icon-btn ${gearOpen ? "active" : ""}`} onClick={() => setGearOpen((v) => !v)} aria-label="SETTINGS" title="SETTINGS">
+            <GearIcon size={18} />
+          </button>
+          {gearOpen && (
+            <div className="dropdown">
+              <div className="drop-section">APPEARANCE</div>
+              <div className="drop-row">
+                <span>THEME</span>
+                <button className="toggle-btn" onClick={() => { const t = theme === "dark" ? "light" : "dark"; setTheme(t); patchSetting("theme_mode", t); }}>{theme.toUpperCase()}</button>
+              </div>
+              <div className="drop-row">
+                <span>AUTOSAVE REPORTS</span>
+                <button className="toggle-btn" onClick={() => patchSetting("autosave_reports", !settings.autosave_reports)}>{settings.autosave_reports ? "ON" : "OFF"}</button>
+              </div>
+              <div className="drop-section">FONT</div>
+              <div className="font-row">
+                {(["jetbrains", "iosevka", "cascadia"] as FontChoice[]).map((f) => (
+                  <button key={f} className={`font-btn ${font === f ? "active" : ""}`} onClick={() => setFont(f)}>{f === "jetbrains" ? "JETBRAINS" : f === "iosevka" ? "IOSEVKA" : "CASCADIA"}</button>
+                ))}
+              </div>
+              <div className="drop-section">PATHS</div>
+              <label className="drop-field">
+                <span>REPORTS PATH</span>
+                <input value={settings.report_dir || ""} placeholder="./data/reports" onChange={(e) => setSettings({ ...settings, report_dir: e.target.value })} onBlur={(e) => patchSetting("report_dir", e.target.value)} />
+              </label>
+              <label className="drop-field">
+                <span>BIND</span>
+                <input value={settings.bind || "0.0.0.0:8411"} onChange={(e) => setSettings({ ...settings, bind: e.target.value })} onBlur={(e) => patchSetting("bind", e.target.value)} />
+              </label>
+            </div>
+          )}
         </div>
       </header>
 
-      <div className="shell">
-        <aside className="sidebar">
-          <div className={`nav-item ${screen === "dashboard" ? "active" : ""}`} onClick={() => setScreen("dashboard")}>Dashboard</div>
-          <div className="nav-section">PHASES</div>
-          {capsByPhase.map((p) => (
-            <div key={p.id}>
-              <div className="nav-item phase" onClick={() => setExpanded((e) => ({ ...e, [p.id]: !e[p.id] }))}>
-                <span>{expanded[p.id] ? "▾" : "▸"} {p.name}</span>
-                <span className="count">{p.capability_count}</span>
-              </div>
-              {expanded[p.id] && p.items.map((c) => (
-                <div key={c.id} className={`nav-item cap ${selectedCap === c.id && screen === "capability" ? "active" : ""}`} onClick={() => openCapability(c.id)}>
-                  {c.label}
-                </div>
+      {searchOpen && (
+        <div className="search-overlay" onClick={() => setSearchOpen(false)}>
+          <div className="search-modal" onClick={(e) => e.stopPropagation()}>
+            <div className="search-input-wrap">
+              <SearchIcon size={16} />
+              <input ref={searchRef} value={search} onChange={(e) => setSearch(e.target.value)} placeholder="SEARCH CAPABILITIES, OPERATIONS, PROVIDERS..." />
+              <button className="icon-btn sm" onClick={() => setSearchOpen(false)} aria-label="CLOSE"><XIcon size={14} /></button>
+            </div>
+            <div className="search-results">
+              {search.trim() === "" && <div className="search-empty">TYPE TO SEARCH</div>}
+              {search.trim() !== "" && searchResults.length === 0 && <div className="search-empty">NO RESULTS</div>}
+              {searchResults.map((r, i) => (
+                <button key={i} className="search-item" onClick={r.action}>
+                  <span className="search-kind">{r.kind}</span>
+                  <span className="search-label">{r.label}</span>
+                  <span className="search-sub">{r.sub}</span>
+                </button>
               ))}
             </div>
-          ))}
-          <div className="nav-section">SYSTEM</div>
-          <div className={`nav-item ${screen === "reports" ? "active" : ""}`} onClick={() => setScreen("reports")}>Reports</div>
-          <div className={`nav-item ${screen === "providers" ? "active" : ""}`} onClick={() => setScreen("providers")}>Providers</div>
-          <div className={`nav-item ${screen === "jobs" ? "active" : ""}`} onClick={() => setScreen("jobs")}>Jobs</div>
-          <div className={`nav-item ${screen === "settings" ? "active" : ""}`} onClick={() => setScreen("settings")}>Settings</div>
+          </div>
+        </div>
+      )}
+
+      <div className="shell">
+        <aside className="sidebar">
+          <div className="side-top">
+            <button className={`side-item ${screen === "dashboard" ? "active" : ""}`} onClick={() => setScreen("dashboard")} title="DASHBOARD">
+              <DashboardIcon size={18} /><span className="side-label">DASHBOARD</span>
+            </button>
+          </div>
+
+          <div className="side-mid">
+            <div className="side-section">PHASES</div>
+            {capsByPhase.map((p) => (
+              <div key={p.id} className="phase-group">
+                <button className={`side-item phase ${expanded[p.id] ? "expanded" : ""}`} onClick={() => { if (collapsed) { setCollapsed(false); setExpanded((e) => ({ ...e, [p.id]: true })); } else { setExpanded((e) => ({ ...e, [p.id]: !e[p.id] })); } }} title={p.name.toUpperCase()}>
+                  <span className="phase-icon"><PhaseIcon size={16} /></span>
+                  <span className="phase-chevron">{expanded[p.id] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
+                  <span className="side-label">{p.name.toUpperCase()}</span>
+                  <span className="count">{p.capability_count}</span>
+                </button>
+                {expanded[p.id] && !collapsed && p.items.map((c) => (
+                  <button key={c.id} className={`side-item cap ${selectedCap === c.id && screen === "capability" ? "active" : ""}`} onClick={() => openCapability(c.id)} title={c.label}>
+                    <span className="side-label">{c.label}</span>
+                  </button>
+                ))}
+              </div>
+            ))}
+          </div>
+
+          <div className="side-bottom">
+            <div className="side-section">SYSTEM</div>
+            <button className={`side-item ${screen === "reports" ? "active" : ""}`} onClick={() => setScreen("reports")} title="REPORTS"><ReportsIcon size={18} /><span className="side-label">REPORTS</span></button>
+            <button className={`side-item ${screen === "providers" ? "active" : ""}`} onClick={() => setScreen("providers")} title="PROVIDERS"><ProvidersIcon size={18} /><span className="side-label">PROVIDERS</span></button>
+            <button className={`side-item ${screen === "jobs" ? "active" : ""}`} onClick={() => setScreen("jobs")} title="JOBS"><JobsIcon size={18} /><span className="side-label">JOBS</span></button>
+            <div className="side-collapse">
+              <button className="icon-btn collapse-btn" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? "EXPAND SIDEBAR" : "COLLAPSE SIDEBAR"} title={collapsed ? "EXPAND" : "COLLAPSE"}>
+                {collapsed ? <ExpandIcon size={18} /> : <CollapseIcon size={18} />}
+              </button>
+            </div>
+          </div>
         </aside>
 
         <main className="main">
           {screen === "dashboard" && <Dashboard onOpenCapability={openCapability} />}
           {screen === "capability" && selectedCap && <CapabilityWorkspace capabilityId={selectedCap} />}
-          {screen === "capability" && !selectedCap && <div className="panel"><p className="muted">Select a capability from the sidebar.</p></div>}
+          {screen === "capability" && !selectedCap && <div className="panel"><p className="muted">SELECT A CAPABILITY FROM THE SIDEBAR.</p></div>}
           {screen === "reports" && <Reports />}
           {screen === "providers" && <Providers />}
           {screen === "jobs" && <Jobs onOpenCapability={openCapability} />}
-          {screen === "settings" && <Settings theme={theme} onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))} />}
         </main>
       </div>
     </div>

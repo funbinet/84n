@@ -23,6 +23,7 @@ export const api = {
   runs: () => request<any[]>("/api/v1/runs"),
   runDetail: (id: string) => request<RunResult>(`/api/v1/runs/${encodeURIComponent(id)}`),
   runOutput: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/output`),
+  exportRun: (id: string, format: string) => `/api/v1/runs/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`,
   saveReport: (runId: string, scope = "all") => request<any>(`/api/v1/runs/${encodeURIComponent(runId)}/save-report`, { method: "POST", body: JSON.stringify({ scope }) }),
   reports: () => request<any[]>("/api/v1/reports"),
   deleteReport: (id: string) => request<any>(`/api/v1/reports/${encodeURIComponent(id)}`, { method: "DELETE" }),
@@ -30,4 +31,6 @@ export const api = {
   patchSettings: (body: any) => request<any>("/api/v1/settings", { method: "PATCH", body: JSON.stringify(body) }),
   providers: () => request<any[]>("/api/v1/providers"),
   probeProviders: () => request<any[]>("/api/v1/providers/probe", { method: "POST" }),
+  credentials: () => request<any[]>("/api/v1/credentials"),
+  upsertCredential: (body: {provider:string; key_name:string; value:string}) => request<any>("/api/v1/credentials", { method: "PUT", body: JSON.stringify(body) }),
 };
