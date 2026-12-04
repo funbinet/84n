@@ -114,9 +114,15 @@ impl Catalog {
     }
 
     pub fn capabilities(&self) -> Vec<CapabilitySummary> {
-        self.capabilities.iter().map(|c| CapabilitySummary {
-            id: c.id.clone(), phase: c.phase.clone(), label: c.label.clone(),
-            summary: c.summary.clone(), risk: c.risk.clone(), noise: c.noise.clone(),
+        self.capabilities.iter().map(|c| {
+            let mut bins: Vec<String> = c.operations.iter().map(|o| o.binary.clone()).collect();
+            bins.sort();
+            bins.dedup();
+            CapabilitySummary {
+                id: c.id.clone(), phase: c.phase.clone(), label: c.label.clone(),
+                summary: c.summary.clone(), risk: c.risk.clone(), noise: c.noise.clone(),
+                binaries: bins,
+            }
         }).collect()
     }
 

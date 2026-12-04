@@ -26,6 +26,7 @@ export function App() {
   const [screen, setScreen] = useState<Screen>("dashboard");
   const [phases, setPhases] = useState<PhaseSummary[]>([]);
   const [caps, setCaps] = useState<CapabilitySummary[]>([]);
+  const [providers, setProviders] = useState<any[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ recon: true });
   const [selectedCap, setSelectedCap] = useState<string>("");
   const [collapsed, setCollapsed] = useState<boolean>(() => {
@@ -42,7 +43,7 @@ export function App() {
   useEffect(() => { document.documentElement.setAttribute("data-theme", theme); localStorage.setItem("84n-theme", theme); }, [theme]);
   useEffect(() => { document.documentElement.style.setProperty("--font-ui", FONT_STACKS[font]); localStorage.setItem("84n-font", font); }, [font]);
   useEffect(() => { localStorage.setItem("84n-sidebar-collapsed", collapsed ? "1" : "0"); }, [collapsed]);
-  useEffect(() => { api.phases().then(setPhases).catch(() => {}); api.capabilities().then(setCaps).catch(() => {}); api.settings().then(setSettings).catch(() => {}); }, []);
+  useEffect(() => { api.phases().then(setPhases).catch(() => {}); api.capabilities().then(setCaps).catch(() => {}); api.settings().then(setSettings).catch(() => {}); api.getProviders().then(setProviders).catch(() => {}); }, []);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => { if (gearRef.current && !gearRef.current.contains(e.target as Node)) setGearOpen(false); };
     document.addEventListener("mousedown", onDoc);
@@ -67,14 +68,23 @@ export function App() {
     if (!q) return [];
     const out: { kind: string; label: string; sub: string; action: () => void }[] = [];
     for (const c of caps) {
-      const hay = `${c.id} ${c.label} ${c.summary} ${c.phase}`.toLowerCase();
-      if (hay.includes(q)) out.push({ kind: "CAPABILITY", label: c.label, sub: `${c.phase} / ${c.id}`, action: () => openCapability(c.id) });
+      const bins = (c.binaries || []).join(" ");
+      const hay = `${c.id} ${c.label} ${c.summary} ${c.phase} ${bins}`.toLowerCase();
+      if (hay.includes(q)) {
+        const matchedBin = (c.binaries || []).find((b) => b.toLowerCase().includes(q));
+        out.push({ kind: matchedBin ? "CAPABILITY / TOOL" : "CAPABILITY", label: c.label, sub: `${c.phase} / ${c.id}${matchedBin ? ` / ${matchedBin}` : ""}`, action: () => openCapability(c.id) });
+      }
     }
     for (const p of phases) {
       if (p.name.toLowerCase().includes(q) || p.id.includes(q)) out.push({ kind: "PHASE", label: p.name.toUpperCase(), sub: `${p.capability_count} CAPABILITIES`, action: () => { setExpanded((e) => ({ ...e, [p.id]: true })); setSearchOpen(false); } });
     }
-    return out.slice(0, 20);
-  }, [search, caps, phases]);
+    for (const pr of providers) {
+      const hay = `${pr.name || ""} ${pr.binary || ""} ${pr.status || ""}`.toLowerCase();
+      if (hay.includes(q)) out.push({ kind: "PROVIDER", label: String(pr.name || pr.binary || "").toUpperCase(), sub: `${String(pr.status || "unknown").toUpperCase()}${pr.path ? ` / ${pr.path}` : ""}`, action: () => { setScreen("providers"); setSearchOpen(false); setSearch(""); } });
+    }
+    const seen = new Set<string>();
+    return out.filter((r) => { const k = r.kind+"|"+r.label+"|"+r.sub; if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 30);
+  }, [search, caps, phases, providers]);
 
   function openCapability(id: string) { setSelectedCap(id); setScreen("capability"); setSearchOpen(false); setSearch(""); setCollapsed(true); }
   async function patchSetting(key: string, value: any) {

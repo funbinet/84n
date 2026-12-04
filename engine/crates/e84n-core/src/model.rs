@@ -16,6 +16,8 @@ pub struct CapabilitySummary {
     pub summary: String,
     pub risk: String,
     pub noise: String,
+    #[serde(default)]
+    pub binaries: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

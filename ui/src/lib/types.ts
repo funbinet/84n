@@ -1,5 +1,5 @@
 export type PhaseSummary = { id: string; name: string; capability_count: number };
-export type CapabilitySummary = { id: string; phase: string; label: string; summary: string; risk: string; noise: string };
+export type CapabilitySummary = { id: string; phase: string; label: string; summary: string; risk: string; noise: string; binaries?: string[] };
 export type InputSpec = { key: string; type: string; required: boolean; default: string; help: string };
 export type OperationSpec = { index: number; name: string; binary: string; args: string[]; output: string; timeout: number };
 export type CapabilityDetail = CapabilitySummary & {
