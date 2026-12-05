@@ -38,6 +38,9 @@ export const CapIconD = (p: P) => <S {...p}><path d="M3 12h18M12 3v18"/><circle 
 export const CapIconE = (p: P) => <S {...p}><path d="M4 7h16M4 12h16M4 17h10"/></S>;
 export const CapIconF = (p: P) => <S {...p}><path d="M12 3l7 3v5c0 5-3 7.5-7 10-4-2.5-7-5-7-10V6z"/></S>;
 export const CapIconG = (p: P) => <S {...p}><path d="M21 21l-4.35-4.35M10.5 18a7.5 7.5 0 1 1 0-15 7.5 7.5 0 0 1 0 15z"/></S>;
+
+export const EyeIcon = (p: P) => <S {...p}><path d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="2.5"/></S>;
+export const CopyIcon = (p: P) => <S {...p}><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></S>;
 export const CapIconH = (p: P) => <S {...p}><path d="M3 5h18v14H3z"/><path d="M7 9h4v6H7z"/></S>;
 export const DnsIcon = (p: P) => <S {...p}><rect x="2" y="4" width="20" height="6" rx="1"/><rect x="2" y="14" width="20" height="6" rx="1"/><path d="M6 7h.01M6 17h.01"/></S>;
 export const WebIcon = (p: P) => <S {...p}><circle cx="12" cy="12" r="10"/><path d="M2 12h20M12 2a15 15 0 0 1 0 20M12 2a15 15 0 0 0 0 20"/></S>;

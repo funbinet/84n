@@ -7,7 +7,7 @@ import { Reports } from "../screens/Reports";
 import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
 import { RunDetail } from "../screens/RunDetail";
-import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, iconForCapability } from "../components/Icons";
+import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, iconForCapability, EyeIcon } from "../components/Icons";
 
 type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs" | "run";
 type RunOrigin = { type: "jobs" } | { type: "capability"; capabilityId: string } | null;
@@ -192,7 +192,7 @@ export function App() {
                 <span>SUDO PASSWORD</span>
                 <div className="password-wrap">
                   <input type={showSudo ? "text" : "password"} value={settings.sudo_password || ""} placeholder={settings.sudo_password_set ? "********" : ""} onChange={(e) => { setSettings({ ...settings, sudo_password: e.target.value }); setSudoDirty(true); }} onBlur={async (e) => { if (e.target.value) { await patchSetting("sudo_password", e.target.value); setSudoDirty(false); } }} />
-                  <button type="button" className="icon-btn sm eye-btn" aria-label="SHOW PASSWORD" onMouseDown={() => setShowSudo(true)} onMouseUp={() => setShowSudo(false)} onMouseLeave={() => setShowSudo(false)} onTouchStart={() => setShowSudo(true)} onTouchEnd={() => setShowSudo(false)}>👁</button>
+                  <button type="button" className="icon-btn sm eye-btn" aria-label="SHOW PASSWORD" onMouseDown={() => setShowSudo(true)} onMouseUp={() => setShowSudo(false)} onMouseLeave={() => setShowSudo(false)} onTouchStart={() => setShowSudo(true)} onTouchEnd={() => setShowSudo(false)}><EyeIcon size={16} /></button>
                 </div>
               </label>
             </div>

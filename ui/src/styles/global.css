@@ -238,3 +238,21 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
 .password-wrap { display:flex; gap:8px; align-items:center; }
 .password-wrap input { flex:1; }
 .eye-btn { min-width:34px; }
+
+/* Output head */
+.output-head-centered { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom: 10px; }
+.output-head-spacer { width: 110px; flex: 0 0 110px; }
+.output-title-center-main { flex:1; text-align:center; margin:0; }
+.output-head-action { width: 110px; flex: 0 0 110px; display:flex; justify-content:flex-end; }
+
+/* Responsive execution chain */
+@media (max-width: 700px) {
+  .exec-chain.exec-chain-center { flex-direction: column; align-items: stretch; gap: 0; }
+  .exec-chain.exec-chain-center .exec-step { flex-direction: column; align-items: stretch; }
+  .exec-chain.exec-chain-center .exec-box { width: 100%; min-width: 0; }
+  .exec-chain.exec-chain-center .exec-step .exec-line { width: 2px; height: 18px; margin: 0 auto; }
+  .output-head-spacer { display:none; }
+  .output-head-action { width:auto; flex:0 0 auto; }
+  .output-head-centered { justify-content: center; }
+  .output-title-center-main { flex: 0 0 auto; }
+}

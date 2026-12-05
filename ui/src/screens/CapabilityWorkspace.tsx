@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { CapabilityDetail, InputSpec, OperationSpec, RunEvent, RunResult } from "../lib/types";
-import { PlayIcon } from "../components/Icons";
+import { PlayIcon, CopyIcon } from "../components/Icons";
 
 type Props = { capabilityId: string; onOpenRun?: (runId: string) => void };
 
@@ -305,7 +305,7 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
           <div className="exec-detail">
             <div className="exec-command-row">
               <div className="exec-command">{commandPreview || " "}</div>
-              <button className="btn icon-action copy-btn" onClick={copyCommand} disabled={!commandPreview} title="COPY COMMAND" aria-label="COPY COMMAND">⧉</button>
+              <button className="btn icon-action copy-btn" onClick={copyCommand} disabled={!commandPreview} title="COPY COMMAND" aria-label="COPY COMMAND"><CopyIcon size={18} /></button>
             </div>
             <div className="exec-result-row">
               {failed && failureReason ? <div className="exec-error">{failureReason}</div> : null}
@@ -316,9 +316,12 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
       </div>
 
       <section className="panel seg">
-        <div className="output-head" style={{justifyContent:"space-between", marginTop:0}}>
-          <div className="seg-title" style={{margin:0}}>OUTPUT</div>
-          <button className="btn" disabled={!result?.run_id} onClick={() => result?.run_id && onOpenRun?.(result.run_id)}>PROCESSED</button>
+        <div className="output-head output-head-centered">
+          <div className="output-head-spacer" />
+          <div className="seg-title output-title-center-main">OUTPUT</div>
+          <div className="output-head-action">
+            <button className="btn" disabled={!result?.run_id} onClick={() => result?.run_id && onOpenRun?.(result.run_id)}>PROCESSED</button>
+          </div>
         </div>
         <div className="seg-divider" />
         <div className="output"><pre>{liveOutput || ""}</pre></div>
