@@ -32060,6 +32060,20 @@ network = false
 stage = 2
 probe = true
 timeout = 30
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Crypto Quick Triage Chain'
+args = ['scripts/ctf/ctf_crypto_quick.py', '{challenge_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 120
+inputs = [
+  { key = 'challenge_file', type = 'file', required = true, help = 'Challenge/token file to triage' },
+]
 [[capability]]
 id = 'ctf.steganography'
 schema = 2
