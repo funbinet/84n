@@ -31571,6 +31571,20 @@ network = false
 stage = 2
 probe = true
 timeout = 15
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'PCAP Triage Chain'
+args = ['scripts/ctf/ctf_pcap_triage.py', '{pcap_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 300
+inputs = [
+  { key = 'pcap_file', type = 'file', required = true, help = 'PCAP/PCAPNG file' },
+]
 [[capability]]
 id = 'ctf.digital-forensics'
 schema = 2
@@ -31863,6 +31877,34 @@ network = false
 stage = 2
 probe = true
 timeout = 120
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Stego Triage Chain'
+args = ['scripts/ctf/ctf_stego_triage.py', '{media_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 300
+inputs = [
+  { key = 'media_file', type = 'file', required = true, help = 'Media file to triage' },
+]
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Evidence File Triage Chain'
+args = ['scripts/ctf/ctf_file_triage.py', '{evidence_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 240
+inputs = [
+  { key = 'evidence_file', type = 'file', required = true, help = 'Evidence file to triage' },
+]
 [[capability]]
 id = 'ctf.cryptography'
 schema = 2
@@ -32466,6 +32508,17 @@ output = 'lines'
 network = false
 probe = true
 timeout = 30
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Privesc Quick Sweep Chain'
+args = ['scripts/ctf/ctf_privesc_quick.py']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 180
 [[capability]]
 id = 'ctf.wireless-iot'
 schema = 2
