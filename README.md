@@ -19,16 +19,17 @@
 
 ## What 84N Does
 
-84N is a local operator console for catalog-driven security workflows on Linux. It loads a capability catalog, runs host tools with argv-only execution, streams logs/output, stores runs/reports, and manages provider/API key setup.
+84N is a local operator console for catalog-driven security workflows on Linux. It loads a capability catalog, runs selected sub-actions with argv-only execution, streams real run events/logs, stores run artifacts, and manages provider/API key setup.
 
 | Area | Current State |
 |:---|:---|
 | Platform | Linux (Arch + Debian/Ubuntu supported for host install helpers) |
-| Runtime | Local web app (`127.0.0.1:8411`) |
+| Runtime | Local web app (`0.0.0.0:8411` by default) |
 | Engine | Rust + Axum + Tokio |
 | UI | Vite + React + TypeScript |
 | Catalog | 11 phases, 241 capabilities |
-| Tools | Host-installed tools (resolved from PATH) |
+| Execution model | Per-action/sub-action runs (selected operation only) |
+| Tools | Host-installed tools (resolved from PATH) + bundled helper scripts |
 | Credentials | Provider API keys stored locally and injected into runs |
 | Wordlists | Bundled `deploy/wordlists.zip` unpacked to local data dir on startup |
 
@@ -51,7 +52,7 @@ http://127.0.0.1:8411
 ```bash
 cd ui && npm ci && npm run build && cd ..
 cd engine && cargo build --release -p e84n-api && cd ..
-E84N_DATA_DIR=./data E84N_BIND=127.0.0.1:8411 ./engine/target/release/e84n-api
+E84N_DATA_DIR=./data E84N_BIND=0.0.0.0:8411 ./engine/target/release/e84n-api
 ```
 
 ## Host Tool Mode
@@ -61,13 +62,24 @@ E84N_DATA_DIR=./data E84N_BIND=127.0.0.1:8411 ./engine/target/release/e84n-api
 - Install actions use host package managers (Arch: `pacman`, Debian/Ubuntu: `apt-get`).
 - Sudo is optional: enable in the header settings dropdown and set a sudo password only when required.
 - No container runtime is used.
+- No Oniux/Tor transport layer is bundled.
+
+## Run Artifacts and Reports
+
+Each run stores durable artifacts under `./data/runs/<run_id>/`:
+- `raw/stdout.txt` and `raw/stderr.txt` (raw evidence, preserved)
+- `output/processed.txt` and `output/processed.json` (generated/harvested output)
+- `manifest.json` (run metadata)
+
+The UI shows per-action execution checkpoints, live logs, capability run history, and a dedicated run detail screen (processed vs raw output). Processed output can be edited/saved; raw output remains immutable.
 
 ## Data Paths
 
 | Path | Purpose |
 |:---|:---|
 | `./data/db` | SQLite database |
-| `./data/reports` | Saved reports |
+| `./data/reports` | Saved report indexes/files |
+| `./data/runs` | Per-run raw/processed artifacts and manifests |
 | `./data/artifacts` | Execution artifacts |
 | `./data/wordlists` | Wordlists (auto-unpacked) |
 

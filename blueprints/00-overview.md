@@ -33,7 +33,7 @@
 | Item | Value |
 |:---|:---|
 | Platform | Linux host (Arch/Debian supported) |
-| Container base | Linux |
+| Runtime mode | Host tools (no container runtime) |
 | UI/Engine port | `8411` |
 | UI | Vite + React + TypeScript |
 | Engine | Rust + Axum + Tokio |
@@ -48,7 +48,7 @@ cd 84n
 ./scripts/run.sh
 ```
 
-Open `http://127.0.0.1:8411`.
+Open `http://127.0.0.1:8411` (or your configured bind).
 
 ## Blueprint Index
 

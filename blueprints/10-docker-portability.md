@@ -1,3 +1,5 @@
+> **Update (current):** 84N now runs in host-tools mode (no Docker runtime). This document is retained as historical packaging reference; use `scripts/run.sh` and host tool/provider setup.
+
 <p align="center">
   <img src="84n-white.png" alt="84N" width="360" />
 </p>
