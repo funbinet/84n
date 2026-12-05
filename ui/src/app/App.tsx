@@ -8,7 +8,8 @@ import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
 import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, iconForCapability } from "../components/Icons";
 
-type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs";
+type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs" | "run";
+type RunOrigin = { type: "jobs" } | { type: "capability"; capabilityId: string } | null;
 type FontChoice = "jetbrains" | "iosevka" | "cascadia";
 
 const FONT_STACKS: Record<FontChoice, string> = {
@@ -29,6 +30,8 @@ export function App() {
   const [providers, setProviders] = useState<any[]>([]);
   const [expanded, setExpanded] = useState<Record<string, boolean>>({ recon: true });
   const [selectedCap, setSelectedCap] = useState<string>("");
+  const [selectedRunId, setSelectedRunId] = useState<string>("");
+  const [runOrigin, setRunOrigin] = useState<RunOrigin>(null);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     const v = localStorage.getItem("84n-sidebar-collapsed");
     return v === null ? true : v === "1";

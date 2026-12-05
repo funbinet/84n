@@ -183,3 +183,19 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
 .run-progress-bar { width: 100%; height: 8px; border: 1px solid var(--border); background: transparent; overflow: hidden; }
 .run-progress-fill { height: 100%; background: var(--accent); width: 0%; transition: width .25s ease; }
 .run-progress-meta { display: flex; justify-content: space-between; align-items: center; font-size: 11px; letter-spacing: 0.5px; }
+
+/* Execution chain */
+.exec-chain { display: flex; align-items: flex-start; gap: 0; margin: 8px 0 12px; overflow-x: auto; padding-bottom: 4px; }
+.exec-step { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.exec-dot { width: 24px; height: 24px; border: 1px solid var(--border); display: grid; place-items: center; font-size: 11px; color: var(--muted); flex: 0 0 auto; }
+.exec-label { font-size: 10px; letter-spacing: 1px; color: var(--muted); white-space: nowrap; }
+.exec-line { width: 28px; height: 1px; background: var(--border); flex: 0 0 auto; margin: 0 4px; }
+.exec-step.active .exec-dot { border-color: var(--accent); color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; animation: pulse 1s infinite; }
+.exec-step.active .exec-label { color: var(--accent); }
+.exec-step.done .exec-dot { border-color: #31c48d; color: #31c48d; }
+.exec-step.done .exec-label { color: #31c48d; }
+.exec-step.failed .exec-dot { border-color: #ff6b6b; color: #ff6b6b; }
+.exec-step.failed .exec-label { color: #ff6b6b; }
+.exec-line.done { background: #31c48d; }
+.exec-failure { border: 1px solid #ff6b6b; color: #ff6b6b; padding: 8px 10px; margin-bottom: 10px; font-size: 12px; }
+@keyframes pulse { 0%{opacity:.45} 50%{opacity:1} 100%{opacity:.45} }

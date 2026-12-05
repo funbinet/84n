@@ -9,13 +9,15 @@ function statusClass(s: string) {
   return "";
 }
 
-export function Jobs({ onOpenCapability }: { onOpenCapability: (id: string) => void }) {
+export function Jobs({ onOpenCapability, onOpenRun, initialRunId, runOrigin, onBack }: { onOpenCapability: (id: string) => void; onOpenRun?: (id:string)=>void; initialRunId?: string; runOrigin?: any; onBack?: ()=>void }) {
   const [runs, setRuns] = useState<any[]>([]);
   const [selected, setSelected] = useState<any | null>(null);
   useEffect(() => { api.runs().then(setRuns).catch(() => {}); }, []);
   async function openRun(id: string) {
+    if (onOpenRun) { onOpenRun(id); return; }
     try { setSelected(await api.runDetail(id)); } catch { try { setSelected(await api.runOutput(id)); } catch {} }
   }
+  useEffect(() => { if (initialRunId) { (async()=>{ try { setSelected(await api.runDetail(initialRunId)); } catch { try { setSelected(await api.runOutput(initialRunId)); } catch {} } })(); } }, [initialRunId]);
   const sel = selected || {};
   const raw = sel.raw || {};
   const stdout = sel.stdout || raw.stdout || "";
@@ -23,7 +25,7 @@ export function Jobs({ onOpenCapability }: { onOpenCapability: (id: string) => v
   return (
     <div className="workspace">
       <section className="panel seg">
-        <div className="seg-title">LOGS</div>
+        <div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span>LOGS</span>{onBack && <button className="btn" onClick={onBack}>BACK</button>}</div>
         <div className="seg-divider" />
         {runs.length === 0 ? <p className="muted">NO RUNS YET.</p> : (
           <div className="table-wrap">
