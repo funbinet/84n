@@ -29983,12 +29983,12 @@ probe = true
 timeout = 240
 [[capability.provider.operation]]
 name = 'Full Range Service Scan'
-args = ['-sV', '-Pn', '-p-', '{target}']
+args = ['-sV', '-Pn', '-p-', '--min-rate', '1000', '{target}']
 output = 'nmap'
 network = true
 stage = 2
 probe = true
-timeout = 240
+timeout = 1200
 [[capability.provider.operation]]
 name = 'Default Script Scan'
 args = ['-sV', '-sC', '-Pn', '--top-ports', '100', '{target}']
@@ -32872,6 +32872,20 @@ network = false
 stage = 2
 probe = true
 timeout = 30
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'File Triage Chain'
+args = ['scripts/ctf/ctf_file_triage.py', '{challenge_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 180
+inputs = [
+  { key = 'challenge_file', type = 'file', required = true, help = 'File to triage' },
+]
 
 [[capability]]
 id = 'ctf.flag-scanning'
