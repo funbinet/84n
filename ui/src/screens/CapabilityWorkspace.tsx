@@ -43,6 +43,7 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
   const [commandPreview, setCommandPreview] = useState("");
   const [liveOutput, setLiveOutput] = useState("");
   const wsRef = useRef<WebSocket | null>(null);
+  const pollRef = useRef<number | null>(null);
   const restoredRef = useRef(false);
   const lastStageIdxRef = useRef<number>(-1);
 
@@ -56,6 +57,31 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
     return base;
   }
   async function loadHistory(id: string) { try { setHistory(await api.capabilityRuns(id)); } catch {} }
+
+  function stopPolling() { if (pollRef.current) { window.clearInterval(pollRef.current); pollRef.current = null; } }
+
+  async function refreshRun(id: string, finalOnly = false) {
+    try {
+      const detail = await api.runDetail(id);
+      hydrateFromRun(detail);
+      const st = String((detail as any).status || "").toLowerCase();
+      if (st !== "running") {
+        stopPolling();
+        setRunning(false);
+        loadHistory(capabilityId);
+      } else if (!finalOnly) {
+        setRunning(true);
+      }
+      return detail;
+    } catch {
+      return null;
+    }
+  }
+
+  function startPolling(id: string) {
+    stopPolling();
+    pollRef.current = window.setInterval(() => { refreshRun(id); }, 1000);
+  }
 
   useEffect(() => {
     let alive = true;
@@ -80,11 +106,12 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
           const detail = await api.runDetail(saved.lastRunId);
           if (!alive) return;
           hydrateFromRun(detail);
-          if (String(detail.status).toLowerCase() === "running") subscribe(saved.lastRunId, true);
+          if (String(detail.status).toLowerCase() === "running") { subscribe(saved.lastRunId, true); startPolling(saved.lastRunId); }
+          else { loadHistory(c.id); }
         } catch {}
       }
     }).catch((e) => alive && setError(String(e)));
-    return () => { alive = false; wsRef.current?.close(); };
+    return () => { alive = false; wsRef.current?.close(); stopPolling(); };
   }, [capabilityId]);
 
   const op = useMemo<OperationSpec | null>(() => cap?.operations?.[opIndex] || null, [cap, opIndex]);
@@ -104,14 +131,21 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
     const d = detail as RunResult;
     setResult(d);
     setRunId(d.run_id);
-    setStatus(String(d.status || "UNKNOWN").toUpperCase());
-    const st = (d.stage as string) || (["ok","findings-present"].includes(String(d.status).toLowerCase()) ? "complete" : "failed");
+    const statusStr = String(d.status || "UNKNOWN");
+    setStatus(statusStr.toUpperCase());
+    const normalized = statusStr.toLowerCase();
+    const stRaw = String((d as any).stage || "").toLowerCase();
+    const terminalOk = ["ok","findings-present"].includes(normalized);
+    const terminalBad = ["failed","provider-error","timeout","not-found","usage","cancelled"].includes(normalized);
+    const st = terminalOk ? "complete" : (terminalBad ? (stRaw === "failed" || !stRaw ? "failed" : stRaw) : (stRaw || "prepare"));
     setStage(st);
     const idx = stageIndex(st); if (idx >= 0) lastStageIdxRef.current = idx;
-    setFailureReason((d as any).failure_reason || "");
+    if (st === "failed" && lastStageIdxRef.current < 0) lastStageIdxRef.current = 0;
+    setFailureReason(String((d as any).failure_reason || ""));
     setCommandPreview(String(d.command_preview || ""));
     setLiveOutput(String((d as any).stdout || ""));
-    setRunning(String(d.status).toLowerCase() === "running");
+    const isRunning = normalized === "running";
+    setRunning(isRunning);
   }
 
   function validate(): boolean {
@@ -129,7 +163,8 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
   async function execute() {
     if (!cap || !op || running) return;
     if (!validate()) return;
-    setRunning(true); setError(""); setResult(null); setStatus("RUNNING"); setStage("prepare"); setFailureReason(""); setLiveOutput(""); lastStageIdxRef.current = 0;
+    stopPolling();
+    setRunning(true); setError(""); setResult(null); setStatus("RUNNING"); setStage("prepare"); setFailureReason(""); setLiveOutput(""); setCommandPreview(""); lastStageIdxRef.current = 0;
     persist({ opIndex, inputs, lastRunId: null });
     try {
       const body = { capability_id: cap.id, operation_index: op.index, inputs };
@@ -140,6 +175,7 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
       setRunId(id);
       persist({ opIndex, inputs, lastRunId: id });
       subscribe(id, false);
+      startPolling(id);
     } catch (e: any) {
       const msg = String(e?.message || e);
       setError(msg); setStatus("FAILED"); setStage("failed"); setFailureReason(msg); setRunning(false);
@@ -166,22 +202,17 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
         if (msg.type === "error") { setFailureReason((msg as any).message || "Execution failed"); }
         if (msg.type === "completed" || msg.type === "error") {
           ws.close();
-          try {
-            const detail = await api.runDetail(id);
-            hydrateFromRun(detail);
-            loadHistory(capabilityId);
-          } catch {}
+          stopPolling();
+          await refreshRun(id, true);
           setRunning(false);
+          loadHistory(capabilityId);
         }
       } catch {}
     };
     ws.onerror = () => {};
     ws.onclose = async () => {
-      if (restoring) return;
-      try {
-        const detail = await api.runDetail(id);
-        if (String(detail.status).toLowerCase() !== "running") { hydrateFromRun(detail); setRunning(false); }
-      } catch {}
+      // Polling/reconciliation handles missed events and terminal state.
+      await refreshRun(id);
     };
   }
 
