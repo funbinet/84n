@@ -71,7 +71,7 @@ Each run stores durable artifacts under `./data/runs/<run_id>/`:
 - `output/processed.txt` and `output/processed.json` (generated/harvested output)
 - `manifest.json` (run metadata)
 
-The UI shows per-action execution checkpoints, live stage progression, live output, capability run history, and a dedicated run detail screen (processed vs raw output). Processed output can be edited/saved; raw output remains immutable.
+The UI shows per-action execution checkpoints, live stage progression, live output, capability run history, and a dedicated run detail screen (processed vs raw output). Processed output is derived (summary/findings/assets/meaningful lines) and can be edited/saved; raw stdout/stderr remain immutable evidence.
 
 ## Data Paths
 

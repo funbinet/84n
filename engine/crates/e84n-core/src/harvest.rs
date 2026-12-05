@@ -103,10 +103,12 @@ pub fn build_processed_text(
         out.push('\n');
     }
 
-    let meaningful = meaningful_lines(stdout);
+    let mut meaningful = meaningful_lines(stdout);
+    meaningful.sort();
+    meaningful.dedup();
     out.push_str("## Processed Output\n");
     if meaningful.is_empty() {
-        out.push_str("(no meaningful output extracted; raw output preserved)\n\n");
+        out.push_str("(no meaningful output extracted; raw evidence preserved in run artifacts)\n\n");
     } else {
         for line in &meaningful {
             out.push_str("- ");
@@ -116,22 +118,14 @@ pub fn build_processed_text(
         out.push('\n');
     }
 
-    out.push_str("## Raw Evidence\n");
-    out.push_str("Raw stdout/stderr are preserved in run artifacts. This processed report is derived from raw output.\n\n");
-
     if !stderr.trim().is_empty() {
         out.push_str("## Stderr\n");
         out.push_str(stderr.trim());
         out.push_str("\n\n");
     }
 
-    out.push_str("## Raw Stdout\n");
-    if stdout.trim().is_empty() {
-        out.push_str("(empty)\n");
-    } else {
-        out.push_str(stdout);
-        if !stdout.ends_with('\n') { out.push('\n'); }
-    }
+    out.push_str("## Raw Evidence\n");
+    out.push_str("Raw stdout/stderr are preserved in run artifacts (raw/stdout.txt, raw/stderr.txt). This processed output is derived and may be edited.\n");
     out
 }
 

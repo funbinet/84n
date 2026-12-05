@@ -30,7 +30,7 @@
 
 Per run: `raw/stdout.txt`, `raw/stderr.txt`, `manifest.json`, `output/processed.txt`, `output/processed.json`.
 
-Raw evidence is preserved. Processed output is generated separately and can be edited from run detail.
+Raw evidence is preserved. Processed output is generated separately (summary/findings/assets/meaningful extracted lines, no full raw stdout dump) and can be edited from run detail.
 
 ## Safety Rules
 

@@ -39,8 +39,10 @@ Stored run data includes:
 
 Reports are saved from runs and indexed in SQLite.
 
-- Report content is stored on filesystem (JSON content endpoint currently reads/writes `report.json` in report dir).
-- UI supports list, preview, edit, save.
+- Run artifacts are always stored per run (`raw/`, `output/`, `manifest.json`).
+- Processed output is derived from raw evidence (no full raw stdout dump in processed text) and can be edited in Run Detail.
+- Saving edited processed output updates the run's processed artifact only.
+- Empty/failed/non-meaningful runs are not auto-indexed as saved reports.
 - Export endpoint supports JSON/CSV/MD/TXT.
 
 ## Credentials
