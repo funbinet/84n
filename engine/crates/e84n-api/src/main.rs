@@ -183,18 +183,15 @@ async fn execute_run(State(state): State<AppState>, Json(req): Json<RunRequest>)
 }
 
 async fn list_runs(State(state): State<AppState>) -> impl IntoResponse {
-    match state.storage.list_runs(100) {
+    match state.jobs.list_runs_reconciled(200).await {
         Ok(runs) => (StatusCode::OK, Json(json!(runs))).into_response(),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e),
     }
 }
 
 async fn get_run(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
-    if let Some(result) = state.jobs.get_result(&id).await {
-        return (StatusCode::OK, Json(json!(result))).into_response();
-    }
-    match state.storage.get_run(&id) {
-        Ok(Some(mut run)) => {
+    match state.jobs.get_or_reconcile(&id).await {
+        Some(mut run) => {
             if run.get("parsed").is_none() {
                 let stdout = run.get("stdout").and_then(|v| v.as_str()).unwrap_or("");
                 let parsed = e84n_core::normalize::normalize(e84n_core::parser::parse("lines", stdout));
@@ -202,8 +199,7 @@ async fn get_run(Path(id): Path<String>, State(state): State<AppState>) -> impl 
             }
             (StatusCode::OK, Json(run)).into_response()
         },
-        Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
-        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+        None => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
     }
 }
 
@@ -299,14 +295,46 @@ async fn put_run_processed(Path(id): Path<String>, State(state): State<AppState>
 
 async fn list_capability_runs(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
     match state.storage.list_runs_by_capability(&id, 100) {
-        Ok(runs) => (StatusCode::OK, Json(json!(runs))).into_response(),
+        Ok(mut runs) => {
+            for run in &mut runs {
+                let rid = run.get("id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+                if rid.is_empty() { continue; }
+                if let Some(v) = state.jobs.get_or_reconcile(&rid).await {
+                    let status = v.get("status").and_then(|x| x.as_str()).unwrap_or("");
+                    *run = json!({
+                        "id": rid,
+                        "capability_id": v.get("capability_id").and_then(|x| x.as_str()).unwrap_or(""),
+                        "operation_index": v.get("operation_index").and_then(|x| x.as_i64()).unwrap_or(0),
+                        "operation_name": v.get("operation_name").and_then(|x| x.as_str()).unwrap_or(""),
+                        "status": status,
+                        "exit_code": v.get("exit_code").and_then(|x| x.as_i64()),
+                        "duration_ms": v.get("duration_ms").and_then(|x| x.as_i64()),
+                        "parse_assets": v.get("parse_stats").and_then(|p| p.get("assets")).and_then(|x| x.as_i64()).unwrap_or(0),
+                        "parse_findings": v.get("parse_stats").and_then(|p| p.get("findings")).and_then(|x| x.as_i64()).unwrap_or(0),
+                        "parse_unparsed": v.get("parse_stats").and_then(|p| p.get("unparsed")).and_then(|x| x.as_i64()).unwrap_or(0),
+                        "started_at": v.get("started_at").and_then(|x| x.as_str()).unwrap_or(""),
+                        "stage": v.get("stage").and_then(|x| x.as_str()).unwrap_or(""),
+                        "failure_reason": v.get("failure_reason").and_then(|x| x.as_str()).unwrap_or(""),
+                    });
+                }
+            }
+            (StatusCode::OK, Json(json!(runs))).into_response()
+        },
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
     }
 }
 
 async fn latest_capability_run(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
     match state.storage.latest_run_by_capability(&id) {
-        Ok(Some(run)) => (StatusCode::OK, Json(run)).into_response(),
+        Ok(Some(run)) => {
+            let rid = run.get("run_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            if !rid.is_empty() {
+                if let Some(v) = state.jobs.get_or_reconcile(&rid).await {
+                    return (StatusCode::OK, Json(v)).into_response();
+                }
+            }
+            (StatusCode::OK, Json(run)).into_response()
+        },
         Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "no runs for capability"),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
     }

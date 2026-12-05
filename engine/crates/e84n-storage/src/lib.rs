@@ -171,6 +171,16 @@ impl Storage {
         Ok(None)
     }
 
+    pub fn mark_stale_running(&self, id: &str, reason: &str) -> Result<()> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let now = chrono::Utc::now().to_rfc3339();
+        conn.execute(
+            "UPDATE runs SET status='failed', stage='failed', failure_reason=?2, finished_at=?3 WHERE id=?1 AND status='running'",
+            params![id, reason, now],
+        ).context("mark stale running")?;
+        Ok(())
+    }
+
     pub fn set_setting(&self, key: &str, value: &serde_json::Value) -> Result<()> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         let now = chrono::Utc::now().to_rfc3339();
