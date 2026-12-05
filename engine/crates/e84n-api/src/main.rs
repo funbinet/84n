@@ -98,7 +98,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/runs/{id}", get(get_run))
         .route("/runs/{id}/output", get(get_run_output))
         .route("/runs/{id}/raw", get(get_run_raw))
-        .route("/runs/{id}/processed", get(get_run_processed))
+        .route("/runs/{id}/processed", get(get_run_processed).put(put_run_processed))
         .route("/runs/{id}/export", get(export_run))
         .route("/runs/{id}/save-report", post(save_report))
         .route("/reports", get(list_reports))
@@ -247,11 +247,14 @@ async fn get_run_raw(Path(id): Path<String>, State(state): State<AppState>) -> i
     }
 }
 
+#[derive(Debug, Deserialize)]
+struct SaveProcessedRequest { text: String }
+
 async fn get_run_processed(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
     match state.storage.get_run(&id) {
         Ok(Some(run)) => {
             let path = run.get("artifacts").and_then(|a| a.get("processed_txt")).and_then(|v| v.as_str()).unwrap_or("");
-            let text = if !path.is_empty() { std::fs::read_to_string(path).unwrap_or_default() } else { String::new() };
+            let text = if !path.is_empty() { std::fs::read_to_string(path).unwrap_or_default() } else { run.get("processed_text").and_then(|v| v.as_str()).unwrap_or("").to_string() };
             (StatusCode::OK, Json(json!({
                 "run_id": run.get("run_id"),
                 "processed_text": text,
@@ -261,6 +264,37 @@ async fn get_run_processed(Path(id): Path<String>, State(state): State<AppState>
         Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
     }
+}
+
+async fn put_run_processed(Path(id): Path<String>, State(state): State<AppState>, Json(req): Json<SaveProcessedRequest>) -> impl IntoResponse {
+    let run = match state.storage.get_run(&id) {
+        Ok(Some(r)) => r,
+        Ok(None) => return err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
+        Err(e) => return err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    };
+    let artifacts = run.get("artifacts").cloned().unwrap_or(json!({}));
+    let path = artifacts.get("processed_txt").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let target = if !path.is_empty() {
+        std::path::PathBuf::from(path)
+    } else {
+        let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
+        let dir = std::path::PathBuf::from(&data_dir).join("runs").join(&id).join("output");
+        let _ = std::fs::create_dir_all(&dir);
+        dir.join("processed.txt")
+    };
+    if let Some(parent) = target.parent() { let _ = std::fs::create_dir_all(parent); }
+    if let Err(e) = std::fs::write(&target, &req.text) {
+        return err(StatusCode::INTERNAL_SERVER_ERROR, "WRITE_ERROR", &format!("failed to save processed output: {e}"));
+    }
+    // also update json artifact if present
+    let json_path = artifacts.get("processed_json").and_then(|v| v.as_str()).unwrap_or("");
+    if !json_path.is_empty() {
+        let mut v = std::fs::read_to_string(json_path).ok().and_then(|s| serde_json::from_str::<serde_json::Value>(&s).ok()).unwrap_or(json!({}));
+        v["processed_text"] = json!(req.text);
+        v["edited"] = json!(true);
+        let _ = std::fs::write(json_path, serde_json::to_string_pretty(&v).unwrap_or_else(|_| "{}".to_string()));
+    }
+    (StatusCode::OK, Json(json!({"ok": true, "run_id": id, "processed_txt": target.to_string_lossy().to_string()}))).into_response()
 }
 
 async fn list_capability_runs(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {

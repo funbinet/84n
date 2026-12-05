@@ -9,15 +9,25 @@ function statusClass(s: string) {
   return "";
 }
 
+function downloadText(name: string, text: string) {
+  const blob = new Blob([text], { type: "text/plain;charset=utf-8" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = name; a.click();
+  URL.revokeObjectURL(url);
+}
+
 export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBack: () => void; originLabel: string }) {
   const [run, setRun] = useState<any | null>(null);
   const [mode, setMode] = useState<"processed" | "raw">("processed");
   const [processed, setProcessed] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [savedMsg, setSavedMsg] = useState("");
 
   useEffect(() => {
     let alive = true;
-    setError("");
+    setError(""); setSavedMsg("");
     api.runDetail(runId).then((d: any) => {
       if (!alive) return;
       setRun(d);
@@ -27,6 +37,19 @@ export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBac
     return () => { alive = false; };
   }, [runId]);
 
+  async function saveProcessed() {
+    if (!run) return;
+    setSaving(true); setSavedMsg(""); setError("");
+    try {
+      await api.saveRunProcessed(runId, processed);
+      setSavedMsg("PROCESSED OUTPUT SAVED.");
+    } catch (e: any) {
+      setError(String(e?.message || e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
   if (!run) return <div className="panel"><div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span>RUN DETAIL</span><button className="btn" onClick={onBack}>BACK</button></div><div className="seg-divider" /><p className="muted">{error || "LOADING RUN..."}</p></div>;
 
   const stdout = run.stdout || run.raw?.stdout || "";
@@ -34,6 +57,7 @@ export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBac
   const findings = run.parsed?.findings || [];
   const assets = run.parsed?.assets || [];
   const stats = run.parse_stats || {};
+  const rawText = `${stdout || ""}${stderr ? `\n\n[STDERR]\n${stderr}` : ""}`;
 
   return (
     <div className="workspace">
@@ -66,20 +90,25 @@ export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBac
       </section>
 
       <section className="panel seg">
-        <div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
+        <div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
           <span>OUTPUT</span>
           <div className="btn-row" style={{marginTop:0}}>
             <button className={`btn ${mode === "processed" ? "active" : ""}`} onClick={() => setMode("processed")}>PROCESSED OUTPUT</button>
             <button className={`btn ${mode === "raw" ? "active" : ""}`} onClick={() => setMode("raw")}>RAW OUTPUT</button>
+            <button className="btn" onClick={() => downloadText(`${runId}.processed.txt`, processed)}>DOWNLOAD PROCESSED</button>
+            <button className="btn" onClick={() => downloadText(`${runId}.raw.txt`, rawText)}>DOWNLOAD RAW</button>
+            {mode === "processed" && <button className="btn primary" onClick={saveProcessed} disabled={saving}>{saving ? "SAVING..." : "SAVE PROCESSED"}</button>}
           </div>
         </div>
         <div className="seg-divider" />
         {mode === "processed" ? (
           <textarea className="output-editor" value={processed} onChange={(e) => setProcessed(e.target.value)} spellCheck={false} />
         ) : (
-          <pre className="output">{stdout || "NO RAW STDOUT."}{stderr ? `\n\n[STDERR]\n${stderr}` : ""}</pre>
+          <pre className="output">{rawText || "NO RAW OUTPUT."}</pre>
         )}
-        <div className="muted" style={{marginTop:8}}>{mode === "processed" ? "Processed output is editable (save endpoint added in next task). Raw output is read-only." : "Raw output is read-only source evidence."}</div>
+        <div className="muted" style={{marginTop:8}}>{mode === "processed" ? "Processed output is editable and can be saved. Raw output remains immutable." : "Raw output is read-only source evidence."}</div>
+        {savedMsg && <div className="muted" style={{marginTop:8, color: '#31c48d'}}>{savedMsg}</div>}
+        {error && <div className="error" style={{marginTop:8}}>{error}</div>}
       </section>
 
       <section className="panel seg">

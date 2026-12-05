@@ -27,6 +27,7 @@ export const api = {
   runOutput: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/output`),
   runRaw: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/raw`),
   runProcessed: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/processed`),
+  saveRunProcessed: (id: string, text: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/processed`, { method: "PUT", body: JSON.stringify({ text }) }),
   capabilityRuns: (id: string) => request<any[]>(`/api/v1/capabilities/${encodeURIComponent(id)}/runs`),
   latestCapabilityRun: (id: string) => request<any>(`/api/v1/capabilities/${encodeURIComponent(id)}/runs/latest`),
   exportRun: (id: string, format: string) => `/api/v1/runs/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`,
