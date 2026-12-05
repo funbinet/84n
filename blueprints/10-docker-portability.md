@@ -19,7 +19,7 @@
 | Item | Value |
 |:---|:---|
 | Mode | Host tools |
-| Bind | `127.0.0.1:8411` (default) |
+| Bind | `0.0.0.0:8411` (default) |
 | Engine | Native Rust binary (`e84n-api`) |
 | UI | Built Vite assets served by engine |
 | Tool source | Host PATH / host package manager |

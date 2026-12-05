@@ -48,7 +48,7 @@ cd 84n
 ./scripts/run.sh
 ```
 
-Open `http://127.0.0.1:8411` (or your configured bind).
+Open `http://0.0.0.0:8411` (or your configured bind).
 
 ## Blueprint Index
 

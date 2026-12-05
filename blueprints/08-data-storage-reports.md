@@ -13,28 +13,26 @@
 | SQLite | Runs, settings, credentials metadata/values, report index |
 | Filesystem | Report content, artifacts, exports, logs |
 
-## Default Paths (Container)
+## Default Paths (Host Mode)
 
 | Path | Purpose |
 |:---|:---|
-| `/app/data/db/84n.db` | SQLite database |
-| `/app/data/reports` | Saved report files |
-| `/app/data/artifacts` | Run artifacts |
-| `/app/data/exports` | Export outputs |
-| `/app/data/logs` | Runtime logs |
-
-Host mount default: `./data:/app/data`.
+| `./data/db/84n.db` | SQLite database |
+| `./data/reports` | Saved report files/indexed outputs |
+| `./data/runs/<run_id>/` | Per-run raw/processed artifacts + manifest |
+| `./data/artifacts` | Execution artifacts |
+| `./data/wordlists` | Unpacked wordlists |
 
 ## Run Record
 
 Stored run data includes:
 
 - run id, capability, operation, provider
-- command preview
-- inputs (JSON)
-- status, exit code, duration
+- command preview + inputs (JSON)
+- status, stage, failure reason, exit code, duration
 - stdout/stderr
-- parse stats
+- parsed findings/assets + parse stats
+- artifact paths (raw/manifest/processed)
 - timestamps
 
 ## Reports
@@ -54,5 +52,5 @@ Reports are saved from runs and indexed in SQLite.
 ## Wordlists
 
 - Bundled zip: `deploy/wordlists.zip`
-- Unpacked at startup to `E84N_WORDLISTS_DIR` (default `/app/wordlists`) when empty.
+- Unpacked at startup to `E84N_WORDLISTS_DIR` (default `./data/wordlists`) when empty.
 - Extracted wordlist text files are gitignored.

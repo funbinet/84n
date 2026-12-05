@@ -18,13 +18,19 @@
 ## Execution Flow
 
 1. Receive run/plan request.
-2. Resolve capability + operation.
-3. Validate required inputs.
-4. Resolve placeholders (`{input}`, `{artifacts}`, `{wl:...}`).
-5. Resolve binary (including alias mapping where needed).
-6. Spawn process with argv.
-7. Stream `status/stdout/stderr/parsed/completed` events.
-8. Persist run result and parsed output.
+2. Resolve capability + selected sub-action operation.
+3. Validate required inputs (capability + operation-level overrides).
+4. Resolve placeholders (`{input}`, `{artifacts}`, `{wl:...}`) and script paths.
+5. Resolve binary/script (including alias mapping where needed).
+6. Spawn process with argv (no shell command string).
+7. Stream real events: `stage/status/stdout/stderr/parsed/completed`.
+8. Persist raw stdout/stderr, manifest, processed output, and final run record.
+
+## Run Artifacts
+
+Per run: `raw/stdout.txt`, `raw/stderr.txt`, `manifest.json`, `output/processed.txt`, `output/processed.json`.
+
+Raw evidence is preserved. Processed output is generated separately and can be edited from run detail.
 
 ## Safety Rules
 
@@ -43,18 +49,20 @@
   2. known release binary install
   3. fallback methods (where configured)
 
-## Run Statuses
+## Run Statuses / Stages
 
 | Status | Meaning |
 |:---|:---|
 | `queued` | Run accepted |
 | `running` | Process active |
 | `ok` | Exit code 0 |
-| `findings-present` | Exit code 1 (tool-specific) |
+| `findings-present` | Exit code 1 with meaningful findings/output |
 | `usage` | Bad args/usage exit |
 | `timeout` | Process exceeded timeout |
 | `provider-error` | Missing provider/spawn/runtime error |
 | `failed` | General failure |
+
+Stages: `prepare`, `execute`, `capture`, `harvest`, `complete/failed`.
 
 ## Known Limits
 

@@ -44,7 +44,7 @@ cd 84n
 Open:
 
 ```text
-http://127.0.0.1:8411
+http://0.0.0.0:8411
 ```
 
 ## Manual Run
@@ -71,7 +71,7 @@ Each run stores durable artifacts under `./data/runs/<run_id>/`:
 - `output/processed.txt` and `output/processed.json` (generated/harvested output)
 - `manifest.json` (run metadata)
 
-The UI shows per-action execution checkpoints, live logs, capability run history, and a dedicated run detail screen (processed vs raw output). Processed output can be edited/saved; raw output remains immutable.
+The UI shows per-action execution checkpoints, live stage progression, live output, capability run history, and a dedicated run detail screen (processed vs raw output). Processed output can be edited/saved; raw output remains immutable.
 
 ## Data Paths
 

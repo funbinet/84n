@@ -15,8 +15,9 @@
 | Screen | Description |
 |:---|:---|
 | Dashboard | Overview metrics, phase usage, capability counts, provider availability, recent runs. |
-| Capability Workspace | Capability header/meta, operation selector, input parameters, execution log, output (raw/findings/assets/json), export. |
-| Logs | Run history list and run detail (inputs, stdout, findings, assets). |
+| Capability Workspace | Capability header/meta, per-action selector, validated inputs, live stage progression + command/error panel, raw output stream, capability run history. |
+| Run Detail | Dedicated run screen (stats, inputs, processed/raw toggle, editable+saveable processed output, raw read-only, findings/assets, download actions). |
+| Logs | Run history list; clicking a run opens Run Detail. |
 | Providers | Provider list with install action and detail popup, credentials form/list, per-phase provider availability. |
 | Reports | Report list and preview panel with edit/save flow. |
 
@@ -31,16 +32,26 @@
 
 - Required inputs validated before execution.
 - Invalid inputs show red outline and message.
-- Execution log and input parameters are shown side-by-side on large screens.
-- Output section is full width below.
-- Output tabs: `RAW`, `FINDINGS`, `ASSETS`, `JSON`.
-- Save/export supports format selection (JSON/CSV).
+- Execution/input panels are side-by-side on large screens.
+- Real-time stage chain: `PREPARE -> EXECUTE -> CAPTURE -> HARVEST -> COMPLETE/FAILED` (state-aware colors/animation).
+- Command panel shows command + copy action and terminal error/exit code.
+- Output section shows live raw output; `PROCESSED` button opens Run Detail.
+- Capability run history is shown below output.
+
+## Run Detail Behavior
+
+- Back returns to originating screen (Logs or Capability).
+- Processed output is editable/savable; raw output is read-only.
+- Raw/processed downloads available.
+- Findings/assets shown side-by-side on large screens.
 
 ## Settings
 
 Settings dropdown controls:
-- theme (dark/light)
+- theme toggle (shows target mode)
 - autosave reports
 - reports path
-- bind address (display/config field)
+- bind address
 - font (JetBrains Mono, Iosevka, Cascadia Code)
+- host OS selector (AUTO/ARCH/DEBIAN)
+- sudo enable + password (press/hold reveal, save on edit/blur)

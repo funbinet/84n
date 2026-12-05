@@ -34,3 +34,10 @@ wordlists/
 /output/
 /outputs/
 /test-output/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Runtime data accidentally created under crate paths
+engine/crates/*/data/
