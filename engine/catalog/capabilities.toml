@@ -29938,6 +29938,20 @@ network = false
 stage = 2
 probe = true
 timeout = 60
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Web Quick Sweep Chain'
+args = ['scripts/ctf/ctf_web_quick.py', '{target}']
+output = 'lines'
+network = true
+stage = 1
+probe = false
+timeout = 180
+inputs = [
+  { key = 'target', type = 'url', required = true, help = 'Target URL' },
+]
 [[capability]]
 id = 'ctf.network-recon-service'
 schema = 2
@@ -31106,6 +31120,20 @@ network = false
 stage = 2
 probe = true
 timeout = 60
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Binary Triage Chain'
+args = ['scripts/ctf/ctf_binary_triage.py', '{challenge_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 240
+inputs = [
+  { key = 'challenge_file', type = 'file', required = true, help = 'Binary/challenge file to triage' },
+]
 [[capability]]
 id = 'ctf.binary-exploitation'
 schema = 2
@@ -31322,6 +31350,20 @@ network = false
 stage = 3
 probe = true
 timeout = 60
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Binary Triage Chain'
+args = ['scripts/ctf/ctf_binary_triage.py', '{challenge_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 240
+inputs = [
+  { key = 'challenge_file', type = 'file', required = true, help = 'Binary/challenge file to triage' },
+]
 [[capability]]
 id = 'ctf.network-forensics'
 schema = 2
@@ -32953,3 +32995,18 @@ network = false
 probe = true
 timeout = 120
 
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Flag Hunt Chain'
+args = ['scripts/ctf/ctf_flag_hunt.py', '{scan_dir}', '--flag-format', '{flag_format}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 300
+inputs = [
+  { key = 'scan_dir', type = 'path', required = true, help = 'Directory or file to scan' },
+  { key = 'flag_format', type = 'ctf_flag_format', required = false, default = '' },
+]
