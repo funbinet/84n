@@ -11,6 +11,7 @@ use crate::model::{ExecutionPlan, ParseStats, RunArtifacts, RunEvent, RunResult}
 use crate::normalize;
 use crate::parser;
 use crate::store::RunStore;
+use crate::harvest;
 
 pub async fn run_plan(plan: &ExecutionPlan) -> Result<RunResult> {
     run_plan_with_events(plan, None, None, std::collections::BTreeMap::new()).await
@@ -128,7 +129,8 @@ pub async fn run_plan_with_events(
     let failure_reason = failure_reason_for(&status, exit_code, &stderr, &stdout);
     let stage = if is_success_status(&status) { "complete" } else { "failed" };
 
-    let processed_txt = build_processed_text(plan, &status, exit_code, duration_ms, &stdout, &stderr, &parsed, &failure_reason);
+    let meaningful = harvest::has_meaningful_output(&stdout, &parsed);
+    let processed_txt = harvest::build_processed_text(&plan.capability_id, &plan.operation_name, &plan.provider, &plan.command_preview, &status, exit_code, duration_ms, &failure_reason, &stdout, &stderr, &parsed);
     let processed_json = serde_json::json!({
         "run_id": run_id,
         "status": status,
@@ -140,6 +142,7 @@ pub async fn run_plan_with_events(
         "parse_stats": parse_stats,
         "failure_reason": failure_reason,
         "artifacts": artifacts,
+        "meaningful_output": meaningful,
     });
     let _ = store.write_processed(&processed_txt, &processed_json);
 
@@ -170,36 +173,6 @@ pub async fn run_plan_with_events(
     };
     let _ = store.write_manifest(&result);
     Ok(result)
-}
-
-fn build_processed_text(plan: &ExecutionPlan, status: &str, exit_code: i32, duration_ms: u64, stdout: &str, stderr: &str, parsed: &crate::model::ParseOutcome, failure_reason: &str) -> String {
-    let mut out = String::new();
-    out.push_str(&format!("# 84N RUN OUTPUT\n\n"));
-    out.push_str(&format!("Capability: {}\nOperation: {}\nProvider: {}\nStatus: {}\nExit: {}\nDuration: {}ms\n\n", plan.capability_id, plan.operation_name, plan.provider, status, exit_code, duration_ms));
-    out.push_str("## Command\n");
-    out.push_str(&plan.command_preview);
-    out.push_str("\n\n## Findings\n");
-    if parsed.findings.is_empty() { out.push_str("(none)\n"); }
-    for f in &parsed.findings { out.push_str(&format!("- [{}] {}: {}\n", f.severity, f.title, f.detail)); }
-    out.push_str("\n## Assets\n");
-    if parsed.assets.is_empty() { out.push_str("(none)\n"); }
-    for a in &parsed.assets { out.push_str(&format!("- {} {}\n", a.kind, a.key)); }
-    if !failure_reason.is_empty() {
-        out.push_str("\n## Failure Reason\n");
-        out.push_str(failure_reason);
-        out.push('\n');
-    }
-    if !stderr.trim().is_empty() {
-        out.push_str("\n## Stderr\n");
-        out.push_str(stderr.trim());
-        out.push('\n');
-    }
-    if !stdout.trim().is_empty() {
-        out.push_str("\n## Raw Output (excerpt/source)\n");
-        out.push_str(stdout);
-        out.push('\n');
-    }
-    out
 }
 
 fn is_success_status(status: &str) -> bool { matches!(status, "ok" | "findings-present") }

@@ -3,6 +3,7 @@ pub mod dispatch;
 pub mod domain;
 pub mod error;
 pub mod exec;
+pub mod harvest;
 pub mod model;
 pub mod normalize;
 pub mod parser;

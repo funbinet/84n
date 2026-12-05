@@ -93,7 +93,8 @@ impl JobManager {
                     mgr.inner.results.write().await.insert(result.run_id.clone(), result.clone());
                     if let Ok(settings) = mgr.inner.storage.get_settings() {
                         let autosave = settings.get("autosave_reports").and_then(|v| v.as_bool()).unwrap_or(false);
-                        if autosave && (result.status == "ok" || result.status == "findings-present") {
+                        let meaningful = e84n_core::harvest::has_meaningful_output(&result.stdout, &result.parsed);
+                        if autosave && (result.status == "ok" || result.status == "findings-present") && meaningful {
                             let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "/app/data".to_string());
                             let report_root = settings.get("report_dir").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
                                 .map(|s| s.to_string()).unwrap_or_else(|| format!("{}/reports", data_dir));

@@ -263,6 +263,11 @@ async fn save_report(Path(id): Path<String>, State(state): State<AppState>, Json
     let Some(result) = state.jobs.get_result(&id).await else {
         return err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found");
     };
+    let meaningful = e84n_core::harvest::has_meaningful_output(&result.stdout, &result.parsed);
+    let success = result.status == "ok" || result.status == "findings-present";
+    if !success || !meaningful {
+        return err(StatusCode::BAD_REQUEST, "NO_REPORTABLE_OUTPUT", "Run has no meaningful output to save");
+    }
     let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let settings = state.storage.get_settings().unwrap_or(serde_json::json!({}));
     let report_root = settings.get("report_dir").and_then(|v| v.as_str()).filter(|s| !s.trim().is_empty())
@@ -280,6 +285,10 @@ async fn save_report(Path(id): Path<String>, State(state): State<AppState>, Json
     let _ = std::fs::write(dir.join("raw.stderr.txt"), &result.stderr);
     let _ = std::fs::write(dir.join("parsed.findings.json"), serde_json::to_string_pretty(&result.parsed.findings).unwrap_or_default());
     let _ = std::fs::write(dir.join("parsed.assets.json"), serde_json::to_string_pretty(&result.parsed.assets).unwrap_or_default());
+    let processed_txt = e84n_core::harvest::build_processed_text(&result.capability_id, &result.operation_name, &result.provider, &result.command_preview, &result.status, result.exit_code, result.duration_ms, &result.failure_reason, &result.stdout, &result.stderr, &result.parsed);
+    let _ = std::fs::write(dir.join("output.processed.txt"), &processed_txt);
+    let processed_json = serde_json::json!({"run_id":result.run_id,"status":result.status,"exit_code":result.exit_code,"command_preview":result.command_preview,"inputs":result.inputs,"parsed":result.parsed,"parse_stats":result.parse_stats,"failure_reason":result.failure_reason,"artifacts":result.artifacts});
+    let _ = std::fs::write(dir.join("output.processed.json"), serde_json::to_string_pretty(&processed_json).unwrap_or_default());
     let meta = json!({
         "id": report_id, "run_id": result.run_id, "capability_id": result.capability_id,
         "operation_name": result.operation_name, "status": result.status, "exit_code": result.exit_code,
