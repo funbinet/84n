@@ -19,20 +19,26 @@ const FONT_STACKS: Record<FontChoice, string> = {
   cascadia: '"Cascadia Code", "JetBrains Mono", ui-monospace, monospace',
 };
 
+const UI_STATE_KEY = "84n.ui.state";
+function loadUiState() {
+  try { return JSON.parse(localStorage.getItem(UI_STATE_KEY) || "{}"); } catch { return {}; }
+}
+
 export function App() {
+  const init = loadUiState();
   const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("84n-theme") === "light" ? "light" : "dark"));
   const [font, setFont] = useState<FontChoice>(() => {
     const v = localStorage.getItem("84n-font") as FontChoice;
     return (["jetbrains","iosevka","cascadia"] as string[]).includes(v) ? v : "jetbrains";
   });
-  const [screen, setScreen] = useState<Screen>("dashboard");
+  const [screen, setScreen] = useState<Screen>(() => (["dashboard","capability","reports","providers","jobs","run"].includes(init.screen) ? init.screen : "dashboard"));
   const [phases, setPhases] = useState<PhaseSummary[]>([]);
   const [caps, setCaps] = useState<CapabilitySummary[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({ recon: true });
-  const [selectedCap, setSelectedCap] = useState<string>("");
-  const [selectedRunId, setSelectedRunId] = useState<string>("");
-  const [runOrigin, setRunOrigin] = useState<RunOrigin>(null);
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [selectedCap, setSelectedCap] = useState<string>(() => typeof init.selectedCap === "string" ? init.selectedCap : "");
+  const [selectedRunId, setSelectedRunId] = useState<string>(() => typeof init.selectedRunId === "string" ? init.selectedRunId : "");
+  const [runOrigin, setRunOrigin] = useState<RunOrigin>(() => (init.runOrigin && typeof init.runOrigin === "object") ? init.runOrigin : null);
   const [collapsed, setCollapsed] = useState<boolean>(() => {
     const v = localStorage.getItem("84n-sidebar-collapsed");
     return v === null ? true : v === "1";
@@ -41,12 +47,16 @@ export function App() {
   const [searchOpen, setSearchOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [settings, setSettings] = useState<any>({ theme_mode: "dark", autosave_reports: false, report_dir: "" });
+  const [showSudo, setShowSudo] = useState(false);
+  const [sudoDirty, setSudoDirty] = useState(false);
   const gearRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const phaseRefs = useRef<Record<string, HTMLDivElement | null>>({});
 
   useEffect(() => { document.documentElement.setAttribute("data-theme", theme); localStorage.setItem("84n-theme", theme); }, [theme]);
   useEffect(() => { document.documentElement.style.setProperty("--font-ui", FONT_STACKS[font]); localStorage.setItem("84n-font", font); }, [font]);
   useEffect(() => { localStorage.setItem("84n-sidebar-collapsed", collapsed ? "1" : "0"); }, [collapsed]);
+  useEffect(() => { localStorage.setItem(UI_STATE_KEY, JSON.stringify({ screen, selectedCap, selectedRunId, runOrigin })); }, [screen, selectedCap, selectedRunId, runOrigin]);
   useEffect(() => { api.phases().then(setPhases).catch(() => {}); api.capabilities().then(setCaps).catch(() => {}); api.settings().then(setSettings).catch(() => {}); api.getProviders().then(setProviders).catch(() => {}); }, []);
   useEffect(() => {
     const onDoc = (e: MouseEvent) => { if (gearRef.current && !gearRef.current.contains(e.target as Node)) setGearOpen(false); };
@@ -80,7 +90,7 @@ export function App() {
       }
     }
     for (const p of phases) {
-      if (p.name.toLowerCase().includes(q) || p.id.includes(q)) out.push({ kind: "PHASE", label: p.name.toUpperCase(), sub: `${p.capability_count} CAPABILITIES`, action: () => { setExpanded((e) => ({ ...e, [p.id]: true })); setSearchOpen(false); } });
+      if (p.name.toLowerCase().includes(q) || p.id.includes(q)) out.push({ kind: "PHASE", label: p.name.toUpperCase(), sub: `${p.capability_count} CAPABILITIES`, action: () => { setCollapsed(false); setExpanded({ [p.id]: true }); setSearchOpen(false); setTimeout(()=>phaseRefs.current[p.id]?.scrollIntoView({block:'start',behavior:'smooth'}),60); } });
     }
     for (const pr of providers) {
       const hay = `${pr.name || ""} ${pr.binary || ""} ${pr.status || ""}`.toLowerCase();
@@ -91,6 +101,24 @@ export function App() {
   }, [search, caps, phases, providers]);
 
   function openCapability(id: string) { setSelectedCap(id); setScreen("capability"); setSearchOpen(false); setSearch(""); setCollapsed(true); }
+
+  function openPhase(id: string) {
+    if (collapsed) {
+      setCollapsed(false);
+      setExpanded({ [id]: true });
+      setTimeout(() => phaseRefs.current[id]?.scrollIntoView({ block: "start", behavior: "smooth" }), 60);
+      return;
+    }
+    setExpanded((prev) => (prev[id] ? {} : { [id]: true }));
+  }
+
+  function toggleSidebar() {
+    setCollapsed((v) => {
+      const next = !v;
+      if (next) setExpanded({});
+      return next;
+    });
+  }
   async function patchSetting(key: string, value: any) {
     const next = { ...settings, [key]: value };
     setSettings(next);
@@ -101,7 +129,7 @@ export function App() {
     <div className={`app ${collapsed ? "sidebar-collapsed" : ""}`}>
       <header className="header">
         <div className="brand-area">
-          <button className="icon-btn mobile-menu-btn" onClick={() => setCollapsed((v) => !v)} aria-label="MENU" title="MENU">
+          <button className="icon-btn mobile-menu-btn" onClick={toggleSidebar} aria-label="MENU" title="MENU">
             {collapsed ? <ExpandIcon size={18} /> : <CollapseIcon size={18} />}
           </button>
           <div className="brand" onClick={() => { setScreen("dashboard"); setCollapsed(true); }} role="button" tabIndex={0}>
@@ -125,7 +153,7 @@ export function App() {
               <div className="drop-section">APPEARANCE</div>
               <div className="drop-row">
                 <span>THEME</span>
-                <button className="toggle-btn" onClick={() => { const t = theme === "dark" ? "light" : "dark"; setTheme(t); patchSetting("theme_mode", t); }}>{theme.toUpperCase()}</button>
+                <button className="toggle-btn" onClick={() => { const t = theme === "dark" ? "light" : "dark"; setTheme(t); patchSetting("theme_mode", t); }}>{theme === "dark" ? "LIGHT" : "DARK"}</button>
               </div>
               <div className="drop-row">
                 <span>AUTOSAVE REPORTS</span>
@@ -147,22 +175,25 @@ export function App() {
                 <input value={settings.bind || "127.0.0.1:8411"} onChange={(e) => setSettings({ ...settings, bind: e.target.value })} onBlur={(e) => patchSetting("bind", e.target.value)} />
               </label>
               <div className="drop-section">HOST</div>
-              <label className="drop-field">
-                <span>OS (PACKAGE MANAGER)</span>
-                <select value={settings.host_os || "auto"} onChange={(e) => { setSettings({ ...settings, host_os: e.target.value }); patchSetting("host_os", e.target.value); }}>
-                  <option value="auto">AUTO DETECT</option>
-                  <option value="arch">ARCH (PACMAN)</option>
-                  <option value="debian">DEBIAN/UBUNTU (APT)</option>
-                </select>
-              </label>
-              <div className="drop-section">SUDO (HOST INSTALLS)</div>
+              <div className="font-row">
+                {([["auto","AUTO"],["arch","ARCH"],["debian","DEBIAN"]] as const).map(([v,l]) => (
+                  <button key={v} className={`font-btn ${(settings.host_os || "auto") === v ? "active" : ""}`} onClick={() => { setSettings({ ...settings, host_os: v }); patchSetting("host_os", v); }}>{l}</button>
+                ))}
+              </div>
+              <div className="drop-section">SUDO</div>
               <div className="drop-row">
                 <span>USE SUDO</span>
-                <button className="toggle-btn" onClick={() => patchSetting("sudo_enabled", !settings.sudo_enabled)}>{settings.sudo_enabled ? "ON" : "OFF"}</button>
+                <div style={{display:'flex',gap:8,alignItems:'center'}}>
+                  <button className="toggle-btn" onClick={() => patchSetting("sudo_enabled", !settings.sudo_enabled)}>{settings.sudo_enabled ? "ON" : "OFF"}</button>
+                  {sudoDirty && <button className="toggle-btn" onClick={async () => { if (settings.sudo_password) { await patchSetting("sudo_password", settings.sudo_password); setSudoDirty(false); } }}>SAVE</button>}
+                </div>
               </div>
               <label className="drop-field">
-                <span>SUDO PASSWORD {settings.sudo_password_set ? "(SET)" : "(NOT SET)"}</span>
-                <input type="password" value={settings.sudo_password || ""} placeholder={settings.sudo_password_set ? "********" : "ENTER PASSWORD"} onChange={(e) => setSettings({ ...settings, sudo_password: e.target.value })} onBlur={(e) => { if (e.target.value) patchSetting("sudo_password", e.target.value); }} />
+                <span>SUDO PASSWORD</span>
+                <div className="password-wrap">
+                  <input type={showSudo ? "text" : "password"} value={settings.sudo_password || ""} placeholder={settings.sudo_password_set ? "********" : ""} onChange={(e) => { setSettings({ ...settings, sudo_password: e.target.value }); setSudoDirty(true); }} onBlur={async (e) => { if (e.target.value) { await patchSetting("sudo_password", e.target.value); setSudoDirty(false); } }} />
+                  <button type="button" className="icon-btn sm eye-btn" aria-label="SHOW PASSWORD" onMouseDown={() => setShowSudo(true)} onMouseUp={() => setShowSudo(false)} onMouseLeave={() => setShowSudo(false)} onTouchStart={() => setShowSudo(true)} onTouchEnd={() => setShowSudo(false)}>👁</button>
+                </div>
               </label>
             </div>
           )}
@@ -203,8 +234,8 @@ export function App() {
 
           <div className="side-mid">
                         {capsByPhase.map((p) => (
-              <div key={p.id} className="phase-group">
-                <button className={`side-item phase ${expanded[p.id] ? "expanded" : ""} ${p.items.some(c=>c.id===selectedCap) ? "active" : ""}`} onClick={() => { if (collapsed) { setCollapsed(false); setExpanded((e) => ({ ...e, [p.id]: true })); } else { setExpanded((e) => ({ ...e, [p.id]: !e[p.id] })); } }} title={p.name.toUpperCase()}>
+              <div key={p.id} className="phase-group" ref={(el) => { phaseRefs.current[p.id] = el; }}>
+                <button className={`side-item phase ${expanded[p.id] ? "expanded" : ""} ${p.items.some(c=>c.id===selectedCap) ? "active" : ""}`} onClick={() => openPhase(p.id)} title={p.name.toUpperCase()}>
                   <span className="phase-icon">{(() => { const I = phaseIconMap[p.id] || CapabilityIcon; return <I size={16} />; })()}</span>
                   <span className="phase-chevron">{expanded[p.id] ? <ChevronDown size={14} /> : <ChevronRight size={14} />}</span>
                   <span className="side-label">{p.name.toUpperCase()}</span>
@@ -225,7 +256,7 @@ export function App() {
             <button className={`side-item ${screen === "providers" ? "active" : ""}`} onClick={() => { setScreen("providers"); setCollapsed(true); }} title="PROVIDERS"><ProvidersIcon size={18} /><span className="side-label">PROVIDERS</span></button>
             <button className={`side-item ${screen === "jobs" ? "active" : ""}`} onClick={() => { setScreen("jobs"); setCollapsed(true); }} title="LOGS"><JobsIcon size={18} /><span className="side-label">LOGS</span></button>
             <div className="side-collapse">
-              <button className="icon-btn collapse-btn" onClick={() => setCollapsed((v) => !v)} aria-label={collapsed ? "EXPAND SIDEBAR" : "COLLAPSE SIDEBAR"} title={collapsed ? "EXPAND" : "COLLAPSE"}>
+              <button className="icon-btn collapse-btn" onClick={toggleSidebar} aria-label={collapsed ? "EXPAND SIDEBAR" : "COLLAPSE SIDEBAR"} title={collapsed ? "EXPAND" : "COLLAPSE"}>
                 {collapsed ? <ExpandIcon size={18} /> : <CollapseIcon size={18} />}
               </button>
             </div>
@@ -239,7 +270,7 @@ export function App() {
           {screen === "reports" && <Reports />}
           {screen === "providers" && <Providers />}
           {screen === "jobs" && <Jobs onOpenCapability={openCapability} onOpenRun={(id) => { setSelectedRunId(id); setRunOrigin({ type: "jobs" }); setScreen("run"); }} />}
-          {screen === "run" && selectedRunId && <RunDetail runId={selectedRunId} originLabel={runOrigin?.type === "capability" ? `FROM CAPABILITY ${runOrigin.capabilityId}` : "FROM LOGS"} onBack={() => {
+          {screen === "run" && selectedRunId && <RunDetail runId={selectedRunId} onBack={() => {
             if (runOrigin?.type === "capability") { setSelectedCap(runOrigin.capabilityId); setScreen("capability"); }
             else { setScreen("jobs"); }
           }} />}

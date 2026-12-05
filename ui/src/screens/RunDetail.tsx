@@ -17,17 +17,24 @@ function downloadText(name: string, text: string) {
   URL.revokeObjectURL(url);
 }
 
-export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBack: () => void; originLabel: string }) {
+function shortRunId(id: string) {
+  if (!id) return "";
+  const m = id.match(/^([^_]+_)(.{5}).*$/);
+  if (m) return `${m[1]}${m[2]}...`;
+  return id.length > 12 ? id.slice(0, 10) + "..." : id;
+}
+
+export function RunDetail({ runId, onBack }: { runId: string; onBack: () => void; originLabel?: string }) {
   const [run, setRun] = useState<any | null>(null);
   const [mode, setMode] = useState<"processed" | "raw">("processed");
   const [processed, setProcessed] = useState("");
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
-  const [savedMsg, setSavedMsg] = useState("");
+  const [hovered, setHovered] = useState<"processed" | "raw" | null>(null);
 
   useEffect(() => {
     let alive = true;
-    setError(""); setSavedMsg("");
+    setError("");
     api.runDetail(runId).then((d: any) => {
       if (!alive) return;
       setRun(d);
@@ -39,18 +46,13 @@ export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBac
 
   async function saveProcessed() {
     if (!run) return;
-    setSaving(true); setSavedMsg(""); setError("");
-    try {
-      await api.saveRunProcessed(runId, processed);
-      setSavedMsg("PROCESSED OUTPUT SAVED.");
-    } catch (e: any) {
-      setError(String(e?.message || e));
-    } finally {
-      setSaving(false);
-    }
+    setSaving(true); setError("");
+    try { await api.saveRunProcessed(runId, processed); }
+    catch (e: any) { setError(String(e?.message || e)); }
+    finally { setSaving(false); }
   }
 
-  if (!run) return <div className="panel"><div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><span>RUN DETAIL</span><button className="btn" onClick={onBack}>BACK</button></div><div className="seg-divider" /><p className="muted">{error || "LOADING RUN..."}</p></div>;
+  if (!run) return <div className="panel"><div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center'}}><button className="btn" onClick={onBack}>BACK</button><span style={{flex:1,textAlign:'center'}}>RUN DETAIL</span><span style={{width:64}} /></div><div className="seg-divider" /><p className="muted">{error || ""}</p></div>;
 
   const stdout = run.stdout || run.raw?.stdout || "";
   const stderr = run.stderr || run.raw?.stderr || "";
@@ -62,16 +64,14 @@ export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBac
   return (
     <div className="workspace">
       <section className="panel seg">
-        <div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12}}>
-          <span>RUN DETAIL</span>
-          <div style={{display:'flex',gap:8,alignItems:'center'}}>
-            <span className="muted">{originLabel}</span>
-            <button className="btn" onClick={onBack}>BACK</button>
-          </div>
+        <div className="seg-title run-detail-head">
+          <button className="btn" onClick={onBack}>BACK</button>
+          <span className="run-detail-title">RUN DETAIL</span>
+          <span className="run-detail-spacer" />
         </div>
         <div className="seg-divider" />
         <div className="stats">
-          <div className="stat"><span className="label">RUN</span><span className="mono">{run.run_id || runId}</span></div>
+          <div className="stat"><span className="label">RUN</span><span className="mono" title={run.run_id || runId}>{shortRunId(run.run_id || runId)}</span></div>
           <div className="stat"><span className="label">STATUS</span><span className={statusClass(run.status)}>{String(run.status || "").toUpperCase()}</span></div>
           <div className="stat"><span className="label">STAGE</span><span>{String(run.stage || "").toUpperCase()}</span></div>
           <div className="stat"><span className="label">EXIT</span><span>{run.exit_code ?? ""}</span></div>
@@ -90,38 +90,49 @@ export function RunDetail({ runId, onBack, originLabel }: { runId: string; onBac
       </section>
 
       <section className="panel seg">
-        <div className="seg-title" style={{display:'flex',justifyContent:'space-between',alignItems:'center',gap:12,flexWrap:'wrap'}}>
-          <span>OUTPUT</span>
-          <div className="btn-row" style={{marginTop:0}}>
-            <button className={`btn ${mode === "processed" ? "active" : ""}`} onClick={() => setMode("processed")}>PROCESSED OUTPUT</button>
-            <button className={`btn ${mode === "raw" ? "active" : ""}`} onClick={() => setMode("raw")}>RAW OUTPUT</button>
-            <button className="btn" onClick={() => downloadText(`${runId}.processed.txt`, processed)}>DOWNLOAD PROCESSED</button>
-            <button className="btn" onClick={() => downloadText(`${runId}.raw.txt`, rawText)}>DOWNLOAD RAW</button>
-            {mode === "processed" && <button className="btn primary" onClick={saveProcessed} disabled={saving}>{saving ? "SAVING..." : "SAVE PROCESSED"}</button>}
+        <div className="output-top-row">
+          <div className="seg-title output-title-center">OUTPUT</div>
+          <div className="output-actions-right">
+            <div className="hover-menu-wrap" onMouseEnter={() => setHovered("processed")} onMouseLeave={() => setHovered(null)}>
+              <button className={`btn ${mode === "processed" ? "active" : ""}`} onClick={() => setMode("processed")}>PROCESSED OUTPUT</button>
+              {hovered === "processed" && (
+                <div className="hover-menu">
+                  <button className="hover-menu-item" onClick={() => downloadText(`${runId}.processed.txt`, processed)}>DOWNLOAD PROCESSED</button>
+                  <button className="hover-menu-item" onClick={saveProcessed} disabled={saving}>{saving ? "SAVING..." : "SAVE PROCESSED"}</button>
+                </div>
+              )}
+            </div>
+            <div className="hover-menu-wrap" onMouseEnter={() => setHovered("raw")} onMouseLeave={() => setHovered(null)}>
+              <button className={`btn ${mode === "raw" ? "active" : ""}`} onClick={() => setMode("raw")}>RAW OUTPUT</button>
+              {hovered === "raw" && (
+                <div className="hover-menu">
+                  <button className="hover-menu-item" onClick={() => downloadText(`${runId}.raw.txt`, rawText)}>DOWNLOAD RAW</button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
         <div className="seg-divider" />
         {mode === "processed" ? (
           <textarea className="output-editor" value={processed} onChange={(e) => setProcessed(e.target.value)} spellCheck={false} />
         ) : (
-          <pre className="output">{rawText || "NO RAW OUTPUT."}</pre>
+          <pre className="output">{rawText || ""}</pre>
         )}
-        <div className="muted" style={{marginTop:8}}>{mode === "processed" ? "Processed output is editable and can be saved. Raw output remains immutable." : "Raw output is read-only source evidence."}</div>
-        {savedMsg && <div className="muted" style={{marginTop:8, color: '#31c48d'}}>{savedMsg}</div>}
-        {error && <div className="error" style={{marginTop:8}}>{error}</div>}
+        {error && <div className="error center-error">{error}</div>}
       </section>
 
-      <section className="panel seg">
-        <div className="seg-title">FINDINGS ({stats.findings ?? findings.length})</div>
-        <div className="seg-divider" />
-        {findings.length === 0 ? <p className="muted">NO FINDINGS.</p> : <pre className="output">{JSON.stringify(findings, null, 2)}</pre>}
-      </section>
-
-      <section className="panel seg">
-        <div className="seg-title">ASSETS ({stats.assets ?? assets.length})</div>
-        <div className="seg-divider" />
-        {assets.length === 0 ? <p className="muted">NO ASSETS.</p> : <pre className="output">{JSON.stringify(assets, null, 2)}</pre>}
-      </section>
+      <div className="two-col">
+        <section className="panel seg">
+          <div className="seg-title">FINDINGS ({stats.findings ?? findings.length})</div>
+          <div className="seg-divider" />
+          <pre className="output">{JSON.stringify(findings, null, 2)}</pre>
+        </section>
+        <section className="panel seg">
+          <div className="seg-title">ASSETS ({stats.assets ?? assets.length})</div>
+          <div className="seg-divider" />
+          <pre className="output">{JSON.stringify(assets, null, 2)}</pre>
+        </section>
+      </div>
     </div>
   );
 }
