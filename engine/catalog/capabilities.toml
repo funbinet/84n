@@ -30684,7 +30684,7 @@ output = 'lines'
 network = false
 stage = 2
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'grep'
 [[capability.provider.operation]]
@@ -30960,7 +30960,7 @@ args = ['{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'checksec'
 [[capability.provider.operation]]
@@ -30969,7 +30969,7 @@ args = ['--file={challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'readelf'
 [[capability.provider.operation]]
@@ -30978,14 +30978,14 @@ args = ['-a', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider.operation]]
 name = 'Symbol Table'
 args = ['-s', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'objdump'
 [[capability.provider.operation]]
@@ -31004,7 +31004,7 @@ args = ['-C', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'strings'
 [[capability.provider.operation]]
@@ -31135,7 +31135,7 @@ args = ['--print-interpreter', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'xxd'
 [[capability.provider.operation]]
@@ -31228,7 +31228,7 @@ args = ['--file={challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'file'
 [[capability.provider.operation]]
@@ -31237,7 +31237,7 @@ args = ['{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'readelf'
 [[capability.provider.operation]]
@@ -31246,14 +31246,14 @@ args = ['-l', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider.operation]]
 name = 'Dynamic Section'
 args = ['-d', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'objdump'
 [[capability.provider.operation]]
@@ -31346,7 +31346,7 @@ args = ['-C', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'strings'
 [[capability.provider.operation]]
@@ -31392,7 +31392,7 @@ args = ['--print-interpreter', '{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'socat'
 [[capability.provider.operation]]
@@ -31609,7 +31609,7 @@ output = 'lines'
 network = false
 stage = 2
 probe = true
-timeout = 15
+timeout = 20
 
 [[capability.provider]]
 binary = 'python3'
@@ -31663,7 +31663,7 @@ args = ['{evidence_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'mmls'
 [[capability.provider.operation]]
@@ -31672,7 +31672,7 @@ args = ['{evidence_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'fsstat'
 [[capability.provider.operation]]
@@ -32195,7 +32195,7 @@ args = ['{media_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'exiftool'
 [[capability.provider.operation]]
@@ -32349,7 +32349,7 @@ output = 'lines'
 network = false
 stage = 2
 probe = true
-timeout = 15
+timeout = 20
 [[capability]]
 id = 'ctf.privilege-escalation'
 schema = 2
@@ -32415,7 +32415,7 @@ args = ['-r', '/']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'getfacl'
 [[capability.provider.operation]]
@@ -32433,7 +32433,7 @@ args = []
 output = 'lines'
 network = false
 probe = true
-timeout = 10
+timeout = 20
 [[capability.provider]]
 binary = 'env'
 [[capability.provider.operation]]
@@ -32442,7 +32442,7 @@ args = []
 output = 'lines'
 network = false
 probe = true
-timeout = 10
+timeout = 20
 [[capability.provider]]
 binary = 'ps'
 [[capability.provider.operation]]
@@ -32451,7 +32451,7 @@ args = ['auxww']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'ss'
 [[capability.provider.operation]]
@@ -32460,7 +32460,7 @@ args = ['-tulpn']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'crontab'
 [[capability.provider.operation]]
@@ -32469,7 +32469,7 @@ args = ['-l']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'sudo'
 [[capability.provider.operation]]
@@ -32478,7 +32478,7 @@ args = ['-l']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'strace'
 [[capability.provider.operation]]
@@ -32768,6 +32768,21 @@ output = 'lines'
 network = false
 probe = true
 timeout = 30
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Wireless Quick Check Chain'
+args = ['scripts/ctf/ctf_wireless_quick.py', '--capture-file', '{capture_file}', '--interface', '{interface}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 180
+inputs = [
+  { key = 'capture_file', type = 'file', required = false, help = 'Optional capture file' },
+  { key = 'interface', type = 'interface', required = false, default = 'wlan0', help = 'Wireless interface' },
+]
 [[capability]]
 id = 'ctf.scripting-misc'
 schema = 2
@@ -32809,7 +32824,7 @@ args = ['{challenge_file}']
 output = 'lines'
 network = false
 probe = true
-timeout = 15
+timeout = 20
 [[capability.provider]]
 binary = 'base64'
 [[capability.provider.operation]]
