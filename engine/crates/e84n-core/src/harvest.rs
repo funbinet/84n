@@ -39,6 +39,7 @@ pub fn meaningful_lines(raw: &str) -> Vec<String> {
 
 pub fn has_meaningful_output(stdout: &str, parsed: &ParseOutcome) -> bool {
     if !parsed.findings.is_empty() || !parsed.assets.is_empty() { return true; }
+    if !extract_flag_tokens(stdout).is_empty() { return true; }
     !meaningful_lines(stdout).is_empty()
 }
 
@@ -106,6 +107,7 @@ pub fn build_processed_text(
     let mut meaningful = meaningful_lines(stdout);
     meaningful.sort();
     meaningful.dedup();
+    let flags = extract_flag_tokens(stdout);
     out.push_str("## Processed Output\n");
     if meaningful.is_empty() {
         out.push_str("(no meaningful output extracted; raw evidence preserved in run artifacts)\n\n");
@@ -113,6 +115,16 @@ pub fn build_processed_text(
         for line in &meaningful {
             out.push_str("- ");
             out.push_str(line);
+            out.push('\n');
+        }
+        out.push('\n');
+    }
+
+    if !flags.is_empty() {
+        out.push_str("## Flag Candidates\n");
+        for f in flags {
+            out.push_str("- ");
+            out.push_str(&f);
             out.push('\n');
         }
         out.push('\n');
@@ -157,4 +169,27 @@ fn looks_like_ip(s: &str) -> bool {
 fn looks_like_domain(s: &str) -> bool {
     if !s.contains('.') || s.contains(' ') || s.contains('/') || s.contains(':') { return false; }
     s.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+}
+
+fn extract_flag_tokens(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let bytes = raw.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'{' {
+            let mut start = i;
+            while start > 0 && (bytes[start-1].is_ascii_alphanumeric() || bytes[start-1] == b'_' || bytes[start-1] == b'-') { start -= 1; }
+            let mut end = i+1;
+            while end < bytes.len() && bytes[end] != b'}' && end - i < 140 { end += 1; }
+            if end < bytes.len() && bytes[end] == b'}' && i > start && end - i > 3 {
+                let prefix = &raw[start..i];
+                if prefix.chars().any(|c| c.is_ascii_alphabetic()) {
+                    let token = raw[start..=end].to_string();
+                    if !out.contains(&token) { out.push(token); }
+                }
+            }
+        }
+        i += 1;
+    }
+    out
 }
