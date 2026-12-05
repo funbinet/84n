@@ -18,8 +18,17 @@ pub fn plan_operation(
             index: operation_index,
         })?;
 
+    let mut merged_inputs: Vec<crate::model::InputSpec> = cap.inputs.clone();
+    for oi in &op.inputs {
+        if let Some(existing) = merged_inputs.iter_mut().find(|x| x.key == oi.key) {
+            *existing = oi.clone();
+        } else {
+            merged_inputs.push(oi.clone());
+        }
+    }
+
     let mut resolved_inputs = BTreeMap::new();
-    for spec in &cap.inputs {
+    for spec in &merged_inputs {
         let value = inputs
             .get(&spec.key)
             .map(|v| v.trim().to_string())
@@ -132,7 +141,7 @@ mod tests {
             mitre: vec![], platforms: vec![], privileges: vec![], network: true,
             parser: "lines".into(), timeout: 60, opsec_safe: true,
             inputs: vec![InputSpec { key: "domain".into(), input_type: "domain".into(), required: true, default: "".into(), help: "".into() }],
-            operations: vec![OperationSpec { index: 0, name: "Run".into(), binary: "echo".into(), args: vec!["{domain}".into()], output: "lines".into(), network: true, probe: false, stage: 1, timeout: 0 }],
+            operations: vec![OperationSpec { index: 0, name: "Run".into(), binary: "echo".into(), args: vec!["{domain}".into()], output: "lines".into(), network: true, probe: false, stage: 1, timeout: 0, inputs: vec![] }],
         }
     }
 

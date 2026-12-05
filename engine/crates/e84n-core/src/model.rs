@@ -45,6 +45,8 @@ pub struct OperationSpec {
     pub probe: bool,
     pub stage: i64,
     pub timeout: u64,
+    #[serde(default)]
+    pub inputs: Vec<InputSpec>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -174,6 +176,7 @@ pub struct SystemInfo {
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RunEvent {
     Status { run_id: String, status: String },
+    Stage { run_id: String, stage: String, message: String },
     Stdout { run_id: String, line: String },
     Stderr { run_id: String, line: String },
     Parsed { run_id: String, assets: usize, findings: usize, unparsed: u32 },

@@ -85,6 +85,8 @@ struct OperationRaw {
     stage: i64,
     #[serde(default)]
     timeout: u64,
+    #[serde(default)]
+    inputs: Vec<InputRaw>,
 }
 fn default_output() -> String { "lines".to_string() }
 fn default_stage() -> i64 { 1 }
@@ -195,6 +197,13 @@ fn normalize_capability(c: CapabilityRaw) -> CapabilityDetail {
     for p in c.provider {
         let binary = p.binary;
         for op in p.operation {
+            let op_inputs = op.inputs.into_iter().map(|i| InputSpec {
+                key: i.key,
+                input_type: i.input_type,
+                required: i.required,
+                default: i.default.map(toml_value_to_string).unwrap_or_default(),
+                help: i.help,
+            }).collect();
             operations.push(OperationSpec {
                 index,
                 name: op.name,
@@ -205,6 +214,7 @@ fn normalize_capability(c: CapabilityRaw) -> CapabilityDetail {
                 probe: op.probe,
                 stage: op.stage,
                 timeout: if op.timeout == 0 { c.timeout } else { op.timeout },
+                inputs: op_inputs,
             });
             index += 1;
         }
