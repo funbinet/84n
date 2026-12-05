@@ -84,10 +84,14 @@ async fn main() -> anyhow::Result<()> {
         .route("/capabilities", get(capabilities))
         .route("/capabilities/{id}", get(capability_detail))
         .route("/capabilities/{id}/operations", get(capability_operations))
+        .route("/capabilities/{id}/runs", get(list_capability_runs))
+        .route("/capabilities/{id}/runs/latest", get(latest_capability_run))
         .route("/runs/plan", post(plan_run))
         .route("/runs", post(execute_run).get(list_runs))
         .route("/runs/{id}", get(get_run))
         .route("/runs/{id}/output", get(get_run_output))
+        .route("/runs/{id}/raw", get(get_run_raw))
+        .route("/runs/{id}/processed", get(get_run_processed))
         .route("/runs/{id}/export", get(export_run))
         .route("/runs/{id}/save-report", post(save_report))
         .route("/reports", get(list_reports))
@@ -183,7 +187,14 @@ async fn get_run(Path(id): Path<String>, State(state): State<AppState>) -> impl 
         return (StatusCode::OK, Json(json!(result))).into_response();
     }
     match state.storage.get_run(&id) {
-        Ok(Some(run)) => (StatusCode::OK, Json(run)).into_response(),
+        Ok(Some(mut run)) => {
+            if run.get("parsed").is_none() {
+                let stdout = run.get("stdout").and_then(|v| v.as_str()).unwrap_or("");
+                let parsed = e84n_core::normalize::normalize(e84n_core::parser::parse("lines", stdout));
+                run["parsed"] = json!(parsed);
+            }
+            (StatusCode::OK, Json(run)).into_response()
+        },
         Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
     }
@@ -192,20 +203,70 @@ async fn get_run(Path(id): Path<String>, State(state): State<AppState>) -> impl 
 async fn get_run_output(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
     if let Some(result) = state.jobs.get_result(&id).await {
         return (StatusCode::OK, Json(json!({
-            "run": {"id": result.run_id, "status": result.status, "exit_code": result.exit_code, "duration_ms": result.duration_ms},
+            "run": {"id": result.run_id, "status": result.status, "exit_code": result.exit_code, "duration_ms": result.duration_ms, "stage": result.stage, "failure_reason": result.failure_reason},
             "raw": {"stdout": result.stdout, "stderr": result.stderr},
             "parsed": result.parsed,
-            "parse_stats": result.parse_stats
+            "parse_stats": result.parse_stats,
+            "artifacts": result.artifacts
         }))).into_response();
     }
     match state.storage.get_run(&id) {
-        Ok(Some(run)) => (StatusCode::OK, Json(json!({
-            "run": {"id": run.get("run_id"), "status": run.get("status"), "exit_code": run.get("exit_code"), "duration_ms": run.get("duration_ms")},
-            "raw": {"stdout": run.get("stdout"), "stderr": run.get("stderr")},
-            "parsed": {"assets": [], "findings": [], "unparsed_count": 0},
-            "parse_stats": run.get("parse_stats")
-        }))).into_response(),
+        Ok(Some(run)) => {
+            let stdout = run.get("stdout").and_then(|v| v.as_str()).unwrap_or("");
+            let parsed = e84n_core::normalize::normalize(e84n_core::parser::parse("lines", stdout));
+            (StatusCode::OK, Json(json!({
+                "run": {"id": run.get("run_id"), "status": run.get("status"), "exit_code": run.get("exit_code"), "duration_ms": run.get("duration_ms"), "stage": run.get("stage"), "failure_reason": run.get("failure_reason")},
+                "raw": {"stdout": run.get("stdout"), "stderr": run.get("stderr")},
+                "parsed": parsed,
+                "parse_stats": run.get("parse_stats"),
+                "artifacts": run.get("artifacts")
+            }))).into_response()
+        },
         Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run output not found"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn get_run_raw(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.get_run(&id) {
+        Ok(Some(run)) => (StatusCode::OK, Json(json!({
+            "run_id": run.get("run_id"),
+            "stdout": run.get("stdout"),
+            "stderr": run.get("stderr"),
+            "artifacts": run.get("artifacts")
+        }))).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn get_run_processed(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.get_run(&id) {
+        Ok(Some(run)) => {
+            let path = run.get("artifacts").and_then(|a| a.get("processed_txt")).and_then(|v| v.as_str()).unwrap_or("");
+            let text = if !path.is_empty() { std::fs::read_to_string(path).unwrap_or_default() } else { String::new() };
+            (StatusCode::OK, Json(json!({
+                "run_id": run.get("run_id"),
+                "processed_text": text,
+                "artifacts": run.get("artifacts")
+            }))).into_response()
+        },
+        Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn list_capability_runs(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.list_runs_by_capability(&id, 100) {
+        Ok(runs) => (StatusCode::OK, Json(json!(runs))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
+    }
+}
+
+async fn latest_capability_run(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.storage.latest_run_by_capability(&id) {
+        Ok(Some(run)) => (StatusCode::OK, Json(run)).into_response(),
+        Ok(None) => err(StatusCode::NOT_FOUND, "NOT_FOUND", "no runs for capability"),
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
     }
 }

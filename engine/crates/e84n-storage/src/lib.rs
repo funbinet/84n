@@ -26,10 +26,14 @@ impl Storage {
         let sql1 = include_str!("../migrations/001_init.sql");
         let sql2 = include_str!("../migrations/002_providers_credentials.sql");
         let sql3 = include_str!("../migrations/003_run_inputs.sql");
+        let sql4 = include_str!("../migrations/004_run_artifacts.sql");
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         conn.execute_batch(sql1).context("run migration 001")?;
         conn.execute_batch(sql2).context("run migration 002")?;
         let _ = conn.execute_batch(sql3); // ignore duplicate column error
+        for stmt in sql4.split(';').map(|s| s.trim()).filter(|s| !s.is_empty()) {
+            let _ = conn.execute(stmt, []);
+        }
         Ok(())
     }
 
@@ -37,13 +41,15 @@ impl Storage {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         let inputs_json = serde_json::to_string(&run.inputs).unwrap_or_else(|_| "{}".to_string());
         conn.execute(
-            "INSERT OR REPLACE INTO runs (id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at, inputs_json)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17)",
+            "INSERT OR REPLACE INTO runs (id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at, inputs_json, stage, failure_reason, run_dir, raw_stdout_path, raw_stderr_path, manifest_path, processed_txt_path, processed_json_path)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12,?13,?14,?15,?16,?17,?18,?19,?20,?21,?22,?23,?24,?25)",
             params![
                 run.run_id, run.capability_id, run.operation_index as i64, run.operation_name, run.provider, run.command_preview,
                 run.status, run.exit_code, run.stdout, run.stderr, run.duration_ms as i64,
                 run.parse_stats.assets as i64, run.parse_stats.findings as i64, run.parse_stats.unparsed as i64,
-                run.started_at, run.finished_at, inputs_json
+                run.started_at, run.finished_at, inputs_json,
+                run.stage, run.failure_reason, run.artifacts.run_dir, run.artifacts.raw_stdout, run.artifacts.raw_stderr,
+                run.artifacts.manifest, run.artifacts.processed_txt, run.artifacts.processed_json
             ],
         ).context("insert run")?;
         Ok(())
@@ -52,7 +58,7 @@ impl Storage {
     pub fn list_runs(&self, limit: i64) -> Result<Vec<serde_json::Value>> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, capability_id, operation_index, operation_name, status, exit_code, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at FROM runs ORDER BY started_at DESC LIMIT ?1"
+            "SELECT id, capability_id, operation_index, operation_name, status, exit_code, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, stage, failure_reason FROM runs ORDER BY started_at DESC LIMIT ?1"
         )?;
         let rows = stmt.query_map([limit], |row| {
             Ok(serde_json::json!({
@@ -67,6 +73,35 @@ impl Storage {
                 "parse_findings": row.get::<_, i64>(8)?,
                 "parse_unparsed": row.get::<_, i64>(9)?,
                 "started_at": row.get::<_, String>(10)?,
+                "stage": row.get::<_, Option<String>>(11)?.unwrap_or_default(),
+                "failure_reason": row.get::<_, Option<String>>(12)?.unwrap_or_default(),
+            }))
+        })?;
+        let mut out = Vec::new();
+        for r in rows { out.push(r?); }
+        Ok(out)
+    }
+
+    pub fn list_runs_by_capability(&self, capability_id: &str, limit: i64) -> Result<Vec<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare(
+            "SELECT id, capability_id, operation_index, operation_name, status, exit_code, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, stage, failure_reason FROM runs WHERE capability_id=?1 ORDER BY started_at DESC LIMIT ?2"
+        )?;
+        let rows = stmt.query_map(params![capability_id, limit], |row| {
+            Ok(serde_json::json!({
+                "id": row.get::<_, String>(0)?,
+                "capability_id": row.get::<_, String>(1)?,
+                "operation_index": row.get::<_, i64>(2)?,
+                "operation_name": row.get::<_, String>(3)?,
+                "status": row.get::<_, String>(4)?,
+                "exit_code": row.get::<_, Option<i64>>(5)?,
+                "duration_ms": row.get::<_, Option<i64>>(6)?,
+                "parse_assets": row.get::<_, i64>(7)?,
+                "parse_findings": row.get::<_, i64>(8)?,
+                "parse_unparsed": row.get::<_, i64>(9)?,
+                "started_at": row.get::<_, String>(10)?,
+                "stage": row.get::<_, Option<String>>(11)?.unwrap_or_default(),
+                "failure_reason": row.get::<_, Option<String>>(12)?.unwrap_or_default(),
             }))
         })?;
         let mut out = Vec::new();
@@ -77,12 +112,19 @@ impl Storage {
     pub fn get_run(&self, id: &str) -> Result<Option<serde_json::Value>> {
         let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
         let mut stmt = conn.prepare(
-            "SELECT id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at, inputs_json FROM runs WHERE id = ?1"
+            "SELECT id, capability_id, operation_index, operation_name, provider, command_preview, status, exit_code, stdout, stderr, duration_ms, parse_assets, parse_findings, parse_unparsed, started_at, finished_at, inputs_json, stage, failure_reason, run_dir, raw_stdout_path, raw_stderr_path, manifest_path, processed_txt_path, processed_json_path FROM runs WHERE id = ?1"
         )?;
         let mut rows = stmt.query([id])?;
         if let Some(row) = rows.next()? {
             let inputs_json: Option<String> = row.get(16).ok();
             let inputs: serde_json::Value = inputs_json.as_deref().and_then(|s| serde_json::from_str(s).ok()).unwrap_or(serde_json::json!({}));
+            let run_dir: String = row.get::<_, Option<String>>(19)?.unwrap_or_default();
+            let raw_stdout_path: String = row.get::<_, Option<String>>(20)?.unwrap_or_default();
+            let raw_stderr_path: String = row.get::<_, Option<String>>(21)?.unwrap_or_default();
+            let manifest_path: String = row.get::<_, Option<String>>(22)?.unwrap_or_default();
+            let processed_txt_path: String = row.get::<_, Option<String>>(23)?.unwrap_or_default();
+            let processed_json_path: String = row.get::<_, Option<String>>(24)?.unwrap_or_default();
+            let processed_text = std::fs::read_to_string(&processed_txt_path).unwrap_or_default();
             Ok(Some(serde_json::json!({
                 "run_id": row.get::<_, String>(0)?,
                 "capability_id": row.get::<_, String>(1)?,
@@ -99,10 +141,34 @@ impl Storage {
                 "started_at": row.get::<_, String>(14)?,
                 "finished_at": row.get::<_, String>(15)?,
                 "inputs": inputs,
+                "stage": row.get::<_, Option<String>>(17)?.unwrap_or_default(),
+                "failure_reason": row.get::<_, Option<String>>(18)?.unwrap_or_default(),
+                "artifacts": {
+                    "run_dir": run_dir,
+                    "raw_stdout": raw_stdout_path,
+                    "raw_stderr": raw_stderr_path,
+                    "manifest": manifest_path,
+                    "processed_txt": processed_txt_path,
+                    "processed_json": processed_json_path,
+                },
+                "processed_text": processed_text,
             })))
         } else {
             Ok(None)
         }
+    }
+
+    pub fn latest_run_by_capability(&self, capability_id: &str) -> Result<Option<serde_json::Value>> {
+        let conn = self.conn.lock().map_err(|_| anyhow::anyhow!("db lock poisoned"))?;
+        let mut stmt = conn.prepare("SELECT id FROM runs WHERE capability_id=?1 ORDER BY started_at DESC LIMIT 1")?;
+        let mut rows = stmt.query([capability_id])?;
+        if let Some(row) = rows.next()? {
+            let id: String = row.get(0)?;
+            drop(rows);
+            drop(stmt);
+            return self.get_run(&id);
+        }
+        Ok(None)
     }
 
     pub fn set_setting(&self, key: &str, value: &serde_json::Value) -> Result<()> {
