@@ -34,12 +34,16 @@ pub async fn run_plan_with_events(
     emit(&events, RunEvent::Status { run_id: run_id.clone(), status: "running".to_string() });
 
     let resolved = resolve_binary(&plan.binary);
-    let binary_path = match which::which(&plan.binary).or_else(|_| which::which(&resolved)) {
-        Ok(p) => p,
-        Err(_) => {
-            let msg = format!("Provider missing: {}", plan.binary);
-            emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "failed".to_string(), message: msg.clone() });
-            return Err(E84nError::ProviderMissing(plan.binary.clone()));
+    let binary_path = if let Some(p) = resolve_script_binary(&plan.binary).or_else(|| resolve_script_binary(&resolved)) {
+        p
+    } else {
+        match which::which(&plan.binary).or_else(|_| which::which(&resolved)) {
+            Ok(p) => p,
+            Err(_) => {
+                let msg = format!("Provider missing: {}", plan.binary);
+                emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "failed".to_string(), message: msg.clone() });
+                return Err(E84nError::ProviderMissing(plan.binary.clone()));
+            }
         }
     };
     tracing::debug!("run {} binary resolved: {}", run_id, binary_path.display());
@@ -200,6 +204,20 @@ fn failure_reason_for(status: &str, exit_code: i32, stderr: &str, stdout: &str) 
         }
         _ => format!("Command failed ({status}, exit {exit_code}). {}", line).trim().to_string(),
     }
+}
+
+fn resolve_script_binary(name: &str) -> Option<std::path::PathBuf> {
+    let is_script = name.ends_with(".py") || name.ends_with(".sh") || name.ends_with(".rb") || name.ends_with(".pl");
+    if !is_script { return None; }
+    let candidates = [
+        std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string()),
+        "./scripts".to_string(), "scripts".to_string(), "/app/scripts".to_string(),
+    ];
+    for base in candidates {
+        let p = std::path::PathBuf::from(&base).join(name);
+        if p.exists() { return Some(std::fs::canonicalize(&p).unwrap_or(p)); }
+    }
+    None
 }
 
 fn resolve_binary(name: &str) -> String {

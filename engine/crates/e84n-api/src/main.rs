@@ -60,6 +60,13 @@ async fn main() -> anyhow::Result<()> {
     // host mode: ensure local dirs and unpack bundled wordlists if needed
     let wl_dir = std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| format!("{}/wordlists", data_dir));
     let _ = std::fs::create_dir_all(&wl_dir);
+    // make local scripts discoverable
+    let scripts_dir = std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string());
+    if let Ok(cur) = std::env::var("PATH") {
+        if !cur.split(':').any(|p| p == scripts_dir) {
+            std::env::set_var("PATH", format!("{}:{}", scripts_dir, cur));
+        }
+    }
     let wl_empty = std::fs::read_dir(&wl_dir).map(|mut d| d.next().is_none()).unwrap_or(true);
     if wl_empty {
         for z in ["deploy/wordlists.zip", "assets/wordlists.zip"] {

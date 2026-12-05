@@ -67,6 +67,7 @@ pub fn plan_operation(
         }
         resolved = resolved.replace("{artifacts}", &artifacts_dir);
         resolved = resolve_wordlist_token(&resolved)?;
+        resolved = resolve_script_token(&resolved);
         if resolved.contains('{') && resolved.contains('}') {
             // leave unresolved marker detection simple
             if let Some(token) = extract_unresolved(&resolved) {
@@ -90,6 +91,25 @@ pub fn plan_operation(
         parser: if op.output == "json" { "json".to_string() } else { cap.parser.clone() },
         resolved_inputs,
     })
+}
+
+fn resolve_script_token(value: &str) -> String {
+    if value.contains('/') || value.contains('{') { return value.to_string(); }
+    let is_script = value.ends_with(".py") || value.ends_with(".sh") || value.ends_with(".rb") || value.ends_with(".pl");
+    if !is_script { return value.to_string(); }
+    let candidates = [
+        std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string()),
+        "./scripts".to_string(),
+        "scripts".to_string(),
+        "/app/scripts".to_string(),
+    ];
+    for base in candidates {
+        let pth = std::path::PathBuf::from(&base).join(value);
+        if pth.exists() {
+            return std::fs::canonicalize(&pth).unwrap_or(pth).to_string_lossy().to_string();
+        }
+    }
+    value.to_string()
 }
 
 fn resolve_wordlist_token(value: &str) -> Result<String> {

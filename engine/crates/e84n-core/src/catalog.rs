@@ -180,7 +180,13 @@ pub fn binary_available(name: &str) -> bool {
         "httpx-pd" => "httpx",
         _ => name,
     };
-    which::which(name).is_ok() || which::which(resolved).is_ok()
+    if which::which(name).is_ok() || which::which(resolved).is_ok() { return true; }
+    let is_script = name.ends_with(".py") || name.ends_with(".sh") || name.ends_with(".rb") || name.ends_with(".pl");
+    if !is_script { return false; }
+    for base in [std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string()), "./scripts".into(), "scripts".into()] {
+        if std::path::PathBuf::from(base).join(name).exists() { return true; }
+    }
+    false
 }
 
 fn normalize_capability(c: CapabilityRaw) -> CapabilityDetail {

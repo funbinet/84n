@@ -317,9 +317,23 @@ pub fn host_info() -> serde_json::Value {
     host_info_with_override(None)
 }
 
+fn resolve_script_path(name: &str) -> Option<String> {
+    let is_script = name.ends_with(".py") || name.ends_with(".sh") || name.ends_with(".rb") || name.ends_with(".pl");
+    if !is_script { return None; }
+    for base in [std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string()), "./scripts".into(), "scripts".into()] {
+        let p = std::path::PathBuf::from(base).join(name);
+        if p.exists() { return Some(p.to_string_lossy().to_string()); }
+    }
+    None
+}
+
 pub fn provider_status(name: &str) -> serde_json::Value {
     let resolved = resolve_binary(name);
-    let path = which::which(name).ok().or_else(|| which::which(&resolved).ok()).map(|p| p.to_string_lossy().to_string());
+    let path = which::which(name).ok()
+        .or_else(|| which::which(&resolved).ok())
+        .map(|p| p.to_string_lossy().to_string())
+        .or_else(|| resolve_script_path(name))
+        .or_else(|| resolve_script_path(&resolved));
     let host = host_info();
     json!({
         "name": name,
