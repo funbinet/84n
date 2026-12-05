@@ -111,6 +111,22 @@ pub struct ParseOutcome {
     pub unparsed_count: u32,
 }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct RunArtifacts {
+    #[serde(default)]
+    pub run_dir: String,
+    #[serde(default)]
+    pub raw_stdout: String,
+    #[serde(default)]
+    pub raw_stderr: String,
+    #[serde(default)]
+    pub manifest: String,
+    #[serde(default)]
+    pub processed_txt: String,
+    #[serde(default)]
+    pub processed_json: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RunResult {
     pub run_id: String,
@@ -130,6 +146,12 @@ pub struct RunResult {
     pub parse_stats: ParseStats,
     pub started_at: String,
     pub finished_at: String,
+    #[serde(default)]
+    pub stage: String,
+    #[serde(default)]
+    pub failure_reason: String,
+    #[serde(default)]
+    pub artifacts: RunArtifacts,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

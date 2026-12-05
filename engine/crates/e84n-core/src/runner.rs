@@ -106,6 +106,7 @@ pub async fn run_plan_with_events(
     emit(&events, RunEvent::Parsed { run_id: run_id.clone(), assets: parse_stats.assets, findings: parse_stats.findings, unparsed: parse_stats.unparsed });
     emit(&events, RunEvent::Completed { run_id: run_id.clone(), exit_code, status: status.clone(), duration_ms });
 
+    let failure_reason = if status == "ok" || status == "findings-present" { String::new() } else { stderr.lines().next().unwrap_or(status.as_str()).to_string() };
     Ok(RunResult {
         run_id,
         capability_id: plan.capability_id.clone(),
@@ -115,7 +116,7 @@ pub async fn run_plan_with_events(
         command_preview: plan.command_preview.clone(),
         inputs: plan.resolved_inputs.clone(),
         exit_code,
-        status,
+        status: status.clone(),
         stdout,
         stderr,
         duration_ms,
@@ -123,6 +124,9 @@ pub async fn run_plan_with_events(
         parse_stats,
         started_at: started.to_rfc3339(),
         finished_at: finished.to_rfc3339(),
+        stage: if status == "ok" || status == "findings-present" { "complete".to_string() } else { "failed".to_string() },
+        failure_reason,
+        artifacts: crate::model::RunArtifacts::default(),
     })
 }
 

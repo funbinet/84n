@@ -64,6 +64,9 @@ impl JobManager {
             parse_stats: e84n_core::model::ParseStats::default(),
             started_at: now.clone(),
             finished_at: now,
+            stage: "prepare".to_string(),
+            failure_reason: String::new(),
+            artifacts: e84n_core::model::RunArtifacts::default(),
         };
         let _ = self.inner.storage.insert_run(&running);
         self.inner.results.write().await.insert(temp_id.clone(), running);
@@ -131,6 +134,9 @@ impl JobManager {
                         parse_stats: e84n_core::model::ParseStats::default(),
                         started_at: now.clone(),
                         finished_at: now,
+                        stage: "failed".to_string(),
+                        failure_reason: e.to_string(),
+                        artifacts: e84n_core::model::RunArtifacts::default(),
                     };
                     if let Err(db_err) = mgr.inner.storage.insert_run(&result) {
                         tracing::error!("failed to persist failed run {}: {}", run_id2, db_err);
