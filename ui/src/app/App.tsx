@@ -6,6 +6,7 @@ import { CapabilityWorkspace } from "../screens/CapabilityWorkspace";
 import { Reports } from "../screens/Reports";
 import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
+import { RunDetail } from "../screens/RunDetail";
 import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, iconForCapability } from "../components/Icons";
 
 type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs" | "run";
@@ -233,11 +234,15 @@ export function App() {
 
         <main className="main">
           {screen === "dashboard" && <Dashboard onOpenCapability={openCapability} />}
-          {screen === "capability" && selectedCap && <CapabilityWorkspace capabilityId={selectedCap} />}
+          {screen === "capability" && selectedCap && <CapabilityWorkspace capabilityId={selectedCap} onOpenRun={(id) => { setSelectedRunId(id); setRunOrigin({ type: "capability", capabilityId: selectedCap }); setScreen("run"); }} />}
           {screen === "capability" && !selectedCap && <div className="panel"><p className="muted">SELECT A CAPABILITY FROM THE SIDEBAR.</p></div>}
           {screen === "reports" && <Reports />}
           {screen === "providers" && <Providers />}
-          {screen === "jobs" && <Jobs onOpenCapability={openCapability} />}
+          {screen === "jobs" && <Jobs onOpenCapability={openCapability} onOpenRun={(id) => { setSelectedRunId(id); setRunOrigin({ type: "jobs" }); setScreen("run"); }} />}
+          {screen === "run" && selectedRunId && <RunDetail runId={selectedRunId} originLabel={runOrigin?.type === "capability" ? `FROM CAPABILITY ${runOrigin.capabilityId}` : "FROM LOGS"} onBack={() => {
+            if (runOrigin?.type === "capability") { setSelectedCap(runOrigin.capabilityId); setScreen("capability"); }
+            else { setScreen("jobs"); }
+          }} />}
         </main>
       </div>
     </div>
