@@ -29774,12 +29774,12 @@ timeout = 180
 binary = 'nikto'
 [[capability.provider.operation]]
 name = 'Baseline Scan'
-args = ['-h', '{target}']
+args = ['-h', '{target}', '-maxtime', '300']
 output = 'lines'
 network = true
 stage = 2
 probe = true
-timeout = 300
+timeout = 360
 [[capability.provider]]
 binary = 'whatweb'
 [[capability.provider.operation]]
@@ -29793,7 +29793,7 @@ timeout = 60
 binary = 'wpscan'
 [[capability.provider.operation]]
 name = 'WordPress Enum'
-args = ['--url', '{target}', '--enumerate', 'vp,vt', '--random-user-agent']
+args = ['--url', '{target}', '--enumerate', 'vp,vt', '--random-user-agent', '--no-update']
 output = 'lines'
 network = true
 stage = 2
@@ -30202,6 +30202,20 @@ network = false
 stage = 2
 probe = true
 timeout = 30
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Network Quick Sweep Chain'
+args = ['scripts/ctf/ctf_network_quick.py', '{target}']
+output = 'lines'
+network = true
+stage = 1
+probe = false
+timeout = 420
+inputs = [
+  { key = 'target', type = 'target', required = true, help = 'Target host/IP' },
+]
 [[capability]]
 id = 'ctf.active-directory'
 schema = 2
