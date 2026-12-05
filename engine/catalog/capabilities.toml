@@ -30443,6 +30443,20 @@ network = false
 stage = 2
 probe = true
 timeout = 60
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'AD Quick Check Chain'
+args = ['scripts/ctf/ctf_ad_quick.py', '{target}']
+output = 'lines'
+network = true
+stage = 1
+probe = false
+timeout = 240
+inputs = [
+  { key = 'target', type = 'target', required = true, help = 'Domain controller / target host' },
+]
 [[capability]]
 id = 'ctf.mobile-app-security'
 schema = 2
@@ -30681,6 +30695,20 @@ network = false
 stage = 2
 probe = true
 timeout = 60
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Mobile APK Triage Chain'
+args = ['scripts/ctf/ctf_mobile_triage.py', '{apk_file}']
+output = 'lines'
+network = false
+stage = 1
+probe = false
+timeout = 300
+inputs = [
+  { key = 'apk_file', type = 'file', required = true, help = 'APK file to triage' },
+]
 [[capability]]
 id = 'ctf.cloud-security'
 schema = 2
@@ -30882,6 +30910,17 @@ network = false
 stage = 2
 probe = true
 timeout = 60
+
+[[capability.provider]]
+binary = 'python3'
+[[capability.provider.operation]]
+name = 'Cloud Quick Check Chain'
+args = ['scripts/ctf/ctf_cloud_quick.py']
+output = 'lines'
+network = true
+stage = 1
+probe = false
+timeout = 180
 [[capability]]
 id = 'ctf.reverse-engineering'
 schema = 2
