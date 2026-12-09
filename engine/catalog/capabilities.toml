@@ -235,796 +235,154 @@ id = 'recon.email-harvesting'
 schema = 3
 phase = 'recon'
 label = 'EMAIL HARVESTING'
-summary = 'Collect email addresses tied to a domain from public sources'
-risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+summary = 'Harvest emails/usernames from public sources with provenance and dedupe.'
+risk = 'R1'
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
   { key = 'domain', type = 'domain', required = true },
-  { key = 'limit', type = 'integer', required = false, default = '200' },
+  { key = 'limit', type = 'text', required = false, default = '200', help = 'max results' },
 ]
-[[capability.provider]]
-binary = 'theharvester'
-[[capability.provider.operation]]
-name = 'Bing Harvest'
-args = ['-d', '{domain}', '-b', 'duckduckgo', '-l', '{limit}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/bing-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Certificate Harvest'
-args = ['-d', '{domain}', '-b', 'crtsh', '-l', '{limit}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/certificate-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Yahoo Harvest'
-args = ['-d', '{domain}', '-b', 'yahoo', '-l', '{limit}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/yahoo-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Baidu Harvest'
-args = ['-d', '{domain}', '-b', 'baidu', '-l', '{limit}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/baidu-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'All Source Harvest'
-args = ['-d', '{domain}', '-b', 'all', '-l', '{limit}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/all-source-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:emails.txt']
 
 [[capability.provider]]
-binary = 'theharvester'
-[[capability.provider]]
-binary = 'dig'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Mail Exchange'
-args = ['+short', '{domain}', 'MX']
+name = 'Harvest Emails'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_email; out={artifacts}/emails.txt; : > $out; if command -v theHarvester >/dev/null 2>&1; then theHarvester -d {domain} -b all -l {limit} 2>/dev/null | grep -Eo '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}' >> $out || true; fi; curl -s --max-time 30 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | grep -Eo '[A-Za-z0-9._%+-]+@{domain}' >> $out || true; sort -u $out -o $out; cat $out"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_email-harvesting/mail-exchange.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'TXT SPF Records'
-args = ['+short', '{domain}', 'TXT']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/txt-spf-records.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'MX Lookup'
-args = ['-t', 'mx', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/mx-lookup.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsrecon'
-[[capability.provider.operation]]
-name = 'Mail Record Enum'
-args = ['-d', '{domain}', '-t', 'std']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/mail-record-enum.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'CRTSH Email Dump'
-args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/crtsh-email-dump.json'
+out_file = '{artifacts}/emails.txt'
 timeout_class = 'long'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Whois API Pull'
-args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/whois-api-pull.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
-[[capability.provider.operation]]
-name = 'Mail Server Sweep'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-mx', '-resp', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/mail-server-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider.operation]]
-name = 'Registrant Mail Pull'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_email-harvesting/registrant-mail-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:emails.txt']
 [[capability]]
 id = 'recon.whois-intelligence'
 schema = 3
 phase = 'recon'
 label = 'WHOIS INTELLIGENCE'
-summary = 'Registrant, registrar, nameserver and ownership records'
-risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+summary = 'Collect WHOIS/RDAP ownership and registration evidence.'
+risk = 'R1'
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
   { key = 'domain', type = 'domain', required = true },
 ]
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider.operation]]
-name = 'Registrant Lookup'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/registrant-lookup.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'IANA Root Query'
-args = ['-h', 'whois.iana.org', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/iana-root-query.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Raw No Recode'
-args = ['-H', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/raw-no-recode.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:whois.txt','artifact:rdap.json']
 
 [[capability.provider]]
-binary = 'whois'
-[[capability.provider]]
-binary = 'dnsrecon'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Active Intel'
-args = ['-d', '{domain}', '-t', 'std']
+name = 'WHOIS Lookup'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_whois; whois {domain} 2>/dev/null | tee {artifacts}/whois.txt >/dev/null || true; curl -sL --max-time 30 https://rdap.org/domain/{domain} 2>/dev/null > {artifacts}/rdap.json || true; echo 'whois_ok'; cat {artifacts}/whois.txt | sed -n '1,120p'"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_whois-intelligence/active-intel.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'RDAP Registration'
-args = ['--max-time', '30', '-s', 'https://rdap.org/domain/{domain}']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/rdap-registration.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'RDAP Registrar Trace'
-args = ['--max-time', '30', '-sL', 'https://rdap.org/domain/{domain}']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/rdap-registrar-trace.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'NS Ownership'
-args = ['+short', '{domain}', 'NS']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/ns-ownership.txt'
+out_file = '{artifacts}/whois.txt'
 timeout_class = 'short'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'SOA Admin'
-args = ['+short', '{domain}', 'SOA']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/soa-admin.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Reverse NS PTR'
-args = ['+short', '-x', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/reverse-ns-ptr.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsrecon'
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'TXT Ownership Tags'
-args = ['-t', 'txt', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/txt-ownership-tags.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
-[[capability.provider.operation]]
-name = 'NS Response Cards'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-ns', '-resp', '-json']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/ns-response-cards.json'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'theharvester'
-[[capability.provider.operation]]
-name = 'Registrant Source Pull'
-args = ['-d', '{domain}', '-b', 'linkedin', '-l', '100']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/registrant-source-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'Whois API Pull'
-args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_whois-intelligence/whois-api-pull.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:whois.txt','artifact:rdap.json']
 [[capability]]
 id = 'recon.certificate-intel'
 schema = 3
 phase = 'recon'
 label = 'CERTIFICATE INTEL'
-summary = 'Certificate transparency harvesting and live TLS certificate metadata'
-risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+summary = 'Collect certificate SANs and TLS metadata for the target.'
+risk = 'R1'
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = true
-shell_escape = true
 inputs = [
   { key = 'domain', type = 'domain', required = true },
-  { key = 'port', type = 'port', required = false, default = '443' },
+  { key = 'port', type = 'port', required = false, default = '443', help = 'TLS port' },
 ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:certs.json','artifact:san.txt']
+
 [[capability.provider]]
-binary = 'tlsx'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'SAN Collection'
-args = ['-u', '{domain}', '-san', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/san-collection.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Expiry Audit'
-args = ['-u', '{domain}', '-expired', '-mismatched', '-self-signed', '-revoked', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/expiry-audit.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'JSON Cert Dump'
-args = ['-u', '{domain}', '-san', '-json', '-silent']
+name = 'Certificate Intel'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_cert; curl -s --max-time 30 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null > {artifacts}/recon_cert/crtsh.json || true; python3 -c \"import json,sys,os\\np='{artifacts}/recon_cert/crtsh.json'\\ns=set()\\nif os.path.exists(p):\\n try:\\n  d=json.load(open(p))\\n  [s.update(str(x.get('name_value','')).split('\\\\n')) for x in d]\\n except Exception: pass\\nopen('{artifacts}/san.txt','w').write('\\\\n'.join(sorted(x.strip().lower() for x in s if x.strip()))+'\\\\n' if s else '')\\nprint(len(s))\" > {artifacts}/recon_cert/san_count.txt; echo | openssl s_client -servername {domain} -connect {domain}:{port} -brief 2>/dev/null | tee {artifacts}/recon_cert/tls.txt >/dev/null || true; python3 -c \"import json,os; san=[l.strip() for l in open('{artifacts}/san.txt').read().splitlines() if l.strip()] if os.path.exists('{artifacts}/san.txt') else []; print(json.dumps({'domain':'{domain}','san_count':len(san),'san':san[:500]}))\" > {artifacts}/certs.json; cat {artifacts}/certs.json"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_certificate-intel/json-cert-dump.json'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'TLS Versions Probe'
-args = ['-u', '{domain}', '-tls-version', '-cipher', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/tls-versions-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'openssl'
-[[capability.provider.operation]]
-name = 'Certificate Text'
-args = ['s_client', '-connect', '{domain}:{port}', '-servername', '{domain}', '-showcerts']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/certificate-text.txt'
+out_file = '{artifacts}/certs.json'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Cipher Brief'
-args = ['s_client', '-connect', '{domain}:{port}', '-servername', '{domain}', '-brief']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/cipher-brief.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Legacy TLS Probe'
-args = ['s_client', '-connect', '{domain}:{port}', '-servername', '{domain}', '-tls1_2', '-brief']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/legacy-tls-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'sslscan'
-[[capability.provider.operation]]
-name = 'Full TLS Audit'
-args = ['{domain}:{port}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/full-tls-audit.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'XML TLS Audit'
-args = ['--xml={artifacts}/sslscan_{domain}.xml', '{domain}:{port}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/xml-tls-audit.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'ctfr'
-[[capability.provider.operation]]
-name = 'CT Subdomains'
-args = ['-d', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/ct-subdomains.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'CRTSH Full Dump'
-args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/crtsh-full-dump.json'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'CT Log TXT Check'
-args = ['+short', '{domain}', 'TXT']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/ct-log-txt-check.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'Cert Host Verify'
-args = ['-t', 'a', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/cert-host-verify.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nmap'
-[[capability.provider.operation]]
-name = 'TLS Service Script'
-args = ['--script', 'ssl-cert', '-p', '{port}', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/tls-service-script.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Cipher Enum Script'
-args = ['--script', 'ssl-enum-ciphers', '-p', '{port}', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/cipher-enum-script.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'JARM Fingerprint'
-args = ['-u', '{domain}', '-jarm', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_certificate-intel/jarm-fingerprint.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'domain'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:certs.json','artifact:san.txt']
 [[capability]]
 id = 'recon.asn-mapping'
 schema = 3
 phase = 'recon'
 label = 'ASN MAPPING'
-summary = 'Map domains and organisations to autonomous systems and prefixes'
-risk = 'R0'
+summary = 'Map domain/IP/org to ASN and prefix evidence.'
+risk = 'R1'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
   { key = 'domain', type = 'domain', required = true },
-  { key = 'org', type = 'text', required = false },
-  { key = 'cidr', type = 'ip/cidr', required = false },
-  { key = 'ip', type = 'target', required = false },
+  { key = 'org', type = 'text', required = false, default = '', help = 'Organization name' },
+  { key = 'cidr', type = 'cidr', required = false, default = '', help = 'CIDR prefix' },
+  { key = 'ip', type = 'ip', required = false, default = '', help = 'IP address' },
 ]
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'Domain CIDRs'
-args = ['+short', 'TXT', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/domain-cidrs.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider]]
-binary = 'mapcidr'
-[[capability.provider.operation]]
-name = 'Org CIDRs'
-args = ['-cidr', '{cidr}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/org-cidrs.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:asn.json']
 
 [[capability.provider]]
-binary = 'host'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Domain ASN Resolvers'
-args = ['-t', 'ns', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/domain-asn-resolvers.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'mapcidr'
-[[capability.provider.operation]]
-name = 'Org Assets'
-args = ['-cidr', '{cidr}', '-s', '{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/org-assets.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider.operation]]
-name = 'Org Whois'
-args = ['{org}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/org-whois.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'mapcidr'
-[[capability.provider.operation]]
-name = 'CIDR Expansion'
-args = ['-cidr', '{cidr}', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/cidr-expansion.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'A Record Anchors'
-args = ['+short', '{domain}', 'A']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/a-record-anchors.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
-[[capability.provider.operation]]
-name = 'A Record Sweep'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-a', '-resp', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/a-record-sweep.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nmap'
-[[capability.provider.operation]]
-name = 'ASN Script Probe'
-args = ['--script', 'asn-query', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/asn-script-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'Address Resolve'
-args = ['-t', 'a', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/address-resolve.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'IP Context Fetch'
-args = ['--max-time', '30', '-s', 'https://ipinfo.io/json']
+name = 'ASN Map'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_asn; d='{domain}'; ip='{ip}'; org='{org}'; cidr='{cidr}'; : > {artifacts}/recon_asn/asn.txt; if command -v asnmap >/dev/null 2>&1; then asnmap -d \"$d\" -silent 2>/dev/null >> {artifacts}/recon_asn/asn.txt || true; fi; [ -n \"$ip\" ] && whois \"$ip\" 2>/dev/null | grep -Ei 'origin|AS|CIDR|OrgName|netname' >> {artifacts}/recon_asn/asn.txt || true; [ -n \"$cidr\" ] && whois \"$cidr\" 2>/dev/null | grep -Ei 'origin|AS|CIDR|OrgName|netname' >> {artifacts}/recon_asn/asn.txt || true; [ -n \"$org\" ] && echo \"org=$org\" >> {artifacts}/recon_asn/asn.txt; sort -u {artifacts}/recon_asn/asn.txt -o {artifacts}/recon_asn/asn.txt; python3 -c \"import json,os; lines=[l.strip() for l in open('{artifacts}/recon_asn/asn.txt').read().splitlines() if l.strip()] if os.path.exists('{artifacts}/recon_asn/asn.txt') else []; print(json.dumps({'domain':'$d','entries':lines}))\" > {artifacts}/asn.json; cat {artifacts}/asn.json"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_asn-mapping/ip-context-fetch.json'
+out_file = '{artifacts}/asn.json'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'BGP Origin Lookup'
-args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/bgp-origin-lookup.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'traceroute'
-[[capability.provider.operation]]
-name = 'AS Path Trace'
-args = ['-n', '-w', '2', '-q', '1', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/as-path-trace.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'ping'
-[[capability.provider.operation]]
-name = 'Edge Reach Probe'
-args = ['-c', '3', '-W', '2', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_asn-mapping/edge-reach-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'domain'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:asn.json']
 [[capability]]
 id = 'recon.cloud-exposure'
 schema = 3
