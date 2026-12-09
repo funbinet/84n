@@ -388,1013 +388,188 @@ id = 'recon.cloud-exposure'
 schema = 3
 phase = 'recon'
 label = 'CLOUD EXPOSURE'
-summary = 'Enumerate public cloud storage and hosting assets of a domain'
+summary = 'Enumerate cloud storage/bucket exposure candidates for a domain/keyword.'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
+parser = 'json'
+timeout = 1800
 opsec_safe = true
-native = true
-shell_escape = false
 inputs = [
   { key = 'domain', type = 'domain', required = true },
-  { key = 'keyword', type = 'text', required = false },
+  { key = 'keyword', type = 'text', required = false, default = '', help = 'Optional keyword' },
 ]
-[[capability.provider]]
-binary = 'cloud-enum'
-[[capability.provider.operation]]
-name = 'Multi Cloud Enum'
-args = ['-k', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/multi-cloud-enum.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Keyword Enum'
-args = ['-k', '{keyword}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/keyword-enum.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:buckets.json']
 
 [[capability.provider]]
-binary = 'cloudbrute'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Bucket Brute'
-args = ['-d', '{domain}', '-k', '{keyword}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/bucket-brute.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'All Provider Brute'
-args = ['-d', '{domain}', '-k', '{keyword}', '-m', 'all']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/all-provider-brute.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'aws'
-[[capability.provider.operation]]
-name = 'Bucket Listing'
-args = ['s3', 'ls', 's3://{keyword}', '--no-sign-request']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/bucket-listing.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Object Listing'
-args = ['s3api', 'list-objects-v2', '--bucket', '{keyword}', '--no-sign-request']
+name = 'Cloud Exposure Enum'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_cloud; kw='{keyword}'; [ -z \"$kw\" ] && kw=$(echo {domain} | cut -d. -f1); out={artifacts}/buckets.json; : > {artifacts}/recon_cloud/cloud_enum.txt; if command -v cloud_enum >/dev/null 2>&1; then cloud_enum -k \"$kw\" -qs 2>/dev/null | tee {artifacts}/recon_cloud/cloud_enum.txt >/dev/null || true; fi; python3 -c \"import json,os; p='{artifacts}/recon_cloud/cloud_enum.txt'; lines=[l.strip() for l in open(p).read().splitlines() if l.strip()] if os.path.exists(p) else []; print(json.dumps({'keyword':'$kw','hits':lines[:500],'count':len(lines)}))\" > $out; cat $out"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_cloud-exposure/object-listing.json'
-timeout_class = 'normal'
-runner = 'argv'
+out_file = '{artifacts}/buckets.json'
+timeout_class = 'long'
 post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'gsutil'
-[[capability.provider.operation]]
-name = 'GCS Bucket List'
-args = ['ls', 'gs://{keyword}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/gcs-bucket-list.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'S3 Endpoint Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.s3.amazonaws.com']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/s3-endpoint-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Azure Blob Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.blob.core.windows.net']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/azure-blob-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'GCS Bucket Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.storage.googleapis.com']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/gcs-bucket-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'DO Space Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.nyc3.digitaloceanspaces.com']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/do-space-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'Cloud CNAME Check'
-args = ['+short', '{domain}', 'CNAME']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/cloud-cname-check.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
-[[capability.provider.operation]]
-name = 'Cloud Target CNAME'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-cname', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/cloud-target-cname.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Cloud CDN Detect'
-args = ['-u', 'https://{domain}', '-cdn', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/cloud-cdn-detect.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Bucket Web Probe'
-args = ['-u', 'https://{keyword}.s3.amazonaws.com', '-sc', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/bucket-web-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nuclei'
-[[capability.provider.operation]]
-name = 'Cloud Exposure Templates'
-args = ['-u', '{domain}', '-tags', 'cloud,s3,azure,gcp', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_cloud-exposure/cloud-exposure-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'keyword'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:buckets.json']
 [[capability]]
 id = 'recon.username-discovery'
 schema = 3
 phase = 'recon'
 label = 'USERNAME DISCOVERY'
-summary = 'Locate accounts carrying a target username across platforms'
+summary = 'Discover username presence across public sources for a target handle.'
 risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
+parser = 'json'
+timeout = 1800
 opsec_safe = true
-native = false
-shell_escape = false
 inputs = [
-  { key = 'username', type = 'username', required = true },
+  { key = 'username', type = 'text', required = true },
 ]
-[[capability.provider]]
-binary = 'sherlock'
-[[capability.provider.operation]]
-name = 'Social Hunt'
-args = ['{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/social-hunt.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Timeout Hunt'
-args = ['--timeout', '10', '{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/timeout-hunt.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Print Found Only'
-args = ['--print-found', '{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/print-found-only.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:usernames.json']
 
 [[capability.provider]]
-binary = 'maigret'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'JSON Report'
-args = ['--json', 'simple', '{username}']
+name = 'Username Discovery'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_username; u='{username}'; out={artifacts}/usernames.json; : > {artifacts}/recon_username/mentions.txt; if command -v sherlock >/dev/null 2>&1; then sherlock \"$u\" --print-found --no-color 2>/dev/null | tee -a {artifacts}/recon_username/mentions.txt >/dev/null || true; fi; python3 -c \"import json,os; p='{artifacts}/recon_username/mentions.txt'; lines=[l.strip() for l in open(p).read().splitlines() if l.strip()] if os.path.exists(p) else []; print(json.dumps({'username':'$u','hits':lines[:500],'count':len(lines)}))\" > $out; cat $out"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_username-discovery/json-report.json'
-timeout_class = 'normal'
-runner = 'argv'
+out_file = '{artifacts}/usernames.json'
+timeout_class = 'long'
 post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'socialscan'
-[[capability.provider.operation]]
-name = 'Verbose Check'
-args = ['--verbose', '{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/verbose-check.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'blackbird'
-[[capability.provider.operation]]
-name = 'Fast Hunt'
-args = ['--username', '{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/fast-hunt.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Verbose Hunt'
-args = ['--username', '{username}', '--verbose']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/verbose-hunt.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'Github Profile Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://github.com/{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/github-profile-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Twitter Profile Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://x.com/{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/twitter-profile-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Reddit Profile Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://www.reddit.com/user/{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/reddit-profile-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Gitlab Profile Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://gitlab.com/{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/gitlab-profile-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Pages Profile Probe'
-args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{username}.github.io']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/pages-profile-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Pages Live Probe'
-args = ['-u', 'https://{username}.github.io', '-sc', '-title', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/pages-live-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider.operation]]
-name = 'Handle Domain Probe'
-args = ['+short', '{username}.com', 'A']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/handle-domain-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'username'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:usernames.json']
 [[capability]]
 id = 'recon.tech-fingerprint'
 schema = 3
 phase = 'recon'
 label = 'TECH FINGERPRINT'
-summary = 'Fingerprint web technologies, frameworks and WAF presence'
+summary = 'Fingerprint web technologies, headers, and TLS hints for a URL.'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
+parser = 'json'
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = true
-shell_escape = false
 inputs = [
   { key = 'url', type = 'url', required = true },
 ]
-[[capability.provider]]
-binary = 'whatweb'
-[[capability.provider.operation]]
-name = 'Aggressive Fingerprint'
-args = ['-a', '3', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/aggressive-fingerprint.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Stealth Fingerprint'
-args = ['-a', '1', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/stealth-fingerprint.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Plugin Verbose'
-args = ['-a', '3', '-v', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/plugin-verbose.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:tech.json']
 
 [[capability.provider]]
-binary = 'webanalyze'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Wappalyzer Scan'
-args = ['-host', '{url}', '-crawl', '2', '-output', 'json', '-apps', '/usr/share/webanalyze/technologies.json']
+name = 'Tech Fingerprint'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_tech; url='{url}'; hdr={artifacts}/recon_tech/headers.txt; : > $hdr; curl -sSI --max-time 20 \"$url\" 2>/dev/null | tee $hdr >/dev/null || true; body={artifacts}/recon_tech/body.html; curl -sL --max-time 20 \"$url\" 2>/dev/null | head -c 200000 > $body || true; what={artifacts}/recon_tech/whatweb.json; if command -v whatweb >/dev/null 2>&1; then whatweb -a 3 --log-json=$what \"$url\" 2>/dev/null || true; fi; python3 -c \"import json,os,re; hdr=open('$hdr').read() if os.path.exists('$hdr') else ''; body=open('$body',errors='ignore').read() if os.path.exists('$body') else ''; tech=[];\\nfor k in ['server','x-powered-by','x-aspnet-version','x-generator']:\\n m=re.search(r'(?im)^'+k+':\\s*(.+)$',hdr); \\n if m: tech.append({k:m.group(1).strip()})\\nprint(json.dumps({'url':'$url','headers':hdr.splitlines()[:80],'tech':tech,'whatweb_exists':os.path.exists('$what')}))\" > {artifacts}/tech.json; cat {artifacts}/tech.json"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_tech-fingerprint/wappalyzer-scan.json'
+out_file = '{artifacts}/tech.json'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'wafw00f'
-[[capability.provider.operation]]
-name = 'WAF Detection'
-args = ['{url}', '-a']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/waf-detection.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Verbose WAF Probe'
-args = ['{url}', '-v']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/verbose-waf-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Technology Probe'
-args = ['-u', '{url}', '-tech-detect', '-title', '-server', '-silent', '-nc', '-json']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/technology-probe.json'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Header Harvest'
-args = ['-u', '{url}', '-silent', '-nc', '-rt', '-csp-probe']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/header-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'CDN And WAF Probe'
-args = ['-u', '{url}', '-cdn', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/cdn-and-waf-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nuclei'
-[[capability.provider.operation]]
-name = 'Tech Detection Templates'
-args = ['-u', '{url}', '-tags', 'tech', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/tech-detection-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'Server Header Grab'
-args = ['--max-time', '30', '-skI', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/server-header-grab.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'HTTP1 Fallback Grab'
-args = ['--max-time', '30', '-skI', '--http1.1', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/http1-fallback-grab.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nmap'
-[[capability.provider.operation]]
-name = 'HTTP Version Script'
-args = ['--script', 'http-headers', '-p', '80,443', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/http-version-script.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'WAF Detect Script'
-args = ['--script', 'http-waf-detect', '-p', '80,443', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/waf-detect-script.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'gospider'
-[[capability.provider.operation]]
-name = 'Tech Comments Sweep'
-args = ['-s', '{url}', '-d', '1', '-c', '5', '--other-source']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/tech-comments-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'katana'
-[[capability.provider.operation]]
-name = 'Framework Asset Sweep'
-args = ['-u', '{url}', '-d', '1', '-kf', 'all', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_tech-fingerprint/framework-asset-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'url'
+depth = 'passive'
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:tech.json']
 [[capability]]
 id = 'recon.web-crawling'
 schema = 3
 phase = 'recon'
 label = 'WEB CRAWLING'
-summary = 'Crawl a target and extract linked endpoints and resources'
+summary = 'Crawl live target to harvest URLs and endpoints.'
 risk = 'R1'
 noise = 'medium'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
-opsec_safe = false
-native = false
-shell_escape = false
+timeout = 1800
+opsec_safe = true
 inputs = [
   { key = 'url', type = 'url', required = true },
-  { key = 'depth', type = 'integer', required = false, default = '3' },
+  { key = 'depth', type = 'text', required = false, default = '2', help = 'crawl depth' },
 ]
-[[capability.provider]]
-binary = 'katana'
-[[capability.provider.operation]]
-name = 'Standard Crawl'
-args = ['-u', '{url}', '-d', '{depth}', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/standard-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'JS Aware Crawl'
-args = ['-u', '{url}', '-d', '{depth}', '-jc', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/js-aware-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Known Files Crawl'
-args = ['-u', '{url}', '-d', '{depth}', '-kf', 'all', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/known-files-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Form Fill Crawl'
-args = ['-u', '{url}', '-d', '{depth}', '-aff', '-xhr', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/form-fill-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:urls.txt']
 
 [[capability.provider]]
-binary = 'gospider'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Fast Spider'
-args = ['-s', '{url}', '-d', '{depth}', '-c', '10']
+name = 'Crawl URLs'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_crawl; out={artifacts}/urls.txt; : > $out; if command -v katana >/dev/null 2>&1; then katana -u {url} -d {depth} -silent 2>/dev/null >> $out || true; fi; if command -v gau >/dev/null 2>&1; then printf '{url}\\n' | gau --threads 5 2>/dev/null >> $out || true; fi; curl -sL --max-time 20 {url} 2>/dev/null | grep -Eo 'https?://[^\"'\\'' <>]+' >> $out || true; sort -u $out -o $out; cat $out"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_web-crawling/fast-spider.txt'
+out_file = '{artifacts}/urls.txt'
 timeout_class = 'long'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Robots Sitemap Spider'
-args = ['-s', '{url}', '-d', '{depth}', '-c', '10', '--robots', '--sitemap']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/robots-sitemap-spider.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'JS And Subs Spider'
-args = ['-s', '{url}', '-d', '{depth}', '-c', '10', '--js', '--subs']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/js-and-subs-spider.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'hakrawler'
-[[capability.provider.operation]]
-name = 'Endpoint Crawl'
-args = ['-d', '{depth}', '-subs', '-u', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/endpoint-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Insecure Crawl'
-args = ['-d', '{depth}', '-insecure', '-u', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/insecure-crawl.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'Robots Harvest'
-args = ['--max-time', '30', '-sk', '{url}/robots.txt']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/robots-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Sitemap Harvest'
-args = ['--max-time', '30', '-sk', '{url}/sitemap.xml']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/sitemap-harvest.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Security TXT Harvest'
-args = ['--max-time', '30', '-sk', '{url}/.well-known/security.txt']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/security-txt-harvest.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Link Header Probe'
-args = ['-u', '{url}', '-silent', '-nc', '-location']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/link-header-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'waybackurls'
-[[capability.provider.operation]]
-name = 'Archive Link Boost'
-args = ['{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/archive-link-boost.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'katana'
-[[capability.provider.operation]]
-name = 'Field Discovery Crawl'
-args = ['-u', '{url}', '-d', '{depth}', '-fx', '-kf', 'all', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_web-crawling/field-discovery-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:urls.txt']
 [[capability]]
 id = 'recon.archive-mining'
 schema = 3
 phase = 'recon'
 label = 'ARCHIVE MINING'
-summary = 'Mine historical URL archives for forgotten endpoints and parameters'
+summary = 'Mine historical URLs from archives for target domain.'
 risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
+timeout = 1800
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
   { key = 'domain', type = 'domain', required = true },
 ]
-[[capability.provider]]
-binary = 'waybackurls'
-[[capability.provider.operation]]
-name = 'Historical URLs'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/historical-urls.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider]]
-binary = 'gau'
-[[capability.provider.operation]]
-name = 'Aggregated URLs'
-args = ['{domain}', '--threads', '10', '--subs']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/aggregated-urls.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Filtered URLs'
-args = ['{domain}', '--blacklist', 'png,jpg,gif,css,woff']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/filtered-urls.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Single Provider Pull'
-args = ['--providers', 'wayback', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/single-provider-pull.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:archive_urls.txt']
 
 [[capability.provider]]
-binary = 'waymore'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'URL Archive Dump'
-args = ['-i', '{domain}', '-mode', 'U']
+name = 'Archive URLs'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_archive; out={artifacts}/archive_urls.txt; : > $out; if command -v gau >/dev/null 2>&1; then gau --subs {domain} 2>/dev/null >> $out || true; fi; if command -v waybackurls >/dev/null 2>&1; then printf '{domain}\\n' | waybackurls 2>/dev/null >> $out || true; fi; curl -s --max-time 30 'http://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=text&fl=original&collapse=urlkey' 2>/dev/null | head -n 5000 >> $out || true; sort -u $out -o $out; cat $out | head -n 1000"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_archive-mining/url-archive-dump.txt'
+out_file = '{artifacts}/archive_urls.txt'
 timeout_class = 'long'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Response Archive Dump'
-args = ['-i', '{domain}', '-mode', 'R']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/response-archive-dump.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'paramspider'
-[[capability.provider.operation]]
-name = 'Archived Param Crawl'
-args = ['-d', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/archived-param-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'CDX API Pull'
-args = ['--max-time', '30', '-s', 'http://web.archive.org/cdx/search/cdx?url=*.{domain}&output=text&fl=original&collapse=urlkey']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/cdx-api-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Timemap Link Pull'
-args = ['--max-time', '30', '-s', 'https://web.archive.org/web/timemap/link/{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/timemap-link-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'gospider'
-[[capability.provider.operation]]
-name = 'Archive Sitemap Mine'
-args = ['-s', 'https://web.archive.org/web/*/{domain}', '-d', '1', '-c', '5']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/archive-sitemap-mine.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'katana'
-[[capability.provider.operation]]
-name = 'Archive Endpoint Crawl'
-args = ['-u', 'https://web.archive.org/web/*/{domain}', '-d', '2', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_archive-mining/archive-endpoint-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'sort'
-[[capability.provider.operation]]
-name = 'Archive Dedupe'
-args = ['-u', 'archive_urls.txt']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_archive-mining/archive-dedupe.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'uro'
-[[capability.provider.operation]]
-name = 'Param Dedupe'
-args = ['archive_urls.txt']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_archive-mining/param-dedupe.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'anew'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:archive_urls.txt']
 [[capability]]
 id = 'recon.metadata-extraction'
 schema = 3
