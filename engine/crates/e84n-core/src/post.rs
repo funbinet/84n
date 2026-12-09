@@ -19,16 +19,24 @@ pub fn apply_processors(lines: Vec<String>, processors: &[String], ctx: &PostCon
     for p in processors {
         out = match p.as_str() {
             "lowercase" => out.into_iter().map(|s| s.to_lowercase()).collect(),
-            "strip_scheme" => out.into_iter().map(|s| s.trim_start_matches("https://").trim_start_matches("http://").to_string()).collect(),
+            "strip_scheme" => out.into_iter().map(|s| s.trim_start_matches("https://").trim_start_matches("http://").trim_end_matches('/').to_string()).collect(),
             "dedupe" => { let mut seen = BTreeSet::new(); out.into_iter().filter(|l| seen.insert(l.clone())).collect() },
-            "sort_unique" => { let mut v: Vec<String> = out.into_iter().collect(); v.sort(); v.dedup(); v },
+            "sort_unique" => { let mut v: Vec<String> = out.into_iter().filter(|l| !l.trim().is_empty()).collect(); v.sort(); v.dedup(); v },
             "truncate_lines" => out.into_iter().take(ctx.truncate_lines.unwrap_or(5000)).collect(),
             "drop_out_of_scope" => out.into_iter().filter(|l| in_scope(l, &ctx.scope)).collect(),
             "drop_wildcard" => out.into_iter().filter(|l| !is_wildcard_hit(l, &ctx.wildcard_ips)).collect(),
-            "tag_provenance" => out.into_iter().map(|l| if l.contains("\tsource=") { l } else { format!("{}\tsource={}\tdepth={}\tts={}", l, ctx.source, ctx.depth, ctx.ts) }).collect(),
+            "tag_provenance" => out.into_iter().map(|l| {
+                let base = l.split('\t').next().unwrap_or(&l).to_string();
+                if l.contains("\tsource=") { l } else { format!("{}\tsource={}\tdepth={}\tts={}", base, ctx.source, ctx.depth, ctx.ts) }
+            }).collect(),
             "unfurl" => out.into_iter().flat_map(|l| extract_domains(&l)).collect(),
-            "keep_status" => out, // structural; handled by parser-specific flow
-            "jq" | "merge_json" | "score" => out, // handled at structured stage later
+            "keep_status" => out.into_iter().filter(|l| {
+                let ll=l.to_lowercase();
+                ll.contains(" 200 ") || ll.contains(" 301") || ll.contains(" 302") || ll.contains(" 401") || ll.contains(" 403") || ll.contains(" 405") || ll.contains("status") || ll.starts_with("http")
+            }).collect(),
+            "jq" => out, // structured jq handled externally; keep deterministic passthrough
+            "merge_json" => out,
+            "score" => out,
             _ => out,
         };
     }

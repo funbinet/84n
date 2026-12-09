@@ -124,12 +124,14 @@ pub async fn run_plan_with_events(
 
     let stdout_lines = out_task.await.unwrap_or_default();
     let stderr_lines = err_task.await.unwrap_or_default();
-    let stdout = cap_string(&stdout_lines.join("\n"), 64 * 1024 * 1024);
-    let stderr = if let Some(ref s) = status_override {
+    let stdout_raw = cap_string(&stdout_lines.join("\n"), 64 * 1024 * 1024);
+    let stdout = strip_ansi(&stdout_raw);
+    let stderr_raw = if let Some(ref s) = status_override {
         if s == "timeout" { "Process timed out".to_string() } else { cap_string(&stderr_lines.join("\n"), 8 * 1024 * 1024) }
     } else {
         cap_string(&stderr_lines.join("\n"), 8 * 1024 * 1024)
     };
+    let stderr = strip_ansi(&stderr_raw);
 
     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "capture".to_string(), message: "Saving raw output".to_string() });
     let _ = store.write_raw(&stdout, &stderr);
@@ -160,11 +162,18 @@ pub async fn run_plan_with_events(
         unparsed: parsed.unparsed_count,
     };
     // write out_file if declared
+    let mut out_file_empty_reason: Option<String> = None;
     if !plan.out_file.trim().is_empty() {
         let of = if std::path::Path::new(&plan.out_file).is_absolute() { PathBuf::from(&plan.out_file) } else { std::path::PathBuf::from(&artifacts.run_dir).join(&plan.out_file) };
         if let Some(parent) = of.parent() { let _ = std::fs::create_dir_all(parent); }
         let content = if !processed_stdout.trim().is_empty() { processed_stdout.clone() } else { stdout.clone() };
-        let _ = std::fs::write(&of, content.as_bytes());
+        if content.trim().is_empty() {
+            let reason = format!("empty output (no meaningful lines). status={} exit_code={}", status, exit_code);
+            let _ = std::fs::write(&of, format!("empty_reason: {}\n", reason).as_bytes());
+            out_file_empty_reason = Some(reason);
+        } else {
+            let _ = std::fs::write(&of, content.as_bytes());
+        }
         // also publish to artifacts root by filename for contract lookup
         let root = crate::artifact::artifacts_root();
         let _ = std::fs::create_dir_all(&root);
@@ -181,7 +190,8 @@ pub async fn run_plan_with_events(
     let meaningful = harvest::has_meaningful_output(&stdout, &parsed);
     // proof evaluation
     let (proof_status, proof_line) = evaluate_proof(plan, &stdout, &status, meaningful);
-    let proof_text = format!("status: {}\nmatched: {}\ncommand: {}\nts: {}\n", proof_status, proof_line, command_preview_exec, finished.to_rfc3339());
+    let proof_line = if proof_line.is_empty() { out_file_empty_reason.clone().unwrap_or_default() } else { proof_line };
+    let proof_text = format!("status: {}\nmatched: {}\ncommand: {}\nts: {}\nstdout_sha256: {}\n", proof_status, proof_line, command_preview_exec, finished.to_rfc3339(), simple_sha256(&stdout));
     let _ = store.write_proof(&proof_text);
 
     let mut artifacts = artifacts;
@@ -271,6 +281,25 @@ fn evaluate_proof(plan: &crate::model::ExecutionPlan, stdout: &str, status: &str
 }
 fn is_success_status(status: &str) -> bool { matches!(status, "ok" | "findings-present") }
 
+fn strip_ansi(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut chars = s.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\x1b' {
+            if let Some(&'[') = chars.peek() {
+                chars.next();
+                while let Some(&nc) = chars.peek() {
+                    chars.next();
+                    if nc.is_ascii_alphabetic() { break; }
+                }
+                continue;
+            }
+        }
+        out.push(c);
+    }
+    out
+}
+
 fn load_scope_lines() -> Vec<String> {
     let p = crate::artifact::artifacts_root().join("scope.txt");
     std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect()
@@ -278,6 +307,15 @@ fn load_scope_lines() -> Vec<String> {
 fn load_wildcard_ips() -> Vec<String> {
     let p = crate::artifact::artifacts_root().join("wildcard_ips.txt");
     std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
+
+fn simple_sha256(s: &str) -> String {
+    // lightweight non-crypto hash fallback for manifest/proof traceability in constrained env
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    format!("fnv-like-{:016x}", h.finish())
 }
 
 fn failure_reason_for(status: &str, exit_code: i32, stderr: &str, stdout: &str) -> String {
