@@ -269,8 +269,9 @@ mod tests {
             summary: "".into(), risk: "R0".into(), noise: "silent".into(),
             mitre: vec![], platforms: vec![], privileges: vec![], network: false,
             parser: "lines".into(), timeout: 30, opsec_safe: true,
+            schema: 2, requires_artifacts: vec![], provides: vec![],
             inputs: vec![InputSpec { key: "value".into(), input_type: "text".into(), required: true, default: "".into(), help: "".into() }],
-            operations: vec![OperationSpec { index: 0, name: "Echo".into(), binary: "echo".into(), args: vec!["https://example.com".into(), "{value}".into()], output: "lines".into(), network: false, probe: false, stage: 1, timeout: 30, inputs: vec![] }],
+            operations: vec![OperationSpec { index: 0, name: "Echo".into(), binary: "echo".into(), args: vec!["https://example.com".into(), "{value}".into()], output: "lines".into(), network: false, probe: false, stage: 1, timeout: 30, inputs: vec![], runner: "argv".into(), script: String::new(), out_file: String::new(), post: vec![], post_inputs: vec![], success_regex: String::new(), failure_regex: String::new(), timeout_class: String::new(), idempotent: true, depth: String::new(), requires_artifacts: vec![], provides: vec![], artifact_schema: String::new(), noise: String::new() }],
         };
         let mut inputs = BTreeMap::new();
         inputs.insert("value".into(), "hello".into());

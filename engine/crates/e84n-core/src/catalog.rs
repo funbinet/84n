@@ -4,6 +4,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use crate::model::{CapabilityDetail, CapabilitySummary, InputSpec, OperationSpec, PhaseSummary, SystemInfo};
+use crate::post;
 
 #[derive(Debug, Deserialize)]
 struct CatalogFile {
@@ -38,6 +39,12 @@ struct CapabilityRaw {
     timeout: u64,
     #[serde(default)]
     opsec_safe: bool,
+    #[serde(default)]
+    schema: u32,
+    #[serde(default)]
+    requires_artifacts: Vec<String>,
+    #[serde(default)]
+    provides: Vec<String>,
     #[serde(default)]
     inputs: Vec<InputRaw>,
     #[serde(default)]
@@ -87,9 +94,40 @@ struct OperationRaw {
     timeout: u64,
     #[serde(default)]
     inputs: Vec<InputRaw>,
+    // schema 3
+    #[serde(default = "default_runner")]
+    runner: String,
+    #[serde(default)]
+    script: String,
+    #[serde(default)]
+    out_file: String,
+    #[serde(default)]
+    post: Vec<String>,
+    #[serde(default)]
+    post_inputs: Vec<String>,
+    #[serde(default)]
+    success_regex: String,
+    #[serde(default)]
+    failure_regex: String,
+    #[serde(default)]
+    timeout_class: String,
+    #[serde(default = "default_true")]
+    idempotent: bool,
+    #[serde(default)]
+    depth: String,
+    #[serde(default)]
+    requires_artifacts: Vec<String>,
+    #[serde(default)]
+    provides: Vec<String>,
+    #[serde(default)]
+    artifact_schema: String,
+    #[serde(default)]
+    noise: String,
 }
 fn default_output() -> String { "lines".to_string() }
 fn default_stage() -> i64 { 1 }
+fn default_runner() -> String { "argv".to_string() }
+fn default_true() -> bool { true }
 
 #[derive(Debug, Clone)]
 pub struct Catalog {
@@ -112,7 +150,44 @@ impl Catalog {
         for c in parsed.capability {
             capabilities.push(normalize_capability(c));
         }
-        Ok(Self { hash, capabilities })
+        let cat = Self { hash, capabilities };
+        cat.validate()?;
+        Ok(cat)
+    }
+
+    pub fn validate(&self) -> Result<()> {
+        let mut seen_cap = std::collections::BTreeSet::new();
+        for c in &self.capabilities {
+            if !seen_cap.insert(c.id.clone()) {
+                anyhow::bail!("duplicate capability id: {}", c.id);
+            }
+            let mut seen_argv: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+            for op in &c.operations {
+                let runner = op.runner.trim().to_lowercase();
+                if runner != "argv" && runner != "script" {
+                    anyhow::bail!("{} op {}: invalid runner '{}'", c.id, op.name, op.runner);
+                }
+                if !op.timeout_class.is_empty() && !matches!(op.timeout_class.as_str(), "short"|"normal"|"long"|"crawl") {
+                    anyhow::bail!("{} op {}: invalid timeout_class '{}'", c.id, op.name, op.timeout_class);
+                }
+                post::validate_processors(&op.post).map_err(|e| anyhow::anyhow!("{} op {}: {}", c.id, op.name, e))?;
+                // schema 3 enforcement for recon (new/rewritten phase): require out_file
+                if c.phase == "recon" && c.schema >= 3 && op.out_file.trim().is_empty() {
+                    anyhow::bail!("{} op {}: schema 3 recon operation missing out_file", c.id, op.name);
+                }
+                // duplicate argv check (argv mode only)
+                if runner == "argv" {
+                    let key = format!("{}\0{}", op.binary, op.args.join("\0"));
+                    if !seen_argv.insert(key) {
+                        // warn-level hard fail for schema>=3 recon; allow legacy for now
+                        if c.phase == "recon" && c.schema >= 3 {
+                            anyhow::bail!("{}: duplicate argv pair for binary '{}'", c.id, op.binary);
+                        }
+                    }
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn capabilities(&self) -> Vec<CapabilitySummary> {
@@ -221,6 +296,20 @@ fn normalize_capability(c: CapabilityRaw) -> CapabilityDetail {
                 stage: op.stage,
                 timeout: if op.timeout == 0 { c.timeout } else { op.timeout },
                 inputs: op_inputs,
+                runner: op.runner,
+                script: op.script,
+                out_file: op.out_file,
+                post: op.post,
+                post_inputs: op.post_inputs,
+                success_regex: op.success_regex,
+                failure_regex: op.failure_regex,
+                timeout_class: op.timeout_class,
+                idempotent: op.idempotent,
+                depth: op.depth,
+                requires_artifacts: op.requires_artifacts,
+                provides: op.provides,
+                artifact_schema: op.artifact_schema,
+                noise: op.noise,
             });
             index += 1;
         }
@@ -230,8 +319,13 @@ fn normalize_capability(c: CapabilityRaw) -> CapabilityDetail {
         id: c.id, phase: c.phase, label: c.label, summary: c.summary,
         risk: c.risk, noise: c.noise, mitre: c.mitre, platforms: c.platforms,
         privileges: c.privileges, network: c.network, parser: c.parser,
-        timeout: c.timeout, opsec_safe: c.opsec_safe, inputs, operations,
+        timeout: c.timeout, opsec_safe: c.opsec_safe,
+        schema: c.schema,
+        requires_artifacts: c.requires_artifacts,
+        provides: c.provides,
+        inputs, operations,
     }
+
 }
 
 fn toml_value_to_string(v: toml::Value) -> String {

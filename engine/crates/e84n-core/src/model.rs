@@ -34,20 +34,66 @@ pub struct InputSpec {
 }
 fn default_text() -> String { "text".to_string() }
 
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+pub struct PostSpec {
+    pub name: String,
+    #[serde(default)]
+    pub args: BTreeMap<String, String>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct OperationSpec {
     pub index: usize,
     pub name: String,
     pub binary: String,
+    #[serde(default)]
     pub args: Vec<String>,
+    #[serde(default = "default_output")]
     pub output: String,
+    #[serde(default)]
     pub network: bool,
+    #[serde(default)]
     pub probe: bool,
+    #[serde(default = "default_stage_i64")]
     pub stage: i64,
+    #[serde(default)]
     pub timeout: u64,
     #[serde(default)]
     pub inputs: Vec<InputSpec>,
+    // schema 3
+    #[serde(default = "default_runner")]
+    pub runner: String,
+    #[serde(default)]
+    pub script: String,
+    #[serde(default)]
+    pub out_file: String,
+    #[serde(default)]
+    pub post: Vec<String>,
+    #[serde(default)]
+    pub post_inputs: Vec<String>,
+    #[serde(default)]
+    pub success_regex: String,
+    #[serde(default)]
+    pub failure_regex: String,
+    #[serde(default)]
+    pub timeout_class: String,
+    #[serde(default = "default_true")]
+    pub idempotent: bool,
+    #[serde(default)]
+    pub depth: String,
+    #[serde(default)]
+    pub requires_artifacts: Vec<String>,
+    #[serde(default)]
+    pub provides: Vec<String>,
+    #[serde(default)]
+    pub artifact_schema: String,
+    #[serde(default)]
+    pub noise: String,
 }
+fn default_output() -> String { "lines".to_string() }
+fn default_stage_i64() -> i64 { 1 }
+fn default_runner() -> String { "argv".to_string() }
+fn default_true() -> bool { true }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CapabilityDetail {
@@ -64,6 +110,12 @@ pub struct CapabilityDetail {
     pub parser: String,
     pub timeout: u64,
     pub opsec_safe: bool,
+    #[serde(default)]
+    pub schema: u32,
+    #[serde(default)]
+    pub requires_artifacts: Vec<String>,
+    #[serde(default)]
+    pub provides: Vec<String>,
     pub inputs: Vec<InputSpec>,
     pub operations: Vec<OperationSpec>,
 }
@@ -80,6 +132,35 @@ pub struct ExecutionPlan {
     pub timeout_secs: u64,
     pub parser: String,
     pub resolved_inputs: BTreeMap<String, String>,
+    // schema 3
+    #[serde(default = "default_runner")]
+    pub runner: String,
+    #[serde(default)]
+    pub script: String,
+    #[serde(default)]
+    pub out_file: String,
+    #[serde(default)]
+    pub post: Vec<String>,
+    #[serde(default)]
+    pub post_inputs: Vec<String>,
+    #[serde(default)]
+    pub success_regex: String,
+    #[serde(default)]
+    pub failure_regex: String,
+    #[serde(default)]
+    pub timeout_class: String,
+    #[serde(default = "default_true")]
+    pub idempotent: bool,
+    #[serde(default)]
+    pub depth: String,
+    #[serde(default)]
+    pub requires_artifacts: Vec<String>,
+    #[serde(default)]
+    pub provides: Vec<String>,
+    #[serde(default)]
+    pub artifact_schema: String,
+    #[serde(default)]
+    pub noise: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

@@ -7,6 +7,7 @@ pub mod harvest;
 pub mod model;
 pub mod normalize;
 pub mod parser;
+pub mod post;
 pub mod runner;
 pub mod store;
 

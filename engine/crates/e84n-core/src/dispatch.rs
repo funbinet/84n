@@ -79,6 +79,15 @@ pub fn plan_operation(
 
     let command_preview = build_preview(&op.binary, &argv);
 
+    let timeout_secs = resolve_timeout_secs(cap.timeout, op.timeout, &op.timeout_class);
+    let mut script = op.script.clone();
+    for (k, v) in &resolved_inputs { script = script.replace(&format!("{{{}}}", k), v); }
+    script = script.replace("{artifacts}", &artifacts_dir);
+    script = resolve_wordlist_token(&script)?;
+    let mut out_file = op.out_file.clone();
+    for (k, v) in &resolved_inputs { out_file = out_file.replace(&format!("{{{}}}", k), v); }
+    out_file = out_file.replace("{artifacts}", &artifacts_dir);
+    out_file = resolve_wordlist_token(&out_file)?;
     Ok(ExecutionPlan {
         capability_id: cap.id.clone(),
         operation_index: op.index,
@@ -87,9 +96,23 @@ pub fn plan_operation(
         binary: op.binary.clone(),
         argv,
         command_preview,
-        timeout_secs: if op.timeout == 0 { cap.timeout } else { op.timeout },
+        timeout_secs,
         parser: if op.output == "json" { "json".to_string() } else { cap.parser.clone() },
         resolved_inputs,
+        runner: if op.runner.is_empty() { "argv".to_string() } else { op.runner.clone() },
+        script,
+        out_file,
+        post: op.post.clone(),
+        post_inputs: op.post_inputs.clone(),
+        success_regex: op.success_regex.clone(),
+        failure_regex: op.failure_regex.clone(),
+        timeout_class: op.timeout_class.clone(),
+        idempotent: op.idempotent,
+        depth: op.depth.clone(),
+        requires_artifacts: if op.requires_artifacts.is_empty() { cap.requires_artifacts.clone() } else { op.requires_artifacts.clone() },
+        provides: if op.provides.is_empty() { cap.provides.clone() } else { op.provides.clone() },
+        artifact_schema: op.artifact_schema.clone(),
+        noise: if op.noise.is_empty() { cap.noise.clone() } else { op.noise.clone() },
     })
 }
 
@@ -149,6 +172,17 @@ fn build_preview(binary: &str, argv: &[String]) -> String {
     parts.join(" ")
 }
 
+fn resolve_timeout_secs(cap_timeout: u64, op_timeout: u64, timeout_class: &str) -> u64 {
+    if op_timeout > 0 { return op_timeout; }
+    match timeout_class.trim().to_lowercase().as_str() {
+        "short" => 120,
+        "normal" => 900,
+        "long" => 7200,
+        "crawl" => 1800,
+        _ => if cap_timeout > 0 { cap_timeout } else { 900 },
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -160,8 +194,9 @@ mod tests {
             summary: "".into(), risk: "R0".into(), noise: "silent".into(),
             mitre: vec![], platforms: vec![], privileges: vec![], network: true,
             parser: "lines".into(), timeout: 60, opsec_safe: true,
+            schema: 2, requires_artifacts: vec![], provides: vec![],
             inputs: vec![InputSpec { key: "domain".into(), input_type: "domain".into(), required: true, default: "".into(), help: "".into() }],
-            operations: vec![OperationSpec { index: 0, name: "Run".into(), binary: "echo".into(), args: vec!["{domain}".into()], output: "lines".into(), network: true, probe: false, stage: 1, timeout: 0, inputs: vec![] }],
+            operations: vec![OperationSpec { index: 0, name: "Run".into(), binary: "echo".into(), args: vec!["{domain}".into()], output: "lines".into(), network: true, probe: false, stage: 1, timeout: 0, inputs: vec![], runner: "argv".into(), script: String::new(), out_file: String::new(), post: vec![], post_inputs: vec![], success_regex: String::new(), failure_regex: String::new(), timeout_class: String::new(), idempotent: true, depth: String::new(), requires_artifacts: vec![], provides: vec![], artifact_schema: String::new(), noise: String::new() }],
         }
     }
 
@@ -172,6 +207,8 @@ mod tests {
         let plan = plan_operation(&cap(), 0, &inputs).unwrap();
         assert_eq!(plan.argv, vec!["example.com"]);
         assert_eq!(plan.binary, "echo");
+        assert_eq!(plan.runner, "argv");
+        assert_eq!(plan.timeout_secs, 60);
     }
 
     #[test]
