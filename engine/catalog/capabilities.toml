@@ -157,21 +157,21 @@ id = 'recon.dns-mapping'
 schema = 3
 phase = 'recon'
 label = 'DNS MAPPING'
-summary = 'Full record extraction, zone transfer attempts and DNSSEC zone walking'
+summary = 'Collect DNS records, zone-transfer attempt, and structured DNS JSON for in-scope domain'
 risk = 'R0'
 noise = 'silent'
-mitre = ['T1595', 'T1590']
+mitre = ['T1590']
 platforms = ['linux', 'android', 'windows']
 privileges = ['none']
 network = true
 requires = []
-provides = ['asset:domain']
+provides = ['artifact:dns.json','artifact:dns.txt']
 parser = 'lines'
 probe = []
 timeout = 900
 retry = 1
 concurrency = 4
-cache_ttl = 900
+cache_ttl = 1800
 artifacts = ['text']
 reversible = false
 cleanup = ''
@@ -181,215 +181,55 @@ native = true
 shell_escape = false
 inputs = [
   { key = 'domain', type = 'domain', required = true },
-  { key = 'nameserver', type = 'target', required = false },
+  { key = 'nameserver', type = 'text', required = false, default = '1.1.1.1', help = 'Resolver for AXFR/queries' },
 ]
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'Any Records'
-args = ['{domain}', 'ANY', '+noall', '+answer']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/any-records.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Mail Exchange'
-args = ['+short', '{domain}', 'MX']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/mail-exchange.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Text Records'
-args = ['+short', '{domain}', 'TXT']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/text-records.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Zone Transfer'
-args = ['{domain}', 'AXFR', '@{nameserver}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/zone-transfer.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'SOA Fingerprint'
-args = ['+short', '{domain}', 'SOA']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/soa-fingerprint.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'SPF Extraction'
-args = ['+short', 'TXT', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/spf-extraction.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Name Server Pull'
-args = ['+short', '{domain}', 'NS']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/name-server-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Address Records'
-args = ['+short', '{domain}', 'A']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/address-records.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'IPv6 Records'
-args = ['+short', '{domain}', 'AAAA']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/ipv6-records.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'DKIM Selector Probe'
-args = ['+short', 'default._domainkey.{domain}', 'TXT']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/dkim-selector-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
 
 [[capability.provider]]
-binary = 'dnsx'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Record Sweep'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-a', '-mx', '-ns', '-txt', '-cname', '-soa', '-resp', '-json']
+name = 'DNS Records'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_dns-mapping; d='{domain}'; ns='{nameserver}'; out={artifacts}/recon_dns-mapping/records.txt; : > \"$out\"; for t in A AAAA NS MX TXT SOA CAA; do echo \"## $t\" >> \"$out\"; dig +short @$ns \"$d\" $t 2>/dev/null >> \"$out\" || true; done; echo '## SPF_DMARc' >> \"$out\"; dig +short TXT \"$d\" 2>/dev/null | grep -E 'v=spf1|v=DMARC1' >> \"$out\" || true; cat \"$out\" | tee {artifacts}/dns.txt"
+args = []
+output = 'lines'
+network = true
+out_file = '{artifacts}/dns.txt'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '.+'
+depth = 'passive'
+provides = ['artifact:dns.txt']
+
+[[capability.provider.operation]]
+name = 'AXFR Attempt'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_dns-mapping; d='{domain}'; ns='{nameserver}'; dig @$ns \"$d\" AXFR +noall +answer 2>/dev/null | tee {artifacts}/recon_dns-mapping/axfr.txt"
+args = []
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_dns-mapping/axfr.txt'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+
+[[capability.provider.operation]]
+name = 'Structured DNS JSON'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_dns-mapping; d='{domain}'; if command -v dnsx >/dev/null 2>&1; then printf '%s\\n' \"$d\" | dnsx -silent -a -aaaa -cname -mx -ns -txt -soa -cname -resp -json -o {artifacts}/dns.json 2>/dev/null || true; fi; if [ ! -s {artifacts}/dns.json ]; then python3 -c \"import json; print(json.dumps({'domain':'$d','records':open('{artifacts}/dns.txt').read().splitlines() if __import__('os').path.exists('{artifacts}/dns.txt') else []}))\" > {artifacts}/dns.json; fi; cat {artifacts}/dns.json"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_dns-mapping/record-sweep.json'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Name Server Cards'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-ns', '-resp', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/name-server-cards.txt'
+out_file = '{artifacts}/dns.json'
 timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+post = []
+success_regex = 'domain|dns|A|MX|NS'
+depth = 'confirm'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:dns.json']
 
-[[capability.provider]]
-binary = 'dnsrecon'
-[[capability.provider.operation]]
-name = 'Standard Enum'
-args = ['-d', '{domain}', '-t', 'std']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/standard-enum.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Zone Walk'
-args = ['-d', '{domain}', '-t', 'zonewalk']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/zone-walk.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'TLD Sweep'
-args = ['-d', '{domain}', '-t', 'tld']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/tld-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsenum'
-[[capability.provider.operation]]
-name = 'Full DNS Enum'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/full-dns-enum.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'fierce'
-[[capability.provider.operation]]
-name = 'Recursive DNS Scan'
-args = ['--domain', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/recursive-dns-scan.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'Any Lookup'
-args = ['-t', 'any', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/any-lookup.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Mail Lookup'
-args = ['-t', 'mx', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_dns-mapping/mail-lookup.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
 [[capability]]
 id = 'recon.email-harvesting'
 schema = 3
