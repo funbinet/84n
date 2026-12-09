@@ -100,6 +100,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/runs/{id}/raw", get(get_run_raw))
         .route("/runs/{id}/processed", get(get_run_processed).put(put_run_processed))
         .route("/runs/{id}/export", get(export_run))
+        .route("/runs/{id}/proof", get(get_run_proof))
+        .route("/runs/{id}/resume", post(resume_run))
+        .route("/artifacts", get(list_artifacts))
         .route("/runs/{id}/save-report", post(save_report))
         .route("/reports", get(list_reports))
         .route("/reports/{id}", delete(delete_report))
@@ -242,6 +245,49 @@ async fn get_run_raw(Path(id): Path<String>, State(state): State<AppState>) -> i
         Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "DB_ERROR", &e.to_string()),
     }
 }
+
+async fn get_run_proof(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    if let Some(run) = state.jobs.get_or_reconcile(&id).await {
+        let proof = run.get("proof_status").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let proof_line = run.get("proof_line").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let artifacts = run.get("artifacts").cloned().unwrap_or(json!({}));
+        let proof_txt = artifacts.get("proof_txt").and_then(|v| v.as_str()).unwrap_or("");
+        let content = std::fs::read_to_string(proof_txt).unwrap_or_default();
+        return (StatusCode::OK, Json(json!({"run_id": id, "proof_status": proof, "proof_line": proof_line, "proof_text": content, "artifacts": artifacts}))).into_response();
+    }
+    err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found")
+}
+
+async fn resume_run(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    let Some(run) = state.jobs.get_or_reconcile(&id).await else { return err(StatusCode::NOT_FOUND, "NOT_FOUND", "run not found"); };
+    let cap = run.get("capability_id").and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let op = run.get("operation_index").and_then(|v| v.as_i64()).unwrap_or(0) as usize;
+    let inputs: std::collections::BTreeMap<String,String> = run.get("inputs").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+    if cap.is_empty() { return err(StatusCode::BAD_REQUEST, "RESUME_ERROR", "run missing capability_id"); }
+    match state.jobs.start_run(cap, op, inputs).await {
+        Ok(run_id) => (StatusCode::ACCEPTED, Json(json!({"run_id": run_id, "status":"queued", "resumed_from": id}))).into_response(),
+        Err(e) => err(StatusCode::BAD_REQUEST, "RESUME_ERROR", &e),
+    }
+}
+
+async fn list_artifacts() -> impl IntoResponse {
+    let root = e84n_core::artifact::artifacts_root();
+    let mut items = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&root) {
+        for e in rd.flatten() {
+            let p = e.path();
+            let meta = e.metadata().ok();
+            items.push(json!({
+                "name": e.file_name().to_string_lossy(),
+                "path": p.to_string_lossy(),
+                "is_file": p.is_file(),
+                "size": meta.as_ref().map(|m| m.len()).unwrap_or(0),
+            }));
+        }
+    }
+    (StatusCode::OK, Json(json!({"root": root.to_string_lossy(), "items": items}))).into_response()
+}
+
 
 #[derive(Debug, Deserialize)]
 struct SaveProcessedRequest { text: String }
