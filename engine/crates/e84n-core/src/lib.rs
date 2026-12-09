@@ -1,3 +1,4 @@
+pub mod artifact;
 pub mod catalog;
 pub mod dispatch;
 pub mod domain;

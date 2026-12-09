@@ -3,6 +3,7 @@ use std::path::PathBuf;
 
 use crate::error::{E84nError, Result};
 use crate::model::{CapabilityDetail, ExecutionPlan};
+use crate::artifact;
 
 pub fn plan_operation(
     cap: &CapabilityDetail,
@@ -78,6 +79,12 @@ pub fn plan_operation(
     }
 
     let command_preview = build_preview(&op.binary, &argv);
+
+    // Artifact gate: required artifacts must exist before planning.
+    let required_artifacts = if op.requires_artifacts.is_empty() { cap.requires_artifacts.clone() } else { op.requires_artifacts.clone() };
+    if let Err(msg) = artifact::check_required_artifacts(&required_artifacts) {
+        return Err(E84nError::InputValidation(msg));
+    }
 
     let timeout_secs = resolve_timeout_secs(cap.timeout, op.timeout, &op.timeout_class);
     let mut script = op.script.clone();
