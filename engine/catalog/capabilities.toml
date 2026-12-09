@@ -575,1405 +575,263 @@ id = 'recon.metadata-extraction'
 schema = 3
 phase = 'recon'
 label = 'METADATA EXTRACTION'
-summary = 'Extract document and image metadata from files or a directory'
+summary = 'Extract document/media metadata from a local path or downloaded artifact.'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = true
-shell_escape = false
 inputs = [
-  { key = 'path', type = 'path', required = true },
+  { key = 'path', type = 'text', required = true, help = 'File or directory path' },
 ]
-[[capability.provider]]
-binary = 'exiftool'
-[[capability.provider.operation]]
-name = 'Full Metadata'
-args = ['-a', '-u', '-g1', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/full-metadata.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'JSON Export'
-args = ['-json', '{path}']
-output = 'json'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/json-export.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Recursive Scan'
-args = ['-r', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/recursive-scan.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Author And Software'
-args = ['-Author', '-Software', '-Creator', '-r', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/author-and-software.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'GPS And Location Tags'
-args = ['-gps:all', '-r', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/gps-and-location-tags.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = []
+provides = ['artifact:metadata.txt']
 
 [[capability.provider]]
-binary = 'mat2'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Metadata Show'
-args = ['--show', '{path}']
+name = 'Extract Metadata'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_metadata; p='{path}'; out={artifacts}/metadata.txt; : > $out; if command -v exiftool >/dev/null 2>&1; then exiftool -r \"$p\" 2>/dev/null | tee $out >/dev/null || true; else echo 'exiftool not installed' > $out; fi; sed -n '1,400p' $out"
+args = []
 output = 'lines'
 network = false
-out_file = '{artifacts}/recon_metadata-extraction/metadata-show.txt'
+out_file = '{artifacts}/metadata.txt'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-
-[[capability.provider]]
-binary = 'pdfinfo'
-[[capability.provider.operation]]
-name = 'PDF Metadata'
-args = ['{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/pdf-metadata.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'exiv2'
-[[capability.provider.operation]]
-name = 'EXIF Print'
-args = ['-pa', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/exif-print.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'EXIF Structure'
-args = ['-ps', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/exif-structure.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'mediainfo'
-[[capability.provider.operation]]
-name = 'Media JSON Info'
-args = ['--Output=JSON', '{path}']
-output = 'json'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/media-json-info.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'file'
-[[capability.provider.operation]]
-name = 'MIME Identify'
-args = ['-b', '--mime-type', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/mime-identify.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'strings'
-[[capability.provider.operation]]
-name = 'Document Strings'
-args = ['-n', '10', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/document-strings.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Unicode Strings'
-args = ['-el', '-n', '10', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/unicode-strings.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'binwalk'
+depth = 'local'
+requires_artifacts = []
+provides = ['artifact:metadata.txt']
 [[capability]]
 id = 'recon.network-mapping'
 schema = 3
 phase = 'recon'
 label = 'NETWORK MAPPING'
-summary = 'Discover live hosts and network paths across a range'
+summary = 'Discover live hosts and basic network map from CIDR/target.'
 risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = true
-shell_escape = false
 inputs = [
-  { key = 'target', type = 'target', required = true },
-  { key = 'cidr', type = 'ip/cidr', required = false },
+  { key = 'target', type = 'text', required = true },
+  { key = 'cidr', type = 'cidr', required = false, default = '' },
 ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:network.txt']
+
 [[capability.provider]]
-binary = 'nmap'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Ping Sweep'
-args = ['-sn', '{target}']
+name = 'Network Discovery'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_network; t='{target}'; cidr='{cidr}'; out={artifacts}/network.txt; : > $out; if command -v nmap >/dev/null 2>&1; then nmap -sn ${cidr:-$t} -oG - 2>/dev/null | tee -a $out >/dev/null || true; fi; if command -v ping >/dev/null 2>&1 && [ -n \"$t\" ]; then ping -c 1 -W 1 \"$t\" 2>/dev/null | tee -a $out >/dev/null || true; fi; sort -u $out -o $out; cat $out"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_network-mapping/ping-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'ARP Sweep'
-args = ['-sn', '-PR', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/arp-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'List Targets'
-args = ['-sL', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/list-targets.txt'
+out_file = '{artifacts}/network.txt'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Trace Route'
-args = ['-sn', '--traceroute', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/trace-route.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'ICMP Echo Sweep'
-args = ['-sn', '-PE', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/icmp-echo-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'masscan'
-[[capability.provider.operation]]
-name = 'High Speed Sweep'
-args = ['--ping', '--rate', '100000', '{cidr}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/high-speed-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Top Port Burst'
-args = ['-p', '80,443,22,21,25,3389,8080', '--rate', '50000', '{cidr}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/top-port-burst.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'fping'
-[[capability.provider.operation]]
-name = 'ICMP Sweep'
-args = ['-a', '-g', '{cidr}', '-r', '1']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/icmp-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Stats Sweep'
-args = ['-s', '-g', '{cidr}', '-r', '1']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/stats-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'arp-scan'
-[[capability.provider.operation]]
-name = 'Local ARP'
-args = ['-l', '--retry', '3']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/local-arp.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'ping'
-[[capability.provider.operation]]
-name = 'Broadcast Probe'
-args = ['-c', '3', '-b', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/broadcast-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'tracepath'
-[[capability.provider.operation]]
-name = 'Path Probe'
-args = ['-m', '15', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/path-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nping'
-[[capability.provider.operation]]
-name = 'TCP Echo Probe'
-args = ['--tcp', '-p', '80', '-c', '3', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/tcp-echo-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'ICMP Echo Probe'
-args = ['--icmp', '-c', '3', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/icmp-echo-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'hping3'
-[[capability.provider.operation]]
-name = 'SYN Path Probe'
-args = ['-S', '-p', '80', '-c', '5', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/syn-path-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'Reverse Sweep Anchor'
-args = ['+short', '-x', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/reverse-sweep-anchor.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
-[[capability.provider.operation]]
-name = 'PTR Sweep'
-args = ['-l', '{wl:dns/subdomains-5000.txt}', '-resp', '-ptr', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_network-mapping/ptr-sweep.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:network.txt']
 [[capability]]
 id = 'recon.osint-gathering'
 schema = 3
 phase = 'recon'
 label = 'OSINT GATHERING'
-summary = 'Broad open source intelligence collection for a target'
+summary = 'Collect passive OSINT mentions and source pivots for a domain.'
 risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
+timeout = 1800
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
   { key = 'domain', type = 'domain', required = true },
 ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:osint.txt']
+
 [[capability.provider]]
-binary = 'theharvester'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Host Search'
-args = ['-d', '{domain}', '-b', 'linkedin', '-l', '300']
+name = 'OSINT Collect'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_osint; d='{domain}'; out={artifacts}/osint.txt; : > $out; if command -v theHarvester >/dev/null 2>&1; then theHarvester -d \"$d\" -b all -l 100 2>/dev/null | tee -a $out >/dev/null || true; fi; if command -v subfinder >/dev/null 2>&1; then subfinder -d \"$d\" -silent 2>/dev/null | sed 's/^/subdomain: /' >> $out || true; fi; sort -u $out -o $out; sed -n '1,400p' $out"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_osint-gathering/host-search.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'CRTSH Search'
-args = ['-d', '{domain}', '-b', 'crtsh', '-l', '300']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/crtsh-search.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'DuckDuckGo Search'
-args = ['-d', '{domain}', '-b', 'duckduckgo', '-l', '300']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/duckduckgo-search.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Yahoo Search'
-args = ['-d', '{domain}', '-b', 'yahoo', '-l', '300']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/yahoo-search.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Full Source Sweep'
-args = ['-d', '{domain}', '-b', 'all', '-l', '300']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/full-source-sweep.txt'
+out_file = '{artifacts}/osint.txt'
 timeout_class = 'long'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-
-[[capability.provider]]
-binary = 'subfinder'
-[[capability.provider.operation]]
-name = 'Passive Intel'
-args = ['-d', '{domain}', '-all', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/passive-intel.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider.operation]]
-name = 'Whois Intel'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/whois-intel.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'CRTSH Query'
-args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/crtsh-query.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'HackerTarget Host Search'
-args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/hostsearch/?q={domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/hackertarget-host-search.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'HackerTarget Pagelinks'
-args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/pagelinks/?q=https://{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/hackertarget-pagelinks.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'HackerTarget DNS Lookup'
-args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/dnslookup/?q={domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/hackertarget-dns-lookup.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'RDAP Pull'
-args = ['--max-time', '30', '-s', 'https://rdap.org/domain/{domain}']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/rdap-pull.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'waybackurls'
-[[capability.provider.operation]]
-name = 'Brand Handle Hunt'
-args = ['--timeout', '10', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/brand-handle-hunt.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whois'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:osint.txt']
 [[capability]]
 id = 'recon.infra-profiling'
 schema = 3
 phase = 'recon'
 label = 'INFRA PROFILING'
-summary = 'Profile network infrastructure: ports, CDN status and HTTP surface'
+summary = 'Profile infrastructure headers/TLS/services for a target host.'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
+parser = 'json'
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = false
 inputs = [
-  { key = 'target', type = 'target', required = true },
+  { key = 'target', type = 'text', required = true },
 ]
-[[capability.provider]]
-binary = 'nmap'
-[[capability.provider.operation]]
-name = 'Aggressive Profile'
-args = ['-sV', '-sC', '-O', '-A', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/aggressive-profile.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Banner Grab'
-args = ['--script', 'banner', '-p', '1-10000', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/banner-grab.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Top Port Version Scan'
-args = ['-sV', '--top-ports', '1000', '--min-rate', '1000', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/top-port-version-scan.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'OS And Service Guess'
-args = ['-sV', '-O', '--osscan-guess', '--top-ports', '500', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/os-and-service-guess.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:infra.json']
 
 [[capability.provider]]
-binary = 'rustscan'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Fast Port Scan'
-args = ['-a', '{target}', '--ulimit', '5000', '--', '-sV']
-output = 'lines'
+name = 'Infra Profile'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_infra; t='{target}'; out={artifacts}/infra.json; hdr={artifacts}/recon_infra/headers.txt; : > $hdr; curl -sSI --max-time 15 \"https://$t\" 2>/dev/null | tee $hdr >/dev/null || curl -sSI --max-time 15 \"http://$t\" 2>/dev/null | tee $hdr >/dev/null || true; python3 -c \"import json,os; h=open('$hdr').read().splitlines() if os.path.exists('$hdr') else []; print(json.dumps({'target':'$t','headers':h[:120]}))\" > $out; cat $out"
+args = []
+output = 'json'
 network = true
-out_file = '{artifacts}/recon_infra-profiling/fast-port-scan.txt'
+out_file = '{artifacts}/infra.json'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Greppable Fast Scan'
-args = ['-a', '{target}', '--ulimit', '5000', '-g', '--', '-sV', '-sC']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/greppable-fast-scan.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'naabu'
-[[capability.provider.operation]]
-name = 'All Ports'
-args = ['-host', '{target}', '-p', '1-65535', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/all-ports.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Top Hundred Ports'
-args = ['-host', '{target}', '-top-ports', '100', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/top-hundred-ports.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'cdncheck'
-[[capability.provider.operation]]
-name = 'CDN Detection'
-args = ['-i', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/cdn-detection.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'CDN Cloud WAF Split'
-args = ['-i', '{target}', '-cdn', '-cloud', '-waf']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/cdn-cloud-waf-split.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'HTTP Surface Probe'
-args = ['-u', '{target}', '-title', '-sc', '-cl', '-ip', '-cdn', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/http-surface-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Tech And Server Probe'
-args = ['-u', '{target}', '-tech-detect', '-server', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/tech-and-server-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider.operation]]
-name = 'Netblock Whois'
-args = ['{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/netblock-whois.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider]]
-binary = 'tracepath'
-[[capability.provider.operation]]
-name = 'Path Profile'
-args = ['-m', '15', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/path-profile.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'zgrab2'
-[[capability.provider.operation]]
-name = 'HTTP Banner Profile'
-args = ['http', '--port', '80', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_infra-profiling/http-banner-profile.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'target'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:infra.json']
 [[capability]]
 id = 'recon.code-leakage'
 schema = 3
 phase = 'recon'
 label = 'CODE LEAKAGE'
-summary = 'Detect exposed secrets in repositories and dumped source trees'
+summary = 'Scan local path for leaked secrets and git exposure.'
 risk = 'R0'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
-  { key = 'path', type = 'path', required = true },
+  { key = 'path', type = 'text', required = true },
 ]
-[[capability.provider]]
-binary = 'gitleaks'
-[[capability.provider.operation]]
-name = 'Repository Detect'
-args = ['detect', '-s', '{path}', '-v']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/repository-detect.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Directory Detect'
-args = ['dir', '{path}', '--no-banner']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/directory-detect.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'JSON Report Detect'
-args = ['detect', '-s', '{path}', '-f', 'json', '-r', 'gitleaks_report.json']
-output = 'json'
-network = false
-out_file = '{artifacts}/recon_code-leakage/json-report-detect.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = []
+provides = ['artifact:code_leaks.txt']
 
 [[capability.provider]]
-binary = 'trufflehog'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Filesystem Scan'
-args = ['filesystem', '{path}', '--json']
-output = 'json'
+name = 'Code Leak Scan'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_code; p='{path}'; out={artifacts}/code_leaks.txt; : > $out; if command -v gitleaks >/dev/null 2>&1; then gitleaks detect -s \"$p\" --no-banner -r {artifacts}/recon_code/gitleaks.json 2>/dev/null || true; [ -f {artifacts}/recon_code/gitleaks.json ] && cat {artifacts}/recon_code/gitleaks.json >> $out; fi; if command -v trufflehog >/dev/null 2>&1; then trufflehog filesystem \"$p\" 2>/dev/null | head -n 200 >> $out || true; fi; grep -RInE 'AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC) PRIVATE KEY-----|xox[baprs]-' \"$p\" 2>/dev/null | head -n 200 >> $out || true; sed -n '1,400p' $out"
+args = []
+output = 'lines'
 network = false
-out_file = '{artifacts}/recon_code-leakage/filesystem-scan.json'
+out_file = '{artifacts}/code_leaks.txt'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Verified Only Scan'
-args = ['filesystem', '{path}', '--json', '--only-verified']
-output = 'json'
-network = false
-out_file = '{artifacts}/recon_code-leakage/verified-only-scan.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Depth Limited Scan'
-args = ['filesystem', '{path}', '--json', '--no-verification']
-output = 'json'
-network = false
-out_file = '{artifacts}/recon_code-leakage/depth-limited-scan.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'detect-secrets'
-[[capability.provider.operation]]
-name = 'Baseline Scan'
-args = ['scan', '{path}']
-output = 'json'
-network = false
-out_file = '{artifacts}/recon_code-leakage/baseline-scan.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'rg'
-[[capability.provider.operation]]
-name = 'Secret Pattern Sweep'
-args = ['-i', '-n', '-e', 'password', '-e', 'api_key', '-e', 'token', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/secret-pattern-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Key File Sweep'
-args = ['-i', '-n', 'BEGIN.*PRIVATE KEY', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/key-file-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Connection String Sweep'
-args = ['-i', '-n', '(mongodb|postgres|mysql|redis)://[^[:space:]]+:[^[:space:]]+@', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/connection-string-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'grep'
-[[capability.provider.operation]]
-name = 'Config Credential Sweep'
-args = ['-rniE', '(password|passwd|secret)[[:space:]]*=', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/config-credential-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'AWS Key Pattern Sweep'
-args = ['-rniE', 'AKIA[0-9A-Z]{{16}}', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/aws-key-pattern-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'rg'
-[[capability.provider.operation]]
-name = 'JWT Sweep'
-args = ['-n', 'eyJ[A-Za-z0-9_-]{10,}', '{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/jwt-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'find'
-[[capability.provider.operation]]
-name = 'Key File Hunt'
-args = ['{path}', '-name', '*.pem', '-o', '-name', 'id_rsa*', '-o', '-name', '*.kdbx']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/key-file-hunt.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Env And Dump Hunt'
-args = ['{path}', '-name', '.env', '-o', '-name', '*.sql', '-o', '-name', '*.bak']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_code-leakage/env-and-dump-hunt.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'semgrep'
-[[capability.provider.operation]]
-name = 'Secrets Ruleset'
-args = ['scan', '--config', 'p/secrets', '{path}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_code-leakage/secrets-ruleset.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'local'
+requires_artifacts = []
+provides = ['artifact:code_leaks.txt']
 [[capability]]
 id = 'recon.ip-intelligence'
 schema = 3
 phase = 'recon'
 label = 'IP INTELLIGENCE'
-summary = 'Enrich an IP address with ownership, geography and network context'
+summary = 'Collect WHOIS/geo/ASN intelligence for an IP/CIDR.'
 risk = 'R0'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
+parser = 'json'
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
-  { key = 'ip', type = 'target', required = true },
-  { key = 'cidr', type = 'ip/cidr', required = false },
+  { key = 'ip', type = 'ip', required = true },
+  { key = 'cidr', type = 'cidr', required = false, default = '' },
 ]
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider.operation]]
-name = 'IP Ownership'
-args = ['{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/ip-ownership.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = []
+provides = ['artifact:ip_intel.json']
 
 [[capability.provider]]
-binary = 'geoiplookup'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Reverse PTR'
-args = ['+short', '-x', '{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/reverse-ptr.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'PTR Response'
-args = ['-a', '{ip}', '-resp', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/ptr-response.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nmap'
-[[capability.provider.operation]]
-name = 'OS Guess'
-args = ['-O', '--osscan-guess', '{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/os-guess.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Service Quick Probe'
-args = ['-sV', '--top-ports', '100', '--min-rate', '800', '{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/service-quick-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whois'
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'IP Info Pull'
-args = ['--max-time', '30', '-s', 'https://ipinfo.io/{ip}/json']
+name = 'IP Intel'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_ip; ip='{ip}'; cidr='{cidr}'; w={artifacts}/recon_ip/whois.txt; : > $w; whois ${cidr:-$ip} 2>/dev/null | tee $w >/dev/null || true; geo=''; if command -v geoiplookup >/dev/null 2>&1; then geo=$(geoiplookup $ip 2>/dev/null | head -n1); fi; python3 -c \"import json,os; w=open('$w').read().splitlines() if os.path.exists('$w') else []; print(json.dumps({'ip':'$ip','cidr':'$cidr','geo':'''$geo''','whois':w[:120]}))\" > {artifacts}/ip_intel.json; cat {artifacts}/ip_intel.json"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_ip-intelligence/ip-info-pull.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'IP Geo API Pull'
-args = ['--max-time', '30', '-s', 'http://ip-api.com/json/{ip}']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/ip-geo-api-pull.json'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Netblock API Pull'
-args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/netblock-api-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'ping'
-[[capability.provider.operation]]
-name = 'Reachability Probe'
-args = ['-c', '3', '{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/reachability-probe.txt'
+out_file = '{artifacts}/ip_intel.json'
 timeout_class = 'short'
-runner = 'argv'
 post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'mapcidr'
-[[capability.provider.operation]]
-name = 'Neighbour Expansion'
-args = ['-cidr', '{cidr}', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/neighbour-expansion.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'naabu'
-[[capability.provider.operation]]
-name = 'Quick Port Check'
-args = ['-host', '{ip}', '-top-ports', '100', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/quick-port-check.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'tracepath'
-[[capability.provider.operation]]
-name = 'Network Path Probe'
-args = ['-m', '15', '{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/network-path-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'ip'
+depth = 'passive'
+requires_artifacts = []
+provides = ['artifact:ip_intel.json']
 [[capability]]
 id = 'recon.banner-grabbing'
 schema = 3
 phase = 'recon'
 label = 'BANNER GRABBING'
-summary = 'Pull service banners and response headers from open services'
+summary = 'Grab service banners from a target port.'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = false
 inputs = [
-  { key = 'target', type = 'target', required = true },
-  { key = 'port', type = 'port', required = false, default = '80' },
+  { key = 'target', type = 'text', required = true },
+  { key = 'port', type = 'port', required = true },
 ]
-[[capability.provider]]
-binary = 'nmap'
-[[capability.provider.operation]]
-name = 'Banner Script'
-args = ['--script', 'banner', '-p', '{port}', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/banner-script.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Service Version'
-args = ['-sV', '-p', '{port}', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/service-version.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'SMTP Banner Script'
-args = ['--script', 'smtp-commands', '-p', '25,465,587', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/smtp-banner-script.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'FTP Banner Script'
-args = ['--script', 'ftp-bounce,ftp-anon', '-p', '21', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/ftp-banner-script.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = []
+provides = ['artifact:banner.txt']
 
 [[capability.provider]]
-binary = 'nc'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Raw Banner Grab'
-args = ['-nv', '-w', '5', '{target}', '{port}']
+name = 'Grab Banner'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_banner; t='{target}'; p='{port}'; out={artifacts}/banner.txt; : > $out; (echo | nc -nv -w 5 $t $p 2>&1 | head -n 80) >> $out || true; curl -sSI --max-time 10 http://$t:$p 2>/dev/null | head -n 40 >> $out || true; sed -n '1,120p' $out"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_banner-grabbing/raw-banner-grab.txt'
+out_file = '{artifacts}/banner.txt'
 timeout_class = 'short'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'UDP Banner Grab'
-args = ['-nvu', '-w', '5', '{target}', '{port}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/udp-banner-grab.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'openssl'
-[[capability.provider.operation]]
-name = 'TLS Banner'
-args = ['s_client', '-connect', '{target}:{port}', '-brief']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/tls-banner.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'TLS Cert Chain Grab'
-args = ['s_client', '-connect', '{target}:{port}', '-showcerts', '-brief']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/tls-cert-chain-grab.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'HTTP Header Grab'
-args = ['--max-time', '30', '-skI', 'http://{target}:{port}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/http-header-grab.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'HTTPS Header Grab'
-args = ['--max-time', '30', '-skI', 'https://{target}:{port}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/https-header-grab.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Favicon Hash Pull'
-args = ['--max-time', '30', '-sk', '-o', '/dev/null', '-w', '%{http_code}', 'http://{target}:{port}/favicon.ico']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/favicon-hash-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Server Header Probe'
-args = ['-u', '{target}:{port}', '-server', '-title', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/server-header-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whatweb'
-[[capability.provider.operation]]
-name = 'Banner Fingerprint'
-args = ['http://{target}:{port}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/banner-fingerprint.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'zgrab2'
-[[capability.provider.operation]]
-name = 'HTTP Banner Grab'
-args = ['http', '--port', '{port}', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/http-banner-grab.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'amap'
-[[capability.provider.operation]]
-name = 'Service Fingerprint'
-args = ['-bq', '{target}', '{port}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/service-fingerprint.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nping'
-[[capability.provider.operation]]
-name = 'TCP Payload Probe'
-args = ['--tcp', '-p', '{port}', '-c', '2', '--data-length', '16', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_banner-grabbing/tcp-payload-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'active'
+requires_artifacts = []
+provides = ['artifact:banner.txt']
 [[capability]]
 id = 'recon.js-recon'
 schema = 3
@@ -2063,412 +921,78 @@ id = 'recon.iot-exposure'
 schema = 3
 phase = 'recon'
 label = 'IOT EXPOSURE'
-summary = 'Detect exposed IoT, camera and embedded device services'
+summary = 'Check IoT/MQTT/service exposure indicators on target.'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
+parser = 'json'
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = false
 inputs = [
-  { key = 'target', type = 'target', required = true },
-  { key = 'broker', type = 'target', required = false },
-  { key = 'interface', type = 'interface', required = false, default = 'eth0' },
+  { key = 'target', type = 'text', required = true },
+  { key = 'broker', type = 'text', required = false, default = '' },
+  { key = 'interface', type = 'text', required = false, default = '' },
 ]
+requires_artifacts = []
+provides = ['artifact:iot.json']
+
 [[capability.provider]]
-binary = 'nmap'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'IoT Port Sweep'
-args = ['-sV', '-p', '554,8000,8080,8443,9000,34567,5000,1883,5683,6000', '{target}']
-output = 'lines'
+name = 'IoT Exposure Check'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_iot; t='{target}'; b='{broker}'; out={artifacts}/iot.json; n={artifacts}/recon_iot/nmap.txt; : > $n; if command -v nmap >/dev/null 2>&1; then nmap -Pn -n -p 1883,5683,8883,554,8000,8080,8443 $t -oG - 2>/dev/null | tee $n >/dev/null || true; fi; python3 -c \"import json,os; lines=open('$n').read().splitlines() if os.path.exists('$n') else []; print(json.dumps({'target':'$t','broker':'$b','nmap':lines[:200]}))\" > $out; cat $out"
+args = []
+output = 'json'
 network = true
-out_file = '{artifacts}/recon_iot-exposure/iot-port-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'RTSP Info Script'
-args = ['--script', 'rtsp-methods', '-p', '554', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/rtsp-info-script.txt'
+out_file = '{artifacts}/iot.json'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'MQTT Probe'
-args = ['--script', 'mqtt-detect', '-p', '1883', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/mqtt-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'UPnP Probe'
-args = ['--script', 'upnp-info', '-p', '1900', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/upnp-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'CoAP UDP Probe'
-args = ['-sU', '-p', '5683', '{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/coap-udp-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nuclei'
-[[capability.provider.operation]]
-name = 'IoT Templates'
-args = ['-u', '{target}', '-tags', 'iot,camera,nvr', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/iot-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Default Creds Templates'
-args = ['-u', '{target}', '-tags', 'default-login', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/default-creds-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'RTSP Header Probe'
-args = ['--max-time', '30', '-skI', 'http://{target}:8000']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/rtsp-header-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'ONVIF Device Probe'
-args = ['--max-time', '30', '-sk', '-o', '/dev/null', '-w', '%{http_code}', 'http://{target}:8899/onvif/device_service']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/onvif-device-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'whatweb'
-[[capability.provider.operation]]
-name = 'Embedded Fingerprint'
-args = ['http://{target}:8080']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/embedded-fingerprint.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Device Web Probe'
-args = ['-u', '{target}', '-title', '-tech-detect', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/device-web-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'snmpwalk'
-[[capability.provider.operation]]
-name = 'SNMP Device Pull'
-args = ['-v2c', '-c', 'public', '{target}', '1.3.6.1.2.1.1']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/snmp-device-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'onesixtyone'
-[[capability.provider.operation]]
-name = 'SNMP Community Scan'
-args = ['{target}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/snmp-community-scan.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'tshark'
-[[capability.provider.operation]]
-name = 'mDNS Listen'
-args = ['-i', '{interface}', '-w', '{artifacts}/mdns.pcapng']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/mdns-listen.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'mosquitto_sub'
-[[capability.provider.operation]]
-name = 'MQTT Topic Sniff'
-args = ['-h', '{broker}', '-p', '1883', '-t', '#', '-C', '1', '-W', '10', '-i', '5', '-v']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_iot-exposure/mqtt-topic-sniff.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'target'
+depth = 'active'
+requires_artifacts = []
+provides = ['artifact:iot.json']
 [[capability]]
 id = 'recon.darkweb-monitoring'
 schema = 3
 phase = 'recon'
 label = 'DARKWEB MONITORING'
-summary = 'Surface public leak and breach chatter tied to the target domain'
+summary = 'Check breach/paste-source indicators for domain/email (authorized monitoring).'
 risk = 'R0'
-noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
+parser = 'json'
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = true
 inputs = [
   { key = 'domain', type = 'domain', required = true },
-  { key = 'email', type = 'text', required = false },
+  { key = 'email', type = 'email', required = false, default = '' },
 ]
-[[capability.provider]]
-binary = 'theharvester'
-[[capability.provider.operation]]
-name = 'Paste Source Pull'
-args = ['-d', '{domain}', '-b', 'hunter', '-l', '200']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/paste-source-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Breach Source Pull'
-args = ['-d', '{domain}', '-b', 'all', '-l', '300']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/breach-source-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:darkweb.json']
 
 [[capability.provider]]
-binary = 'curl'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'HaveIBeenPwned Breach Probe'
-args = ['--max-time', '30', '-s', 'https://haveibeenpwned.com/unifiedsearch/{email}']
+name = 'Exposure Monitor'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_darkweb; d='{domain}'; e='{email}'; out={artifacts}/darkweb.json; hits={artifacts}/recon_darkweb/hits.txt; : > $hits; if command -v h8mail >/dev/null 2>&1 && [ -n \"$e\" ]; then h8mail -t \"$e\" --json {artifacts}/recon_darkweb/h8mail.json 2>/dev/null || true; [ -f {artifacts}/recon_darkweb/h8mail.json ] && cat {artifacts}/recon_darkweb/h8mail.json >> $hits; fi; python3 -c \"import json,os; h=open('$hits').read().splitlines() if os.path.exists('$hits') else []; print(json.dumps({'domain':'$d','email':'$e','evidence_count':len(h),'evidence':h[:200]}))\" > $out; cat $out"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/haveibeenpwned-breach-probe.json'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Pastebin Search Pull'
-args = ['--max-time', '30', '-s', 'https://psbd.ws/search?q={domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/pastebin-search-pull.txt'
+out_file = '{artifacts}/darkweb.json'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Ahmia Onion Search'
-args = ['--max-time', '30', '-s', 'https://ahmia.fi/search/?q={domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/ahmia-onion-search.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nuclei'
-[[capability.provider.operation]]
-name = 'Leak Exposure Templates'
-args = ['-u', '{domain}', '-tags', 'exposure,config,backup', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/leak-exposure-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'gitleaks'
-[[capability.provider.operation]]
-name = 'Repo Leak Detect'
-args = ['dir', '{domain}', '--no-banner']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_darkweb-monitoring/repo-leak-detect.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Open Admin Probe'
-args = ['-u', 'https://{domain}', '-path', '/admin', '-sc', '-title', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/open-admin-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'gau'
-[[capability.provider.operation]]
-name = 'Leak Path Mine'
-args = ['{domain}', '--blacklist', 'png,jpg,gif,css,woff']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/leak-path-mine.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'waybackurls'
-[[capability.provider.operation]]
-name = 'Historical Leak Pull'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/historical-leak-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'grep'
-[[capability.provider.operation]]
-name = 'Credential Pattern Sweep'
-args = ['-rniE', '(pass(word)?|pwd|secret|api[_-]?key)[[:space:]]*[=:]', '{domain}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_darkweb-monitoring/credential-pattern-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'sherlock'
-[[capability.provider.operation]]
-name = 'Paste Site Hunt'
-args = ['--timeout', '10', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/paste-site-hunt.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'Indexed Doc Pull'
-args = ['--max-time', '30', '-sk', 'https://{domain}/sitemap.xml']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_darkweb-monitoring/indexed-doc-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'find'
-[[capability.provider.operation]]
-name = 'Local Dump Hunt'
-args = ['{domain}', '-name', '*.sql', '-o', '-name', '*.dump', '-o', '-name', '.env']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_darkweb-monitoring/local-dump-hunt.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+success_regex = 'domain'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:darkweb.json']
 [[capability]]
 id = 'recon.attack-surface-graph'
 schema = 3
