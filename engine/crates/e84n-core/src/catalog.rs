@@ -175,13 +175,19 @@ impl Catalog {
                 if c.phase == "recon" && c.schema >= 3 && op.out_file.trim().is_empty() {
                     anyhow::bail!("{} op {}: schema 3 recon operation missing out_file", c.id, op.name);
                 }
-                // duplicate argv check (argv mode only)
+                // duplicate command check
                 if runner == "argv" {
-                    let key = format!("{}\0{}", op.binary, op.args.join("\0"));
+                    let key = format!("argv\0{}\0{}", op.binary, op.args.join("\0"));
                     if !seen_argv.insert(key) {
-                        // warn-level hard fail for schema>=3 recon; allow legacy for now
                         if c.phase == "recon" && c.schema >= 3 {
-                            anyhow::bail!("{}: duplicate argv pair for binary '{}'", c.id, op.binary);
+                            anyhow::bail!("{}: duplicate argv pair for binary '{}' (op '{}')", c.id, op.binary, op.name);
+                        }
+                    }
+                } else if runner == "script" {
+                    let key = format!("script\0{}\0{}", op.binary, op.script);
+                    if !seen_argv.insert(key) {
+                        if c.phase == "recon" && c.schema >= 3 {
+                            anyhow::bail!("{}: duplicate script command (op '{}')", c.id, op.name);
                         }
                     }
                 }

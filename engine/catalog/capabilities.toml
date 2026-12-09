@@ -77,7 +77,7 @@ provides = ['artifact:resolvers.txt']
 
 [[capability]]
 id = 'recon.subdomain-discovery'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'SUBDOMAIN DISCOVERY'
 summary = 'Passive, permutation and brute-force subdomain enumeration across public sources'
@@ -112,21 +112,42 @@ name = 'Passive Enumeration'
 args = ['-d', '{domain}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/passive-enumeration.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'All Sources'
 args = ['-d', '{domain}', '-all', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/all-sources.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Recursive Enumeration'
 args = ['-d', '{domain}', '-recursive', '-all', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/recursive-enumeration.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'JSON Enumeration'
 args = ['-d', '{domain}', '-all', '-json', '-silent']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/json-enumeration.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'amass'
 [[capability.provider.operation]]
@@ -134,16 +155,32 @@ name = 'Passive Enum'
 args = ['enum', '-passive', '-d', '{domain}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/passive-enum.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Active Enum'
 args = ['enum', '-d', '{domain}', '-active', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/active-enum.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Permutation Sweep'
 args = ['enum', '-d', '{domain}', '-brute', '-w', '{wl:dns/deepmagic-50000.txt}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/permutation-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'assetfinder'
 [[capability.provider.operation]]
@@ -151,11 +188,22 @@ name = 'Subs Only'
 args = ['--subs-only', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/subs-only.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Full Surface'
 args = ['{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/full-surface.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'findomain'
 [[capability.provider.operation]]
@@ -163,11 +211,22 @@ name = 'Quiet Resolve'
 args = ['-t', '{domain}', '-q']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/quiet-resolve.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Unique Resolve'
 args = ['-t', '{domain}', '-u', '{artifacts}/findomain_unique.txt']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/unique-resolve.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -175,6 +234,12 @@ name = 'Wordlist Brute'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/wordlist-brute.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'puredns'
 [[capability.provider.operation]]
@@ -182,11 +247,22 @@ name = 'Resolving Brute'
 args = ['bruteforce', '{wl:dns/subdomains-5000.txt}', '{domain}', '-r', '/etc/resolv.conf', '--write', '{artifacts}/puredns_brute.txt']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/resolving-brute.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Permutation Resolve'
 args = ['mutate', '{domain}', '{wl:dns/subdomains-5000.txt}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/permutation-resolve.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'shuffledns'
 [[capability.provider.operation]]
@@ -194,6 +270,12 @@ name = 'Active Bruteforce'
 args = ['-mode', 'bruteforce', '-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/active-bruteforce.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gobuster'
 [[capability.provider.operation]]
@@ -201,6 +283,12 @@ name = 'DNS Bruteforce'
 args = ['dns', '--domain', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-q']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/dns-bruteforce.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'sublist3r'
 [[capability.provider.operation]]
@@ -208,6 +296,12 @@ name = 'Engine Sweep'
 args = ['-d', '{domain}', '-v']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/engine-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'crtndstry'
 [[capability.provider.operation]]
@@ -215,6 +309,12 @@ name = 'CT Subdomain Pull'
 args = ['-d', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/ct-subdomain-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -222,6 +322,12 @@ name = 'Zone Anchors'
 args = ['+short', '{domain}', 'NS']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/zone-anchors.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -229,6 +335,12 @@ name = 'Wildcard Probe'
 args = ['-t', 'a', 'random-placeholder-check.{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_subdomain-discovery/wildcard-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -236,10 +348,14 @@ name = 'Live Subs Probe'
 args = ['-u', '{domain}', '-silent', '-nc', '-sc', '-title']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_subdomain-discovery/live-subs-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.dns-mapping'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'DNS MAPPING'
 summary = 'Full record extraction, zone transfer attempts and DNSSEC zone walking'
@@ -275,51 +391,102 @@ name = 'Any Records'
 args = ['{domain}', 'ANY', '+noall', '+answer']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/any-records.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Mail Exchange'
 args = ['+short', '{domain}', 'MX']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/mail-exchange.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Text Records'
 args = ['+short', '{domain}', 'TXT']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/text-records.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Zone Transfer'
 args = ['{domain}', 'AXFR', '@{nameserver}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/zone-transfer.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'SOA Fingerprint'
 args = ['+short', '{domain}', 'SOA']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/soa-fingerprint.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'SPF Extraction'
 args = ['+short', 'TXT', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/spf-extraction.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Name Server Pull'
 args = ['+short', '{domain}', 'NS']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/name-server-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Address Records'
 args = ['+short', '{domain}', 'A']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/address-records.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'IPv6 Records'
 args = ['+short', '{domain}', 'AAAA']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/ipv6-records.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'DKIM Selector Probe'
 args = ['+short', 'default._domainkey.{domain}', 'TXT']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/dkim-selector-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -327,11 +494,22 @@ name = 'Record Sweep'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-a', '-mx', '-ns', '-txt', '-cname', '-soa', '-resp', '-json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/record-sweep.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Name Server Cards'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-ns', '-resp', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/name-server-cards.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsrecon'
 [[capability.provider.operation]]
@@ -339,16 +517,32 @@ name = 'Standard Enum'
 args = ['-d', '{domain}', '-t', 'std']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/standard-enum.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Zone Walk'
 args = ['-d', '{domain}', '-t', 'zonewalk']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/zone-walk.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'TLD Sweep'
 args = ['-d', '{domain}', '-t', 'tld']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/tld-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsenum'
 [[capability.provider.operation]]
@@ -356,6 +550,12 @@ name = 'Full DNS Enum'
 args = ['{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/full-dns-enum.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'fierce'
 [[capability.provider.operation]]
@@ -363,6 +563,12 @@ name = 'Recursive DNS Scan'
 args = ['--domain', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/recursive-dns-scan.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -370,15 +576,24 @@ name = 'Any Lookup'
 args = ['-t', 'any', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_dns-mapping/any-lookup.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Mail Lookup'
 args = ['-t', 'mx', '{domain}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_dns-mapping/mail-lookup.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.email-harvesting'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'EMAIL HARVESTING'
 summary = 'Collect email addresses tied to a domain from public sources'
@@ -414,38 +629,54 @@ name = 'Bing Harvest'
 args = ['-d', '{domain}', '-b', 'duckduckgo', '-l', '{limit}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/bing-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Certificate Harvest'
 args = ['-d', '{domain}', '-b', 'crtsh', '-l', '{limit}']
 output = 'lines'
 network = true
-[[capability.provider.operation]]
-name = 'DuckDuckGo Harvest'
-args = ['-d', '{domain}', '-b', 'duckduckgo', '-l', '{limit}']
-output = 'lines'
-network = true
+out_file = '{artifacts}/recon_email-harvesting/certificate-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Yahoo Harvest'
 args = ['-d', '{domain}', '-b', 'yahoo', '-l', '{limit}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/yahoo-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Baidu Harvest'
 args = ['-d', '{domain}', '-b', 'baidu', '-l', '{limit}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/baidu-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'All Source Harvest'
 args = ['-d', '{domain}', '-b', 'all', '-l', '{limit}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/all-source-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'theharvester'
-[[capability.provider.operation]]
-name = 'Email Intel'
-args = ['-d', '{domain}', '-b', 'all', '-l', '{limit}']
-output = 'lines'
-network = true
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -453,11 +684,22 @@ name = 'Mail Exchange'
 args = ['+short', '{domain}', 'MX']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/mail-exchange.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'TXT SPF Records'
 args = ['+short', '{domain}', 'TXT']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/txt-spf-records.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -465,6 +707,12 @@ name = 'MX Lookup'
 args = ['-t', 'mx', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/mx-lookup.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsrecon'
 [[capability.provider.operation]]
@@ -472,6 +720,12 @@ name = 'Mail Record Enum'
 args = ['-d', '{domain}', '-t', 'std']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/mail-record-enum.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -479,11 +733,22 @@ name = 'CRTSH Email Dump'
 args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/crtsh-email-dump.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Whois API Pull'
 args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/whois-api-pull.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -491,6 +756,12 @@ name = 'Mail Server Sweep'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-mx', '-resp', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_email-harvesting/mail-server-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
 [[capability.provider.operation]]
@@ -498,10 +769,14 @@ name = 'Registrant Mail Pull'
 args = ['{domain}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_email-harvesting/registrant-mail-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.whois-intelligence'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'WHOIS INTELLIGENCE'
 summary = 'Registrant, registrar, nameserver and ownership records'
@@ -536,28 +811,34 @@ name = 'Registrant Lookup'
 args = ['{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/registrant-lookup.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'IANA Root Query'
 args = ['-h', 'whois.iana.org', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/iana-root-query.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Raw No Recode'
 args = ['-H', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/raw-no-recode.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
-[[capability.provider.operation]]
-name = 'Reverse Whois'
-args = ['{domain}']
-output = 'lines'
-network = true
-[[capability.provider.operation]]
-name = 'Dwell Intel'
-args = ['{domain}']
-output = 'lines'
-network = true
 [[capability.provider]]
 binary = 'dnsrecon'
 [[capability.provider.operation]]
@@ -565,6 +846,12 @@ name = 'Active Intel'
 args = ['-d', '{domain}', '-t', 'std']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/active-intel.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -572,11 +859,22 @@ name = 'RDAP Registration'
 args = ['--max-time', '30', '-s', 'https://rdap.org/domain/{domain}']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/rdap-registration.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'RDAP Registrar Trace'
 args = ['--max-time', '30', '-sL', 'https://rdap.org/domain/{domain}']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/rdap-registrar-trace.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -584,23 +882,34 @@ name = 'NS Ownership'
 args = ['+short', '{domain}', 'NS']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/ns-ownership.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'SOA Admin'
 args = ['+short', '{domain}', 'SOA']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/soa-admin.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Reverse NS PTR'
 args = ['+short', '-x', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/reverse-ns-ptr.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsrecon'
-[[capability.provider.operation]]
-name = 'Registrar Enum'
-args = ['-d', '{domain}', '-t', 'std']
-output = 'lines'
-network = true
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -608,6 +917,12 @@ name = 'TXT Ownership Tags'
 args = ['-t', 'txt', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/txt-ownership-tags.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -615,6 +930,12 @@ name = 'NS Response Cards'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-ns', '-resp', '-json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/ns-response-cards.json'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'theharvester'
 [[capability.provider.operation]]
@@ -622,6 +943,12 @@ name = 'Registrant Source Pull'
 args = ['-d', '{domain}', '-b', 'linkedin', '-l', '100']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_whois-intelligence/registrant-source-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -629,10 +956,14 @@ name = 'Whois API Pull'
 args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={domain}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_whois-intelligence/whois-api-pull.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.certificate-intel'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'CERTIFICATE INTEL'
 summary = 'Certificate transparency harvesting and live TLS certificate metadata'
@@ -668,21 +999,42 @@ name = 'SAN Collection'
 args = ['-u', '{domain}', '-san', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/san-collection.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Expiry Audit'
 args = ['-u', '{domain}', '-expired', '-mismatched', '-self-signed', '-revoked', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/expiry-audit.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'JSON Cert Dump'
 args = ['-u', '{domain}', '-san', '-json', '-silent']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/json-cert-dump.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'TLS Versions Probe'
 args = ['-u', '{domain}', '-tls-version', '-cipher', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/tls-versions-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'openssl'
 [[capability.provider.operation]]
@@ -690,16 +1042,32 @@ name = 'Certificate Text'
 args = ['s_client', '-connect', '{domain}:{port}', '-servername', '{domain}', '-showcerts']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/certificate-text.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Cipher Brief'
 args = ['s_client', '-connect', '{domain}:{port}', '-servername', '{domain}', '-brief']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/cipher-brief.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Legacy TLS Probe'
 args = ['s_client', '-connect', '{domain}:{port}', '-servername', '{domain}', '-tls1_2', '-brief']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/legacy-tls-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'sslscan'
 [[capability.provider.operation]]
@@ -707,11 +1075,22 @@ name = 'Full TLS Audit'
 args = ['{domain}:{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/full-tls-audit.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'XML TLS Audit'
 args = ['--xml={artifacts}/sslscan_{domain}.xml', '{domain}:{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/xml-tls-audit.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'ctfr'
 [[capability.provider.operation]]
@@ -719,6 +1098,12 @@ name = 'CT Subdomains'
 args = ['-d', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/ct-subdomains.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -726,11 +1111,11 @@ name = 'CRTSH Full Dump'
 args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
 output = 'json'
 network = true
-[[capability.provider.operation]]
-name = 'CRTSH Wildcard Dump'
-args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
-output = 'json'
-network = true
+out_file = '{artifacts}/recon_certificate-intel/crtsh-full-dump.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -738,6 +1123,12 @@ name = 'CT Log TXT Check'
 args = ['+short', '{domain}', 'TXT']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/ct-log-txt-check.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -745,6 +1136,12 @@ name = 'Cert Host Verify'
 args = ['-t', 'a', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/cert-host-verify.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nmap'
 [[capability.provider.operation]]
@@ -752,11 +1149,22 @@ name = 'TLS Service Script'
 args = ['--script', 'ssl-cert', '-p', '{port}', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/tls-service-script.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Cipher Enum Script'
 args = ['--script', 'ssl-enum-ciphers', '-p', '{port}', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_certificate-intel/cipher-enum-script.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -764,10 +1172,14 @@ name = 'JARM Fingerprint'
 args = ['-u', '{domain}', '-jarm', '-silent', '-nc']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_certificate-intel/jarm-fingerprint.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.asn-mapping'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'ASN MAPPING'
 summary = 'Map domains and organisations to autonomous systems and prefixes'
@@ -805,11 +1217,11 @@ name = 'Domain CIDRs'
 args = ['+short', 'TXT', '{domain}']
 output = 'lines'
 network = true
-[[capability.provider.operation]]
-name = 'Domain JSON'
-args = ['+short', 'TXT', '{domain}']
-output = 'lines'
-network = true
+out_file = '{artifacts}/recon_asn-mapping/domain-cidrs.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider]]
 binary = 'mapcidr'
 [[capability.provider.operation]]
@@ -817,6 +1229,12 @@ name = 'Org CIDRs'
 args = ['-cidr', '{cidr}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/org-cidrs.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -824,6 +1242,12 @@ name = 'Domain ASN Resolvers'
 args = ['-t', 'ns', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/domain-asn-resolvers.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'mapcidr'
 [[capability.provider.operation]]
@@ -831,11 +1255,11 @@ name = 'Org Assets'
 args = ['-cidr', '{cidr}', '-s', '{ip}']
 output = 'lines'
 network = true
-[[capability.provider.operation]]
-name = 'Active Org Intel'
-args = ['-cidr', '{cidr}']
-output = 'lines'
-network = true
+out_file = '{artifacts}/recon_asn-mapping/org-assets.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider]]
 binary = 'whois'
 [[capability.provider.operation]]
@@ -843,6 +1267,12 @@ name = 'Org Whois'
 args = ['{org}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/org-whois.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'mapcidr'
 [[capability.provider.operation]]
@@ -850,6 +1280,12 @@ name = 'CIDR Expansion'
 args = ['-cidr', '{cidr}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/cidr-expansion.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -857,6 +1293,12 @@ name = 'A Record Anchors'
 args = ['+short', '{domain}', 'A']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/a-record-anchors.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -864,6 +1306,12 @@ name = 'A Record Sweep'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-a', '-resp', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/a-record-sweep.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nmap'
 [[capability.provider.operation]]
@@ -871,6 +1319,12 @@ name = 'ASN Script Probe'
 args = ['--script', 'asn-query', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/asn-script-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -878,6 +1332,12 @@ name = 'Address Resolve'
 args = ['-t', 'a', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/address-resolve.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -885,11 +1345,22 @@ name = 'IP Context Fetch'
 args = ['--max-time', '30', '-s', 'https://ipinfo.io/json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/ip-context-fetch.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'BGP Origin Lookup'
 args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/bgp-origin-lookup.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'traceroute'
 [[capability.provider.operation]]
@@ -897,6 +1368,12 @@ name = 'AS Path Trace'
 args = ['-n', '-w', '2', '-q', '1', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_asn-mapping/as-path-trace.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'ping'
 [[capability.provider.operation]]
@@ -904,10 +1381,14 @@ name = 'Edge Reach Probe'
 args = ['-c', '3', '-W', '2', '{domain}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_asn-mapping/edge-reach-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.cloud-exposure'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'CLOUD EXPOSURE'
 summary = 'Enumerate public cloud storage and hosting assets of a domain'
@@ -943,11 +1424,22 @@ name = 'Multi Cloud Enum'
 args = ['-k', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/multi-cloud-enum.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Keyword Enum'
 args = ['-k', '{keyword}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/keyword-enum.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'cloudbrute'
 [[capability.provider.operation]]
@@ -955,11 +1447,22 @@ name = 'Bucket Brute'
 args = ['-d', '{domain}', '-k', '{keyword}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/bucket-brute.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'All Provider Brute'
 args = ['-d', '{domain}', '-k', '{keyword}', '-m', 'all']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/all-provider-brute.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'aws'
 [[capability.provider.operation]]
@@ -967,11 +1470,22 @@ name = 'Bucket Listing'
 args = ['s3', 'ls', 's3://{keyword}', '--no-sign-request']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/bucket-listing.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Object Listing'
 args = ['s3api', 'list-objects-v2', '--bucket', '{keyword}', '--no-sign-request']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/object-listing.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gsutil'
 [[capability.provider.operation]]
@@ -979,6 +1493,12 @@ name = 'GCS Bucket List'
 args = ['ls', 'gs://{keyword}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/gcs-bucket-list.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -986,21 +1506,42 @@ name = 'S3 Endpoint Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.s3.amazonaws.com']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/s3-endpoint-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Azure Blob Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.blob.core.windows.net']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/azure-blob-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'GCS Bucket Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.storage.googleapis.com']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/gcs-bucket-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'DO Space Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{keyword}.nyc3.digitaloceanspaces.com']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/do-space-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -1008,6 +1549,12 @@ name = 'Cloud CNAME Check'
 args = ['+short', '{domain}', 'CNAME']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/cloud-cname-check.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -1015,6 +1562,12 @@ name = 'Cloud Target CNAME'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-cname', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/cloud-target-cname.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -1022,11 +1575,22 @@ name = 'Cloud CDN Detect'
 args = ['-u', 'https://{domain}', '-cdn', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/cloud-cdn-detect.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Bucket Web Probe'
 args = ['-u', 'https://{keyword}.s3.amazonaws.com', '-sc', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_cloud-exposure/bucket-web-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nuclei'
 [[capability.provider.operation]]
@@ -1034,10 +1598,14 @@ name = 'Cloud Exposure Templates'
 args = ['-u', '{domain}', '-tags', 'cloud,s3,azure,gcp', '-silent', '-nc']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_cloud-exposure/cloud-exposure-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.username-discovery'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'USERNAME DISCOVERY'
 summary = 'Locate accounts carrying a target username across platforms'
@@ -1072,16 +1640,32 @@ name = 'Social Hunt'
 args = ['{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/social-hunt.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Timeout Hunt'
 args = ['--timeout', '10', '{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/timeout-hunt.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Print Found Only'
 args = ['--print-found', '{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/print-found-only.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'maigret'
 [[capability.provider.operation]]
@@ -1089,11 +1673,22 @@ name = 'Deep Footprint'
 args = ['{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/deep-footprint.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'JSON Report'
 args = ['--json', 'simple', '{username}']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_username-discovery/json-report.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'socialscan'
 [[capability.provider.operation]]
@@ -1101,11 +1696,22 @@ name = 'Availability Check'
 args = ['{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/availability-check.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Verbose Check'
 args = ['--verbose', '{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/verbose-check.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'blackbird'
 [[capability.provider.operation]]
@@ -1113,11 +1719,22 @@ name = 'Fast Hunt'
 args = ['--username', '{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/fast-hunt.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Verbose Hunt'
 args = ['--username', '{username}', '--verbose']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/verbose-hunt.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -1125,26 +1742,52 @@ name = 'Github Profile Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://github.com/{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/github-profile-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Twitter Profile Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://x.com/{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/twitter-profile-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Reddit Profile Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://www.reddit.com/user/{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/reddit-profile-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Gitlab Profile Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://gitlab.com/{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/gitlab-profile-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Pages Profile Probe'
 args = ['--max-time', '30', '-s', '-o', '/dev/null', '-w', '%{http_code}', 'https://{username}.github.io']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/pages-profile-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -1152,6 +1795,12 @@ name = 'Pages Live Probe'
 args = ['-u', 'https://{username}.github.io', '-sc', '-title', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/pages-live-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
 [[capability.provider.operation]]
@@ -1159,6 +1808,12 @@ name = 'Handle Whois'
 args = ['{username}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_username-discovery/handle-whois.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -1166,10 +1821,14 @@ name = 'Handle Domain Probe'
 args = ['+short', '{username}.com', 'A']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_username-discovery/handle-domain-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.tech-fingerprint'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'TECH FINGERPRINT'
 summary = 'Fingerprint web technologies, frameworks and WAF presence'
@@ -1204,16 +1863,32 @@ name = 'Aggressive Fingerprint'
 args = ['-a', '3', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/aggressive-fingerprint.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Stealth Fingerprint'
 args = ['-a', '1', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/stealth-fingerprint.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Plugin Verbose'
 args = ['-a', '3', '-v', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/plugin-verbose.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'webanalyze'
 [[capability.provider.operation]]
@@ -1221,6 +1896,12 @@ name = 'Wappalyzer Scan'
 args = ['-host', '{url}', '-crawl', '2', '-output', 'json', '-apps', '/usr/share/webanalyze/technologies.json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/wappalyzer-scan.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'wafw00f'
 [[capability.provider.operation]]
@@ -1228,11 +1909,22 @@ name = 'WAF Detection'
 args = ['{url}', '-a']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/waf-detection.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Verbose WAF Probe'
 args = ['{url}', '-v']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/verbose-waf-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -1240,16 +1932,32 @@ name = 'Technology Probe'
 args = ['-u', '{url}', '-tech-detect', '-title', '-server', '-silent', '-nc', '-json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/technology-probe.json'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Header Harvest'
 args = ['-u', '{url}', '-silent', '-nc', '-rt', '-csp-probe']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/header-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'CDN And WAF Probe'
 args = ['-u', '{url}', '-cdn', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/cdn-and-waf-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nuclei'
 [[capability.provider.operation]]
@@ -1257,6 +1965,12 @@ name = 'Tech Detection Templates'
 args = ['-u', '{url}', '-tags', 'tech', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/tech-detection-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -1264,11 +1978,22 @@ name = 'Server Header Grab'
 args = ['--max-time', '30', '-skI', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/server-header-grab.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'HTTP1 Fallback Grab'
 args = ['--max-time', '30', '-skI', '--http1.1', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/http1-fallback-grab.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nmap'
 [[capability.provider.operation]]
@@ -1276,11 +2001,22 @@ name = 'HTTP Version Script'
 args = ['--script', 'http-headers', '-p', '80,443', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/http-version-script.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'WAF Detect Script'
 args = ['--script', 'http-waf-detect', '-p', '80,443', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/waf-detect-script.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gospider'
 [[capability.provider.operation]]
@@ -1288,6 +2024,12 @@ name = 'Tech Comments Sweep'
 args = ['-s', '{url}', '-d', '1', '-c', '5', '--other-source']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_tech-fingerprint/tech-comments-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'katana'
 [[capability.provider.operation]]
@@ -1295,10 +2037,14 @@ name = 'Framework Asset Sweep'
 args = ['-u', '{url}', '-d', '1', '-kf', 'all', '-silent']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_tech-fingerprint/framework-asset-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.web-crawling'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'WEB CRAWLING'
 summary = 'Crawl a target and extract linked endpoints and resources'
@@ -1334,21 +2080,42 @@ name = 'Standard Crawl'
 args = ['-u', '{url}', '-d', '{depth}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/standard-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'JS Aware Crawl'
 args = ['-u', '{url}', '-d', '{depth}', '-jc', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/js-aware-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Known Files Crawl'
 args = ['-u', '{url}', '-d', '{depth}', '-kf', 'all', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/known-files-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Form Fill Crawl'
 args = ['-u', '{url}', '-d', '{depth}', '-aff', '-xhr', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/form-fill-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gospider'
 [[capability.provider.operation]]
@@ -1356,16 +2123,32 @@ name = 'Fast Spider'
 args = ['-s', '{url}', '-d', '{depth}', '-c', '10']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/fast-spider.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Robots Sitemap Spider'
 args = ['-s', '{url}', '-d', '{depth}', '-c', '10', '--robots', '--sitemap']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/robots-sitemap-spider.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'JS And Subs Spider'
 args = ['-s', '{url}', '-d', '{depth}', '-c', '10', '--js', '--subs']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/js-and-subs-spider.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'hakrawler'
 [[capability.provider.operation]]
@@ -1373,11 +2156,22 @@ name = 'Endpoint Crawl'
 args = ['-d', '{depth}', '-subs', '-u', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/endpoint-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Insecure Crawl'
 args = ['-d', '{depth}', '-insecure', '-u', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/insecure-crawl.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -1385,16 +2179,32 @@ name = 'Robots Harvest'
 args = ['--max-time', '30', '-sk', '{url}/robots.txt']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/robots-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Sitemap Harvest'
 args = ['--max-time', '30', '-sk', '{url}/sitemap.xml']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/sitemap-harvest.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Security TXT Harvest'
 args = ['--max-time', '30', '-sk', '{url}/.well-known/security.txt']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/security-txt-harvest.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -1402,6 +2212,12 @@ name = 'Link Header Probe'
 args = ['-u', '{url}', '-silent', '-nc', '-location']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/link-header-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'waybackurls'
 [[capability.provider.operation]]
@@ -1409,6 +2225,12 @@ name = 'Archive Link Boost'
 args = ['{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_web-crawling/archive-link-boost.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'katana'
 [[capability.provider.operation]]
@@ -1416,10 +2238,14 @@ name = 'Field Discovery Crawl'
 args = ['-u', '{url}', '-d', '{depth}', '-fx', '-kf', 'all', '-silent']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_web-crawling/field-discovery-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.archive-mining'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'ARCHIVE MINING'
 summary = 'Mine historical URL archives for forgotten endpoints and parameters'
@@ -1454,11 +2280,11 @@ name = 'Historical URLs'
 args = ['{domain}']
 output = 'lines'
 network = true
-[[capability.provider.operation]]
-name = 'Subdomain Historical'
-args = ['{domain}']
-output = 'lines'
-network = true
+out_file = '{artifacts}/recon_archive-mining/historical-urls.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider]]
 binary = 'gau'
 [[capability.provider.operation]]
@@ -1466,16 +2292,32 @@ name = 'Aggregated URLs'
 args = ['{domain}', '--threads', '10', '--subs']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/aggregated-urls.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Filtered URLs'
 args = ['{domain}', '--blacklist', 'png,jpg,gif,css,woff']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/filtered-urls.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Single Provider Pull'
 args = ['--providers', 'wayback', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/single-provider-pull.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'waymore'
 [[capability.provider.operation]]
@@ -1483,11 +2325,22 @@ name = 'URL Archive Dump'
 args = ['-i', '{domain}', '-mode', 'U']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/url-archive-dump.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Response Archive Dump'
 args = ['-i', '{domain}', '-mode', 'R']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/response-archive-dump.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'paramspider'
 [[capability.provider.operation]]
@@ -1495,6 +2348,12 @@ name = 'Archived Param Crawl'
 args = ['-d', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/archived-param-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -1502,11 +2361,22 @@ name = 'CDX API Pull'
 args = ['--max-time', '30', '-s', 'http://web.archive.org/cdx/search/cdx?url=*.{domain}&output=text&fl=original&collapse=urlkey']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/cdx-api-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Timemap Link Pull'
 args = ['--max-time', '30', '-s', 'https://web.archive.org/web/timemap/link/{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/timemap-link-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gospider'
 [[capability.provider.operation]]
@@ -1514,6 +2384,12 @@ name = 'Archive Sitemap Mine'
 args = ['-s', 'https://web.archive.org/web/*/{domain}', '-d', '1', '-c', '5']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/archive-sitemap-mine.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'katana'
 [[capability.provider.operation]]
@@ -1521,6 +2397,12 @@ name = 'Archive Endpoint Crawl'
 args = ['-u', 'https://web.archive.org/web/*/{domain}', '-d', '2', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_archive-mining/archive-endpoint-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'sort'
 [[capability.provider.operation]]
@@ -1528,6 +2410,12 @@ name = 'Archive Dedupe'
 args = ['-u', 'archive_urls.txt']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_archive-mining/archive-dedupe.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'uro'
 [[capability.provider.operation]]
@@ -1535,6 +2423,12 @@ name = 'Param Dedupe'
 args = ['archive_urls.txt']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_archive-mining/param-dedupe.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'anew'
 [[capability.provider.operation]]
@@ -1542,10 +2436,14 @@ name = 'Archive Merge Unique'
 args = ['archive_urls.txt']
 output = 'lines'
 network = false
-
+out_file = '{artifacts}/recon_archive-mining/archive-merge-unique.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.metadata-extraction'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'METADATA EXTRACTION'
 summary = 'Extract document and image metadata from files or a directory'
@@ -1580,26 +2478,52 @@ name = 'Full Metadata'
 args = ['-a', '-u', '-g1', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/full-metadata.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'JSON Export'
 args = ['-json', '{path}']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/json-export.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Recursive Scan'
 args = ['-r', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/recursive-scan.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Author And Software'
 args = ['-Author', '-Software', '-Creator', '-r', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/author-and-software.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'GPS And Location Tags'
 args = ['-gps:all', '-r', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/gps-and-location-tags.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'mat2'
 [[capability.provider.operation]]
@@ -1607,6 +2531,12 @@ name = 'Metadata Show'
 args = ['--show', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/metadata-show.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'pdfinfo'
 [[capability.provider.operation]]
@@ -1614,6 +2544,12 @@ name = 'PDF Metadata'
 args = ['{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/pdf-metadata.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'exiv2'
 [[capability.provider.operation]]
@@ -1621,11 +2557,22 @@ name = 'EXIF Print'
 args = ['-pa', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/exif-print.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'EXIF Structure'
 args = ['-ps', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/exif-structure.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'mediainfo'
 [[capability.provider.operation]]
@@ -1633,11 +2580,22 @@ name = 'Media Full Info'
 args = ['{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/media-full-info.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Media JSON Info'
 args = ['--Output=JSON', '{path}']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/media-json-info.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'file'
 [[capability.provider.operation]]
@@ -1645,11 +2603,22 @@ name = 'Type Identify'
 args = ['{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/type-identify.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'MIME Identify'
 args = ['-b', '--mime-type', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/mime-identify.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'strings'
 [[capability.provider.operation]]
@@ -1657,11 +2626,22 @@ name = 'Document Strings'
 args = ['-n', '10', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/document-strings.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Unicode Strings'
 args = ['-el', '-n', '10', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_metadata-extraction/unicode-strings.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'binwalk'
 [[capability.provider.operation]]
@@ -1669,10 +2649,14 @@ name = 'Embedded Signature Scan'
 args = ['{path}']
 output = 'lines'
 network = false
-
+out_file = '{artifacts}/recon_metadata-extraction/embedded-signature-scan.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.network-mapping'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'NETWORK MAPPING'
 summary = 'Discover live hosts and network paths across a range'
@@ -1708,26 +2692,52 @@ name = 'Ping Sweep'
 args = ['-sn', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/ping-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'ARP Sweep'
 args = ['-sn', '-PR', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/arp-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'List Targets'
 args = ['-sL', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/list-targets.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Trace Route'
 args = ['-sn', '--traceroute', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/trace-route.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'ICMP Echo Sweep'
 args = ['-sn', '-PE', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/icmp-echo-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'masscan'
 [[capability.provider.operation]]
@@ -1735,11 +2745,22 @@ name = 'High Speed Sweep'
 args = ['--ping', '--rate', '100000', '{cidr}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/high-speed-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Top Port Burst'
 args = ['-p', '80,443,22,21,25,3389,8080', '--rate', '50000', '{cidr}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/top-port-burst.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'fping'
 [[capability.provider.operation]]
@@ -1747,11 +2768,22 @@ name = 'ICMP Sweep'
 args = ['-a', '-g', '{cidr}', '-r', '1']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/icmp-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Stats Sweep'
 args = ['-s', '-g', '{cidr}', '-r', '1']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/stats-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'arp-scan'
 [[capability.provider.operation]]
@@ -1759,6 +2791,12 @@ name = 'Local ARP'
 args = ['-l', '--retry', '3']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/local-arp.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'ping'
 [[capability.provider.operation]]
@@ -1766,6 +2804,12 @@ name = 'Broadcast Probe'
 args = ['-c', '3', '-b', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/broadcast-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'tracepath'
 [[capability.provider.operation]]
@@ -1773,6 +2817,12 @@ name = 'Path Probe'
 args = ['-m', '15', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/path-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nping'
 [[capability.provider.operation]]
@@ -1780,11 +2830,22 @@ name = 'TCP Echo Probe'
 args = ['--tcp', '-p', '80', '-c', '3', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/tcp-echo-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'ICMP Echo Probe'
 args = ['--icmp', '-c', '3', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/icmp-echo-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'hping3'
 [[capability.provider.operation]]
@@ -1792,6 +2853,12 @@ name = 'SYN Path Probe'
 args = ['-S', '-p', '80', '-c', '5', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/syn-path-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -1799,6 +2866,12 @@ name = 'Reverse Sweep Anchor'
 args = ['+short', '-x', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_network-mapping/reverse-sweep-anchor.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -1806,10 +2879,14 @@ name = 'PTR Sweep'
 args = ['-l', '{wl:dns/subdomains-5000.txt}', '-resp', '-ptr', '-silent']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_network-mapping/ptr-sweep.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.osint-gathering'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'OSINT GATHERING'
 summary = 'Broad open source intelligence collection for a target'
@@ -1844,26 +2921,52 @@ name = 'Host Search'
 args = ['-d', '{domain}', '-b', 'linkedin', '-l', '300']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/host-search.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'CRTSH Search'
 args = ['-d', '{domain}', '-b', 'crtsh', '-l', '300']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/crtsh-search.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'DuckDuckGo Search'
 args = ['-d', '{domain}', '-b', 'duckduckgo', '-l', '300']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/duckduckgo-search.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Yahoo Search'
 args = ['-d', '{domain}', '-b', 'yahoo', '-l', '300']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/yahoo-search.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Full Source Sweep'
 args = ['-d', '{domain}', '-b', 'all', '-l', '300']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/full-source-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'subfinder'
 [[capability.provider.operation]]
@@ -1871,6 +2974,12 @@ name = 'Passive Intel'
 args = ['-d', '{domain}', '-all', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/passive-intel.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
 [[capability.provider.operation]]
@@ -1878,6 +2987,12 @@ name = 'Whois Intel'
 args = ['{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/whois-intel.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -1885,26 +3000,52 @@ name = 'CRTSH Query'
 args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/crtsh-query.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'HackerTarget Host Search'
 args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/hostsearch/?q={domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/hackertarget-host-search.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'HackerTarget Pagelinks'
 args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/pagelinks/?q=https://{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/hackertarget-pagelinks.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'HackerTarget DNS Lookup'
 args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/dnslookup/?q={domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/hackertarget-dns-lookup.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'RDAP Pull'
 args = ['--max-time', '30', '-s', 'https://rdap.org/domain/{domain}']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/rdap-pull.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'waybackurls'
 [[capability.provider.operation]]
@@ -1912,13 +3053,14 @@ name = 'Archive Corroboration'
 args = ['{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/archive-corroboration.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'subfinder'
-[[capability.provider.operation]]
-name = 'Source Cross Check'
-args = ['-d', '{domain}', '-all', '-silent']
-output = 'lines'
-network = true
 [[capability.provider]]
 binary = 'sherlock'
 [[capability.provider.operation]]
@@ -1926,17 +3068,17 @@ name = 'Brand Handle Hunt'
 args = ['--timeout', '10', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_osint-gathering/brand-handle-hunt.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
-[[capability.provider.operation]]
-name = 'Ownership Corroboration'
-args = ['{domain}']
-output = 'lines'
-network = true
-
 [[capability]]
 id = 'recon.infra-profiling'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'INFRA PROFILING'
 summary = 'Profile network infrastructure: ports, CDN status and HTTP surface'
@@ -1971,21 +3113,42 @@ name = 'Aggressive Profile'
 args = ['-sV', '-sC', '-O', '-A', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/aggressive-profile.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Banner Grab'
 args = ['--script', 'banner', '-p', '1-10000', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/banner-grab.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Top Port Version Scan'
 args = ['-sV', '--top-ports', '1000', '--min-rate', '1000', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/top-port-version-scan.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'OS And Service Guess'
 args = ['-sV', '-O', '--osscan-guess', '--top-ports', '500', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/os-and-service-guess.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'rustscan'
 [[capability.provider.operation]]
@@ -1993,11 +3156,22 @@ name = 'Fast Port Scan'
 args = ['-a', '{target}', '--ulimit', '5000', '--', '-sV']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/fast-port-scan.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Greppable Fast Scan'
 args = ['-a', '{target}', '--ulimit', '5000', '-g', '--', '-sV', '-sC']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/greppable-fast-scan.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'naabu'
 [[capability.provider.operation]]
@@ -2005,11 +3179,22 @@ name = 'All Ports'
 args = ['-host', '{target}', '-p', '1-65535', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/all-ports.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Top Hundred Ports'
 args = ['-host', '{target}', '-top-ports', '100', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/top-hundred-ports.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'cdncheck'
 [[capability.provider.operation]]
@@ -2017,11 +3202,22 @@ name = 'CDN Detection'
 args = ['-i', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/cdn-detection.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'CDN Cloud WAF Split'
 args = ['-i', '{target}', '-cdn', '-cloud', '-waf']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/cdn-cloud-waf-split.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -2029,11 +3225,22 @@ name = 'HTTP Surface Probe'
 args = ['-u', '{target}', '-title', '-sc', '-cl', '-ip', '-cdn', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/http-surface-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Tech And Server Probe'
 args = ['-u', '{target}', '-tech-detect', '-server', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/tech-and-server-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
 [[capability.provider.operation]]
@@ -2041,13 +3248,14 @@ name = 'Netblock Whois'
 args = ['{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/netblock-whois.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
-[[capability.provider.operation]]
-name = 'IP ASN Map'
-args = ['{target}']
-output = 'lines'
-network = true
 [[capability.provider]]
 binary = 'tracepath'
 [[capability.provider.operation]]
@@ -2055,6 +3263,12 @@ name = 'Path Profile'
 args = ['-m', '15', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_infra-profiling/path-profile.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'zgrab2'
 [[capability.provider.operation]]
@@ -2062,10 +3276,14 @@ name = 'HTTP Banner Profile'
 args = ['http', '--port', '80', '{target}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_infra-profiling/http-banner-profile.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.code-leakage'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'CODE LEAKAGE'
 summary = 'Detect exposed secrets in repositories and dumped source trees'
@@ -2100,16 +3318,32 @@ name = 'Repository Detect'
 args = ['detect', '-s', '{path}', '-v']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/repository-detect.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Directory Detect'
 args = ['dir', '{path}', '--no-banner']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/directory-detect.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'JSON Report Detect'
 args = ['detect', '-s', '{path}', '-f', 'json', '-r', 'gitleaks_report.json']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_code-leakage/json-report-detect.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'trufflehog'
 [[capability.provider.operation]]
@@ -2117,16 +3351,32 @@ name = 'Filesystem Scan'
 args = ['filesystem', '{path}', '--json']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_code-leakage/filesystem-scan.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Verified Only Scan'
 args = ['filesystem', '{path}', '--json', '--only-verified']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_code-leakage/verified-only-scan.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Depth Limited Scan'
 args = ['filesystem', '{path}', '--json', '--no-verification']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_code-leakage/depth-limited-scan.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'detect-secrets'
 [[capability.provider.operation]]
@@ -2134,6 +3384,12 @@ name = 'Baseline Scan'
 args = ['scan', '{path}']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_code-leakage/baseline-scan.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'rg'
 [[capability.provider.operation]]
@@ -2141,16 +3397,32 @@ name = 'Secret Pattern Sweep'
 args = ['-i', '-n', '-e', 'password', '-e', 'api_key', '-e', 'token', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/secret-pattern-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Key File Sweep'
 args = ['-i', '-n', 'BEGIN.*PRIVATE KEY', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/key-file-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Connection String Sweep'
 args = ['-i', '-n', '(mongodb|postgres|mysql|redis)://[^[:space:]]+:[^[:space:]]+@', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/connection-string-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'grep'
 [[capability.provider.operation]]
@@ -2158,11 +3430,22 @@ name = 'Config Credential Sweep'
 args = ['-rniE', '(password|passwd|secret)[[:space:]]*=', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/config-credential-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'AWS Key Pattern Sweep'
 args = ['-rniE', 'AKIA[0-9A-Z]{{16}}', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/aws-key-pattern-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'rg'
 [[capability.provider.operation]]
@@ -2170,6 +3453,12 @@ name = 'JWT Sweep'
 args = ['-n', 'eyJ[A-Za-z0-9_-]{10,}', '{path}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/jwt-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'find'
 [[capability.provider.operation]]
@@ -2177,11 +3466,22 @@ name = 'Key File Hunt'
 args = ['{path}', '-name', '*.pem', '-o', '-name', 'id_rsa*', '-o', '-name', '*.kdbx']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/key-file-hunt.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Env And Dump Hunt'
 args = ['{path}', '-name', '.env', '-o', '-name', '*.sql', '-o', '-name', '*.bak']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_code-leakage/env-and-dump-hunt.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'semgrep'
 [[capability.provider.operation]]
@@ -2189,10 +3489,14 @@ name = 'Secrets Ruleset'
 args = ['scan', '--config', 'p/secrets', '{path}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_code-leakage/secrets-ruleset.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.ip-intelligence'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'IP INTELLIGENCE'
 summary = 'Enrich an IP address with ownership, geography and network context'
@@ -2228,6 +3532,12 @@ name = 'IP Ownership'
 args = ['{ip}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/ip-ownership.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'geoiplookup'
 [[capability.provider.operation]]
@@ -2235,11 +3545,11 @@ name = 'Geo Lookup'
 args = ['{ip}']
 output = 'lines'
 network = true
-[[capability.provider.operation]]
-name = 'ASN Geo Lookup'
-args = ['{ip}']
-output = 'lines'
-network = true
+out_file = '{artifacts}/recon_ip-intelligence/geo-lookup.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -2247,6 +3557,12 @@ name = 'Reverse PTR'
 args = ['+short', '-x', '{ip}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/reverse-ptr.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -2254,6 +3570,12 @@ name = 'Host Reverse'
 args = ['{ip}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/host-reverse.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -2261,6 +3583,12 @@ name = 'PTR Response'
 args = ['-a', '{ip}', '-resp', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/ptr-response.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nmap'
 [[capability.provider.operation]]
@@ -2268,18 +3596,24 @@ name = 'OS Guess'
 args = ['-O', '--osscan-guess', '{ip}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/os-guess.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Service Quick Probe'
 args = ['-sV', '--top-ports', '100', '--min-rate', '800', '{ip}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/service-quick-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whois'
-[[capability.provider.operation]]
-name = 'IP ASN'
-args = ['{ip}']
-output = 'lines'
-network = true
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -2287,16 +3621,32 @@ name = 'IP Info Pull'
 args = ['--max-time', '30', '-s', 'https://ipinfo.io/{ip}/json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/ip-info-pull.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'IP Geo API Pull'
 args = ['--max-time', '30', '-s', 'http://ip-api.com/json/{ip}']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/ip-geo-api-pull.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Netblock API Pull'
 args = ['--max-time', '30', '-s', 'https://api.hackertarget.com/whois/?q={ip}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/netblock-api-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'ping'
 [[capability.provider.operation]]
@@ -2304,6 +3654,12 @@ name = 'Reachability Probe'
 args = ['-c', '3', '{ip}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/reachability-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'mapcidr'
 [[capability.provider.operation]]
@@ -2311,6 +3667,12 @@ name = 'Neighbour Expansion'
 args = ['-cidr', '{cidr}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/neighbour-expansion.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'naabu'
 [[capability.provider.operation]]
@@ -2318,6 +3680,12 @@ name = 'Quick Port Check'
 args = ['-host', '{ip}', '-top-ports', '100', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_ip-intelligence/quick-port-check.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'tracepath'
 [[capability.provider.operation]]
@@ -2325,10 +3693,14 @@ name = 'Network Path Probe'
 args = ['-m', '15', '{ip}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_ip-intelligence/network-path-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.banner-grabbing'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'BANNER GRABBING'
 summary = 'Pull service banners and response headers from open services'
@@ -2364,21 +3736,42 @@ name = 'Banner Script'
 args = ['--script', 'banner', '-p', '{port}', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/banner-script.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Service Version'
 args = ['-sV', '-p', '{port}', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/service-version.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'SMTP Banner Script'
 args = ['--script', 'smtp-commands', '-p', '25,465,587', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/smtp-banner-script.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'FTP Banner Script'
 args = ['--script', 'ftp-bounce,ftp-anon', '-p', '21', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/ftp-banner-script.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nc'
 [[capability.provider.operation]]
@@ -2386,11 +3779,22 @@ name = 'Raw Banner Grab'
 args = ['-nv', '-w', '5', '{target}', '{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/raw-banner-grab.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'UDP Banner Grab'
 args = ['-nvu', '-w', '5', '{target}', '{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/udp-banner-grab.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'openssl'
 [[capability.provider.operation]]
@@ -2398,11 +3802,22 @@ name = 'TLS Banner'
 args = ['s_client', '-connect', '{target}:{port}', '-brief']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/tls-banner.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'TLS Cert Chain Grab'
 args = ['s_client', '-connect', '{target}:{port}', '-showcerts', '-brief']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/tls-cert-chain-grab.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -2410,16 +3825,32 @@ name = 'HTTP Header Grab'
 args = ['--max-time', '30', '-skI', 'http://{target}:{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/http-header-grab.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'HTTPS Header Grab'
 args = ['--max-time', '30', '-skI', 'https://{target}:{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/https-header-grab.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Favicon Hash Pull'
 args = ['--max-time', '30', '-sk', '-o', '/dev/null', '-w', '%{http_code}', 'http://{target}:{port}/favicon.ico']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/favicon-hash-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -2427,6 +3858,12 @@ name = 'Server Header Probe'
 args = ['-u', '{target}:{port}', '-server', '-title', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/server-header-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whatweb'
 [[capability.provider.operation]]
@@ -2434,6 +3871,12 @@ name = 'Banner Fingerprint'
 args = ['http://{target}:{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/banner-fingerprint.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'zgrab2'
 [[capability.provider.operation]]
@@ -2441,6 +3884,12 @@ name = 'HTTP Banner Grab'
 args = ['http', '--port', '{port}', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/http-banner-grab.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'amap'
 [[capability.provider.operation]]
@@ -2448,6 +3897,12 @@ name = 'Service Fingerprint'
 args = ['-bq', '{target}', '{port}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_banner-grabbing/service-fingerprint.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nping'
 [[capability.provider.operation]]
@@ -2455,10 +3910,14 @@ name = 'TCP Payload Probe'
 args = ['--tcp', '-p', '{port}', '-c', '2', '--data-length', '16', '{target}']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_banner-grabbing/tcp-payload-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.js-recon'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'JS RECON'
 summary = 'Locate and mine JavaScript files for endpoints, keys and routes'
@@ -2494,11 +3953,22 @@ name = 'JS File Crawl'
 args = ['-u', '{url}', '-d', '3', '-jc', '-ef', 'css,png,jpg,gif,woff', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/js-file-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'XHR Route Crawl'
 args = ['-u', '{url}', '-d', '3', '-aff', '-xhr', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/xhr-route-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'linkfinder'
 [[capability.provider.operation]]
@@ -2506,6 +3976,12 @@ name = 'Endpoint Extraction'
 args = ['-i', '{url}', '-d', '-o', 'cli']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/endpoint-extraction.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gospider'
 [[capability.provider.operation]]
@@ -2513,6 +3989,12 @@ name = 'JS Source Sweep'
 args = ['-s', '{url}', '-d', '3', '-c', '10', '--js']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/js-source-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'subjs'
 [[capability.provider.operation]]
@@ -2520,6 +4002,12 @@ name = 'JS URL Pull'
 args = ['-u', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/js-url-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gau'
 [[capability.provider.operation]]
@@ -2527,6 +4015,12 @@ name = 'Archive JS Pull'
 args = ['{domain}', '--blacklist', 'css,png,jpg,gif,woff']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/archive-js-pull.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -2534,11 +4028,22 @@ name = 'Source HTML Pull'
 args = ['--max-time', '30', '-sk', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/source-html-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Source Header Probe'
 args = ['--max-time', '30', '-skI', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/source-header-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'grep'
 [[capability.provider.operation]]
@@ -2546,11 +4051,22 @@ name = 'API Route Sweep'
 args = ['-oE', '"/api/[a-zA-Z0-9_/?=&.-]+"', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/api-route-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Key Pattern Sweep'
 args = ['-oE', "(api[_-]?key|token)[\"' ]*[:=][\"' ]*[A-Za-z0-9_-]{16,}", '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/key-pattern-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'rg'
 [[capability.provider.operation]]
@@ -2558,6 +4074,12 @@ name = 'JWT Pattern Sweep'
 args = ['-oN', 'eyJ[A-Za-z0-9_-]{10,}', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/jwt-pattern-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nuclei'
 [[capability.provider.operation]]
@@ -2565,6 +4087,12 @@ name = 'Exposed JS Templates'
 args = ['-u', '{url}', '-tags', 'exposures,js', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/exposed-js-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'hakrawler'
 [[capability.provider.operation]]
@@ -2572,6 +4100,12 @@ name = 'JS Asset Crawl'
 args = ['-d', '3', '-js', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/js-asset-crawl.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'paramspider'
 [[capability.provider.operation]]
@@ -2579,6 +4113,12 @@ name = 'Archived Params'
 args = ['-d', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_js-recon/archived-params.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -2586,10 +4126,14 @@ name = 'JS Path Probe'
 args = ['-u', '{url}', '-path', '/js/main.js', '-sc', '-cl', '-silent', '-nc']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_js-recon/js-path-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.takeover-hunting'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'TAKEOVER HUNTING'
 summary = 'Detect dangling DNS records and takeover-able services'
@@ -2624,11 +4168,22 @@ name = 'Subdomain Takeover'
 args = ['run', '--target', '{domain}', '--hide_fails']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/subdomain-takeover.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'HTTPS Focused Run'
 args = ['run', '--target', '{domain}', '--https', '--hide_fails']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/https-focused-run.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nuclei'
 [[capability.provider.operation]]
@@ -2636,11 +4191,22 @@ name = 'Takeover Templates'
 args = ['-u', '{domain}', '-tags', 'takeover', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/takeover-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Dangling DNS Check'
 args = ['-u', '{domain}', '-tags', 'dns,dangling', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/dangling-dns-check.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dig'
 [[capability.provider.operation]]
@@ -2648,11 +4214,22 @@ name = 'CNAME Pull'
 args = ['+short', '{domain}', 'CNAME']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/cname-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Sub CNAME Pull'
 args = ['+short', 'app.{domain}', 'CNAME']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/sub-cname-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'host'
 [[capability.provider.operation]]
@@ -2660,6 +4237,12 @@ name = 'CNAME Verify'
 args = ['-t', 'cname', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/cname-verify.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'dnsx'
 [[capability.provider.operation]]
@@ -2667,11 +4250,22 @@ name = 'CNAME Chain'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-cname', '-a', '-resp', '-json']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/cname-chain.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Sub NX Sweep'
 args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-resp', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/sub-nx-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -2679,11 +4273,22 @@ name = 'S3 Fingerprint Probe'
 args = ['--max-time', '30', '-sk', 'https://{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/s3-fingerprint-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Azure Fingerprint Probe'
 args = ['--max-time', '30', '-skI', 'https://{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/azure-fingerprint-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -2691,6 +4296,12 @@ name = 'Response Body Probe'
 args = ['-u', 'https://{domain}', '-silent', '-nc', '-title', '-server']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/response-body-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nuclei'
 [[capability.provider.operation]]
@@ -2698,6 +4309,12 @@ name = 'Cloud Fingerprint Templates'
 args = ['-u', '{domain}', '-tags', 'fingerprint,cloud', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/cloud-fingerprint-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'subfinder'
 [[capability.provider.operation]]
@@ -2705,6 +4322,12 @@ name = 'Sub Target List'
 args = ['-d', '{domain}', '-silent']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_takeover-hunting/sub-target-list.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -2712,10 +4335,14 @@ name = '404 Body Sniff'
 args = ['-u', 'https://{domain}', '-path', '/definitely-not-here-xyz', '-sc', '-silent', '-nc']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_takeover-hunting/404-body-sniff.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.iot-exposure'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'IOT EXPOSURE'
 summary = 'Detect exposed IoT, camera and embedded device services'
@@ -2752,26 +4379,52 @@ name = 'IoT Port Sweep'
 args = ['-sV', '-p', '554,8000,8080,8443,9000,34567,5000,1883,5683,6000', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/iot-port-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'RTSP Info Script'
 args = ['--script', 'rtsp-methods', '-p', '554', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/rtsp-info-script.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'MQTT Probe'
 args = ['--script', 'mqtt-detect', '-p', '1883', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/mqtt-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'UPnP Probe'
 args = ['--script', 'upnp-info', '-p', '1900', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/upnp-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'CoAP UDP Probe'
 args = ['-sU', '-p', '5683', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/coap-udp-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nuclei'
 [[capability.provider.operation]]
@@ -2779,11 +4432,22 @@ name = 'IoT Templates'
 args = ['-u', '{target}', '-tags', 'iot,camera,nvr', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/iot-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Default Creds Templates'
 args = ['-u', '{target}', '-tags', 'default-login', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/default-creds-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -2791,11 +4455,22 @@ name = 'RTSP Header Probe'
 args = ['--max-time', '30', '-skI', 'http://{target}:8000']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/rtsp-header-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'ONVIF Device Probe'
 args = ['--max-time', '30', '-sk', '-o', '/dev/null', '-w', '%{http_code}', 'http://{target}:8899/onvif/device_service']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/onvif-device-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'whatweb'
 [[capability.provider.operation]]
@@ -2803,6 +4478,12 @@ name = 'Embedded Fingerprint'
 args = ['http://{target}:8080']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/embedded-fingerprint.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -2810,6 +4491,12 @@ name = 'Device Web Probe'
 args = ['-u', '{target}', '-title', '-tech-detect', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/device-web-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'snmpwalk'
 [[capability.provider.operation]]
@@ -2817,6 +4504,12 @@ name = 'SNMP Device Pull'
 args = ['-v2c', '-c', 'public', '{target}', '1.3.6.1.2.1.1']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/snmp-device-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'onesixtyone'
 [[capability.provider.operation]]
@@ -2824,6 +4517,12 @@ name = 'SNMP Community Scan'
 args = ['{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/snmp-community-scan.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'tshark'
 [[capability.provider.operation]]
@@ -2831,6 +4530,12 @@ name = 'mDNS Listen'
 args = ['-i', '{interface}', '-w', '{artifacts}/mdns.pcapng']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_iot-exposure/mdns-listen.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'mosquitto_sub'
 [[capability.provider.operation]]
@@ -2838,10 +4543,14 @@ name = 'MQTT Topic Sniff'
 args = ['-h', '{broker}', '-p', '1883', '-t', '#', '-C', '1', '-W', '10', '-i', '5', '-v']
 output = 'lines'
 network = true
-
+out_file = '{artifacts}/recon_iot-exposure/mqtt-topic-sniff.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.darkweb-monitoring'
-schema = 2
+schema = 3
 phase = 'recon'
 label = 'DARKWEB MONITORING'
 summary = 'Surface public leak and breach chatter tied to the target domain'
@@ -2877,16 +4586,22 @@ name = 'Paste Source Pull'
 args = ['-d', '{domain}', '-b', 'hunter', '-l', '200']
 output = 'lines'
 network = true
-[[capability.provider.operation]]
-name = 'Hunter Source Pull'
-args = ['-d', '{domain}', '-b', 'hunter', '-l', '200']
-output = 'lines'
-network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/paste-source-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Breach Source Pull'
 args = ['-d', '{domain}', '-b', 'all', '-l', '300']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/breach-source-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -2894,16 +4609,32 @@ name = 'HaveIBeenPwned Breach Probe'
 args = ['--max-time', '30', '-s', 'https://haveibeenpwned.com/unifiedsearch/{email}']
 output = 'json'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/haveibeenpwned-breach-probe.json'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Pastebin Search Pull'
 args = ['--max-time', '30', '-s', 'https://psbd.ws/search?q={domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/pastebin-search-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Ahmia Onion Search'
 args = ['--max-time', '30', '-s', 'https://ahmia.fi/search/?q={domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/ahmia-onion-search.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'nuclei'
 [[capability.provider.operation]]
@@ -2911,6 +4642,12 @@ name = 'Leak Exposure Templates'
 args = ['-u', '{domain}', '-tags', 'exposure,config,backup', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/leak-exposure-templates.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gitleaks'
 [[capability.provider.operation]]
@@ -2918,6 +4655,12 @@ name = 'Repo Leak Detect'
 args = ['dir', '{domain}', '--no-banner']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_darkweb-monitoring/repo-leak-detect.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'httpx-pd'
 [[capability.provider.operation]]
@@ -2925,6 +4668,12 @@ name = 'Open Admin Probe'
 args = ['-u', 'https://{domain}', '-path', '/admin', '-sc', '-title', '-silent', '-nc']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/open-admin-probe.txt'
+timeout_class = 'short'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'gau'
 [[capability.provider.operation]]
@@ -2932,6 +4681,12 @@ name = 'Leak Path Mine'
 args = ['{domain}', '--blacklist', 'png,jpg,gif,css,woff']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/leak-path-mine.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'waybackurls'
 [[capability.provider.operation]]
@@ -2939,6 +4694,12 @@ name = 'Historical Leak Pull'
 args = ['{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/historical-leak-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'grep'
 [[capability.provider.operation]]
@@ -2946,6 +4707,12 @@ name = 'Credential Pattern Sweep'
 args = ['-rniE', '(pass(word)?|pwd|secret|api[_-]?key)[[:space:]]*[=:]', '{domain}']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_darkweb-monitoring/credential-pattern-sweep.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'sherlock'
 [[capability.provider.operation]]
@@ -2953,6 +4720,12 @@ name = 'Paste Site Hunt'
 args = ['--timeout', '10', '{domain}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/paste-site-hunt.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'curl'
 [[capability.provider.operation]]
@@ -2960,6 +4733,12 @@ name = 'Indexed Doc Pull'
 args = ['--max-time', '30', '-sk', 'https://{domain}/sitemap.xml']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/indexed-doc-pull.txt'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+
 [[capability.provider]]
 binary = 'find'
 [[capability.provider.operation]]
@@ -2967,8 +4746,11 @@ name = 'Local Dump Hunt'
 args = ['{domain}', '-name', '*.sql', '-o', '-name', '*.dump', '-o', '-name', '.env']
 output = 'lines'
 network = false
-
-
+out_file = '{artifacts}/recon_darkweb-monitoring/local-dump-hunt.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
 [[capability]]
 id = 'recon.attack-surface-graph'
 schema = 3
@@ -3034,6 +4816,260 @@ out_file = '{artifacts}/recon-report.md'
 post = []
 success_regex = 'recon-report.md'
 provides = ['artifact:recon-report.md']
+
+
+[[capability]]
+id = 'recon.live-host-probe'
+schema = 3
+phase = 'recon'
+label = 'LIVE HOST PROBE'
+summary = 'Probe candidate hosts for live HTTP services and emit live.json contract'
+risk = 'R1'
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'json'
+timeout = 900
+opsec_safe = true
+inputs = [ { key = 'domain', type = 'domain', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:live.json','artifact:live.txt']
+[[capability.provider]]
+binary = 'httpx-pd'
+[[capability.provider.operation]]
+name = 'Probe Live Hosts'
+args = ['-l', '{artifacts}/subs.txt', '-silent', '-nc', '-sc', '-title', '-td', '-json', '-o', '{artifacts}/recon_live-host-probe/httpx.json']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_live-host-probe/httpx.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:live.json']
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Build Live Contract'
+runner = 'script'
+script = "mkdir -p {artifacts}; if [ -f {artifacts}/recon_live-host-probe/httpx.json ]; then cp {artifacts}/recon_live-host-probe/httpx.json {artifacts}/live.json; grep -Eo 'https?://[^\" ]+' {artifacts}/recon_live-host-probe/httpx.json | sort -u > {artifacts}/live.txt || true; else echo '{\"hosts\":[]}' > {artifacts}/live.json; : > {artifacts}/live.txt; fi; wc -l < {artifacts}/live.txt | tr -d ' '"
+args = []
+output = 'lines'
+network = false
+out_file = '{artifacts}/live.txt'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '[0-9]+'
+requires_artifacts = []
+provides = ['artifact:live.txt','artifact:live.json']
+
+[[capability]]
+id = 'recon.waf-cdn-detect'
+schema = 3
+phase = 'recon'
+label = 'WAF CDN DETECT'
+summary = 'Detect WAF/CDN fronting and identify origin candidates'
+risk = 'R1'
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'lines'
+timeout = 900
+opsec_safe = true
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:waf.json','artifact:origins.txt']
+[[capability.provider]]
+binary = 'wafw00f'
+[[capability.provider.operation]]
+name = 'WAF Detect'
+args = ['-a', '-f', 'json', '-o', '{artifacts}/recon_waf-cdn-detect/waf.json', '{url}']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_waf-cdn-detect/waf.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:waf.json']
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Origin Candidates'
+runner = 'script'
+script = "mkdir -p {artifacts}; (dig +short {url} A 2>/dev/null || true) | sed 's#https\\?://##;s#/.*##' | sort -u > {artifacts}/origins.txt; cat {artifacts}/origins.txt"
+args = []
+output = 'lines'
+network = true
+out_file = '{artifacts}/origins.txt'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:origins.txt']
+
+[[capability]]
+id = 'recon.content-discovery'
+schema = 3
+phase = 'recon'
+label = 'CONTENT DISCOVERY'
+summary = 'Discover directories/files on live web targets with calibrated output'
+risk = 'R2'
+noise = 'medium'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'lines'
+timeout = 1800
+opsec_safe = true
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:content.json']
+[[capability.provider]]
+binary = 'ffuf'
+[[capability.provider.operation]]
+name = 'Directory Discovery'
+args = ['-u', '{url}/FUZZ', '-w', '{wl:web/raft-medium-directories.txt}', '-mc', 'all', '-fc', '404', '-ac', '-of', 'json', '-o', '{artifacts}/recon_content-discovery/ffuf.json']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_content-discovery/ffuf.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:content.json']
+
+[[capability]]
+id = 'recon.parameter-discovery'
+schema = 3
+phase = 'recon'
+label = 'PARAMETER DISCOVERY'
+summary = 'Discover hidden and reflected parameters from harvested URLs'
+risk = 'R1'
+noise = 'medium'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'json'
+timeout = 1800
+opsec_safe = true
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:params.json']
+[[capability.provider]]
+binary = 'arjun'
+[[capability.provider.operation]]
+name = 'Parameter Discovery'
+args = ['-u', '{url}', '-m', 'GET', '-oJ', '{artifacts}/recon_parameter-discovery/arjun.json']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_parameter-discovery/arjun.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:params.json']
+
+[[capability]]
+id = 'recon.api-discovery'
+schema = 3
+phase = 'recon'
+label = 'API DISCOVERY'
+summary = 'Discover API endpoints, specs, and GraphQL surfaces'
+risk = 'R1'
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'lines'
+timeout = 900
+opsec_safe = true
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:api.json']
+[[capability.provider]]
+binary = 'ffuf'
+[[capability.provider.operation]]
+name = 'API Path Discovery'
+args = ['-u', '{url}/FUZZ', '-w', '{wl:web/api-endpoints.txt}', '-mc', '200,401,403', '-of', 'json', '-o', '{artifacts}/recon_api-discovery/ffuf.json']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_api-discovery/ffuf.json'
+timeout_class = 'normal'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:api.json']
+
+[[capability]]
+id = 'recon.vhost-discovery'
+schema = 3
+phase = 'recon'
+label = 'VHOST DISCOVERY'
+summary = 'Discover virtual hosts by Host-header fuzzing'
+risk = 'R1'
+noise = 'medium'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'json'
+timeout = 1800
+opsec_safe = true
+inputs = [ { key = 'url', type = 'url', required = true }, { key = 'domain', type = 'domain', required = true } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:vhosts.json']
+[[capability.provider]]
+binary = 'ffuf'
+[[capability.provider.operation]]
+name = 'VHost Fuzz'
+args = ['-u', '{url}', '-H', 'Host: FUZZ.{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-mc', 'all', '-ac', '-of', 'json', '-o', '{artifacts}/recon_vhost-discovery/vhosts.json']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_vhost-discovery/vhosts.json'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:vhosts.json']
+
+[[capability]]
+id = 'recon.screenshot-capture'
+schema = 3
+phase = 'recon'
+label = 'SCREENSHOT CAPTURE'
+summary = 'Capture screenshots of live hosts for visual triage'
+risk = 'R0'
+noise = 'low'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'lines'
+timeout = 1800
+opsec_safe = true
+inputs = [ { key = 'url', type = 'url', required = false, default = '' } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:screenshots']
+[[capability.provider]]
+binary = 'gowitness'
+[[capability.provider.operation]]
+name = 'Screenshot Live Hosts'
+args = ['scan', 'file', '-f', '{artifacts}/live.txt', '--screenshot-path', '{artifacts}/screenshots', '--write-db']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_screenshot-capture/gowitness.txt'
+timeout_class = 'long'
+runner = 'argv'
+post = ['sort_unique']
+success_regex = '.+'
+provides = ['artifact:screenshots']
 
 # ==========================================================================
 # PHASE 2 - ATTACK SURFACE

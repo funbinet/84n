@@ -17,12 +17,12 @@ Introduces schema 3 execution foundations for recon: script runner, artifact gat
 - API: added `GET /api/v1/artifacts`, `GET /api/v1/runs/{id}/proof`, `POST /api/v1/runs/{id}/resume`.
 
 ## Catalog (recon)
-- Added `recon.scope-intake` (schema 3).
-- Added `recon.attack-surface-graph` (schema 3).
-- Added `recon.report` (schema 3).
+- Upgraded all recon capabilities to schema 3 (operation contract fields added across recon ops).
+- Added schema-3 capabilities: `recon.scope-intake`, `recon.live-host-probe`, `recon.waf-cdn-detect`, `recon.content-discovery`, `recon.parameter-discovery`, `recon.api-discovery`, `recon.vhost-discovery`, `recon.screenshot-capture`, `recon.attack-surface-graph`, `recon.report`.
 - Fixed `crt.sh` query to use `%25.{domain}`.
 - Fixed SPF TXT lookup.
 - Fixed `puredns bruteforce` to use wordlist input and write output.
+- Deduplicated duplicate recon argv/script operations (including theharvester/whois/mapcidr/waybackurls/osint duplicates).
 
 ## Migration
 - Existing schema 2 capabilities remain loadable.
