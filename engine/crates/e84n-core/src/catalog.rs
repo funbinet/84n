@@ -401,3 +401,20 @@ output = "lines"
         assert_eq!(cap.operations[0].binary, "echo");
     }
 }
+
+    #[test]
+    fn loads_real_catalog_and_recon_contracts() {
+        let manifest = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+        let path = manifest.join("../../catalog/capabilities.toml");
+        let cat = Catalog::load_from_file(&path).expect("real catalog should load");
+        let recon: Vec<_> = cat.capabilities().into_iter().filter(|c| c.phase == "recon").collect();
+        assert!(recon.len() >= 22);
+        for c in recon {
+            let detail = cat.capability(&c.id).unwrap();
+            assert!(detail.schema >= 3, "recon capability {} should be schema3", c.id);
+            for op in &detail.operations {
+                assert!(!op.out_file.trim().is_empty(), "{} op {} missing out_file", c.id, op.name);
+                assert!(op.runner == "argv" || op.runner == "script", "{} op {} bad runner", c.id, op.name);
+            }
+        }
+    }
