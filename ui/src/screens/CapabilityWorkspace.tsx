@@ -328,6 +328,19 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
       </section>
 
       <section className="panel seg">
+        <div className="seg-title">PROOF / ARTIFACTS</div>
+        <div className="seg-divider" />
+        <div className="exec-detail">
+          <div className="muted">Proof: {(result as any)?.proof_status || "n/a"}{(result as any)?.proof_line ? ` — ${(result as any).proof_line}` : ""}</div>
+          <pre className="pre" style={{marginTop:8}}>{JSON.stringify((result as any)?.artifacts || {}, null, 2)}</pre>
+          <div style={{display:'flex',gap:8,marginTop:8}}>
+            <button className="btn btnGhost" disabled={!result?.run_id} onClick={async()=>{ if(!result?.run_id) return; try{ const p=await api.runProof(result.run_id); alert(JSON.stringify(p,null,2)); } catch(e:any){ alert(e.message||String(e)); } }}>REFRESH PROOF</button>
+            <button className="btn btnGhost" disabled={!result?.run_id} onClick={async()=>{ if(!result?.run_id) return; try{ const r=await api.resumeRun(result.run_id); setRunId(r.run_id); setRunning(true); } catch(e:any){ alert(e.message||String(e)); } }}>RESUME</button>
+          </div>
+        </div>
+      </section>
+
+      <section className="panel seg">
         <div className="seg-title">CAPABILITY RUN HISTORY</div>
         <div className="seg-divider" />
         {history.length === 0 ? <p className="muted"></p> : (
