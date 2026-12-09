@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "84N Recon Assets",
+  "type": "object",
+  "required": ["assets"],
+  "properties": {
+    "assets": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "host": {"type": "string"},
+          "ip": {"type": "string"},
+          "url": {"type": "string"},
+          "ports": {"type": "array", "items": {"type": ["integer", "string"]}},
+          "sources": {"type": "array", "items": {"type": "string"}},
+          "score": {"type": ["number", "integer"]},
+          "next": {"type": "array", "items": {"type": "string"}}
+        },
+        "anyOf": [
+          {"required": ["host"]},
+          {"required": ["ip"]},
+          {"required": ["url"]}
+        ]
+      }
+    }
+  },
+  "additionalProperties": true
+}
