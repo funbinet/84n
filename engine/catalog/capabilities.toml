@@ -80,7 +80,7 @@ id = 'recon.subdomain-discovery'
 schema = 3
 phase = 'recon'
 label = 'SUBDOMAIN DISCOVERY'
-summary = 'Passive, permutation and brute-force subdomain enumeration across public sources'
+summary = 'Staged passive, active, and confirmed subdomain enumeration with provenance and scope filtering'
 risk = 'R1'
 noise = 'low'
 mitre = ['T1595', 'T1590']
@@ -88,10 +88,10 @@ platforms = ['linux', 'android', 'windows']
 privileges = ['none']
 network = true
 requires = []
-provides = ['asset:domain']
+provides = ['artifact:subs_raw.txt','artifact:subs.txt','asset:domain']
 parser = 'lines'
 probe = []
-timeout = 900
+timeout = 1800
 retry = 1
 concurrency = 4
 cache_ttl = 900
@@ -105,254 +105,53 @@ shell_escape = false
 inputs = [
   { key = 'domain', type = 'domain', required = true },
 ]
+requires_artifacts = ['artifact:scope.txt']
+
 [[capability.provider]]
-binary = 'subfinder'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Passive Enumeration'
-args = ['-d', '{domain}', '-silent']
+name = 'Passive Sources'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_subdomain-discovery; out={artifacts}/recon_subdomain-discovery/passive.txt; : > \"$out\"; (subfinder -d {domain} -all -silent 2>/dev/null || true) >> \"$out\"; (assetfinder --subs-only {domain} 2>/dev/null || true) >> \"$out\"; (curl -s --max-time 30 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | python3 -c \"import sys,json\\ntry:\\n d=json.load(sys.stdin)\\n print('\\n'.join(sorted(set(x.get('name_value','') for x in d))))\\nexcept Exception: pass\" || true) >> \"$out\"; sed 's/\\*\\.//g' \"$out\" | tr ',' '\\n' | tr '[:upper:]' '[:lower:]' | sed '/^$/d' | sort -u | tee {artifacts}/subs_raw.txt"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_subdomain-discovery/passive-enumeration.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'All Sources'
-args = ['-d', '{domain}', '-all', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/all-sources.txt'
+out_file = '{artifacts}/subs_raw.txt'
 timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
+post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
 success_regex = '.+'
+depth = 'passive'
+provides = ['artifact:subs_raw.txt']
+
 [[capability.provider.operation]]
-name = 'Recursive Enumeration'
-args = ['-d', '{domain}', '-recursive', '-all', '-silent']
+name = 'Active Brute'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_subdomain-discovery; domain='{domain}'; resolvers='{artifacts}/resolvers.txt'; out={artifacts}/recon_subdomain-discovery/brute.txt; : > \"$out\"; if command -v dnsx >/dev/null 2>&1; then dnsx -d \"$domain\" -w {wl:dns/subdomains-5000.txt} -silent 2>/dev/null >> \"$out\" || true; fi; if command -v puredns >/dev/null 2>&1 && [ -f \"$resolvers\" ]; then puredns bruteforce {wl:dns/subdomains-5000.txt} \"$domain\" -r \"$resolvers\" --write {artifacts}/recon_subdomain-discovery/puredns.txt 2>/dev/null || true; cat {artifacts}/recon_subdomain-discovery/puredns.txt >> \"$out\" 2>/dev/null || true; fi; cat \"$out\" | tr '[:upper:]' '[:lower:]' | sed '/^$/d' | sort -u | tee {artifacts}/recon_subdomain-discovery/brute_clean.txt"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_subdomain-discovery/recursive-enumeration.txt'
+out_file = '{artifacts}/recon_subdomain-discovery/brute_clean.txt'
 timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
+post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'JSON Enumeration'
-args = ['-d', '{domain}', '-all', '-json', '-silent']
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/json-enumeration.json'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
 
-[[capability.provider]]
-binary = 'amass'
 [[capability.provider.operation]]
-name = 'Passive Enum'
-args = ['enum', '-passive', '-d', '{domain}', '-silent']
+name = 'Confirm and Merge'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_subdomain-discovery; raw={artifacts}/subs_raw.txt; brute={artifacts}/recon_subdomain-discovery/brute_clean.txt; merged={artifacts}/recon_subdomain-discovery/merged.txt; : > \"$merged\"; [ -f \"$raw\" ] && cat \"$raw\" >> \"$merged\"; [ -f \"$brute\" ] && cat \"$brute\" >> \"$merged\"; if command -v dnsx >/dev/null 2>&1; then cat \"$merged\" | sed 's/\\t.*//' | sort -u | dnsx -silent -a -resp 2>/dev/null | awk '{print $1}' | tr '[:upper:]' '[:lower:]' | sort -u > {artifacts}/subs.txt || true; fi; if [ ! -s {artifacts}/subs.txt ]; then cat \"$merged\" | sed 's/\\t.*//' | sort -u > {artifacts}/subs.txt; fi; cat {artifacts}/subs.txt"
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_subdomain-discovery/passive-enum.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Active Enum'
-args = ['enum', '-d', '{domain}', '-active', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/active-enum.txt'
+out_file = '{artifacts}/subs.txt'
 timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
+post = ['lowercase','sort_unique','drop_out_of_scope']
 success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Permutation Sweep'
-args = ['enum', '-d', '{domain}', '-brute', '-w', '{wl:dns/deepmagic-50000.txt}', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/permutation-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'confirm'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:subs.txt','asset:domain']
 
-[[capability.provider]]
-binary = 'assetfinder'
-[[capability.provider.operation]]
-name = 'Subs Only'
-args = ['--subs-only', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/subs-only.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Full Surface'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/full-surface.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'findomain'
-[[capability.provider.operation]]
-name = 'Quiet Resolve'
-args = ['-t', '{domain}', '-q']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/quiet-resolve.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Unique Resolve'
-args = ['-t', '{domain}', '-u', '{artifacts}/findomain_unique.txt']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/unique-resolve.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
-[[capability.provider.operation]]
-name = 'Wordlist Brute'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/wordlist-brute.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'puredns'
-[[capability.provider.operation]]
-name = 'Resolving Brute'
-args = ['bruteforce', '{wl:dns/subdomains-5000.txt}', '{domain}', '-r', '/etc/resolv.conf', '--write', '{artifacts}/puredns_brute.txt']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/resolving-brute.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Permutation Resolve'
-args = ['mutate', '{domain}', '{wl:dns/subdomains-5000.txt}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/permutation-resolve.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'shuffledns'
-[[capability.provider.operation]]
-name = 'Active Bruteforce'
-args = ['-mode', 'bruteforce', '-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/active-bruteforce.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'gobuster'
-[[capability.provider.operation]]
-name = 'DNS Bruteforce'
-args = ['dns', '--domain', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-q']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/dns-bruteforce.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'sublist3r'
-[[capability.provider.operation]]
-name = 'Engine Sweep'
-args = ['-d', '{domain}', '-v']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/engine-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'crtndstry'
-[[capability.provider.operation]]
-name = 'CT Subdomain Pull'
-args = ['-d', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/ct-subdomain-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'Zone Anchors'
-args = ['+short', '{domain}', 'NS']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/zone-anchors.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'Wildcard Probe'
-args = ['-t', 'a', 'random-placeholder-check.{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/wildcard-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Live Subs Probe'
-args = ['-u', '{domain}', '-silent', '-nc', '-sc', '-title']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_subdomain-discovery/live-subs-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
 [[capability]]
 id = 'recon.dns-mapping'
 schema = 3

@@ -225,3 +225,5 @@ mod tests {
         assert!(err.to_string().contains("missing required input"));
     }
 }
+
+
