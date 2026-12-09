@@ -15,4 +15,5 @@ uuid.workspace = true
 chrono.workspace = true
 tokio.workspace = true
 which = "7"
+regex = "1"
 

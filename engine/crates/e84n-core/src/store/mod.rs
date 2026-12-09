@@ -26,6 +26,8 @@ impl RunStore {
     pub fn manifest_path(&self) -> PathBuf { self.root.join("manifest.json") }
     pub fn processed_txt_path(&self) -> PathBuf { self.root.join("output/processed.txt") }
     pub fn processed_json_path(&self) -> PathBuf { self.root.join("output/processed.json") }
+    pub fn proof_path(&self) -> PathBuf { self.root.join("proof.txt") }
+    pub fn script_path(&self) -> PathBuf { self.root.join("op.sh") }
 
     pub fn artifacts(&self) -> RunArtifacts {
         RunArtifacts {
@@ -35,7 +37,18 @@ impl RunStore {
             manifest: self.manifest_path().to_string_lossy().to_string(),
             processed_txt: self.processed_txt_path().to_string_lossy().to_string(),
             processed_json: self.processed_json_path().to_string_lossy().to_string(),
+            proof_txt: self.proof_path().to_string_lossy().to_string(),
+            script_path: self.script_path().to_string_lossy().to_string(),
+            out_file: String::new(),
         }
+    }
+
+    pub fn write_script(&self, script: &str) -> Result<()> {
+        write_atomic(&self.script_path(), script.as_bytes())
+    }
+
+    pub fn write_proof(&self, text: &str) -> Result<()> {
+        write_atomic(&self.proof_path(), text.as_bytes())
     }
 
     pub fn write_raw(&self, stdout: &str, stderr: &str) -> Result<()> {

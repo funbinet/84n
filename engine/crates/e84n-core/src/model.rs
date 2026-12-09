@@ -208,6 +208,12 @@ pub struct RunArtifacts {
     pub processed_txt: String,
     #[serde(default)]
     pub processed_json: String,
+    #[serde(default)]
+    pub proof_txt: String,
+    #[serde(default)]
+    pub script_path: String,
+    #[serde(default)]
+    pub out_file: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -235,6 +241,10 @@ pub struct RunResult {
     pub failure_reason: String,
     #[serde(default)]
     pub artifacts: RunArtifacts,
+    #[serde(default)]
+    pub proof_status: String,
+    #[serde(default)]
+    pub proof_line: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]

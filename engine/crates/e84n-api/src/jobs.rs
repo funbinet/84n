@@ -147,6 +147,8 @@ impl JobManager {
             stage: "prepare".to_string(),
             failure_reason: String::new(),
             artifacts: e84n_core::model::RunArtifacts::default(),
+            proof_status: String::new(),
+            proof_line: String::new(),
         };
         if let Err(e) = self.inner.storage.insert_run(&running) {
             tracing::error!("failed to persist running run {}: {}", temp_id, e);
@@ -250,6 +252,8 @@ impl JobManager {
                         stage: "failed".to_string(),
                         failure_reason: e.to_string(),
                         artifacts: e84n_core::model::RunArtifacts::default(),
+                        proof_status: "failed".to_string(),
+                        proof_line: String::new(),
                     };
                     if let Err(db_err) = mgr.inner.storage.insert_run(&result) {
                         tracing::error!("failed to persist failed run {}: {}", run_id, db_err);

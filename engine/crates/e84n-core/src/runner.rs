@@ -1,4 +1,5 @@
 use std::process::Stdio;
+use std::path::PathBuf;
 use std::time::Instant;
 use tokio::io::{AsyncBufReadExt, BufReader};
 use tokio::process::Command;
@@ -33,26 +34,42 @@ pub async fn run_plan_with_events(
     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "prepare".to_string(), message: "Resolving provider and inputs".to_string() });
     emit(&events, RunEvent::Status { run_id: run_id.clone(), status: "running".to_string() });
 
-    let resolved = resolve_binary(&plan.binary);
-    let binary_path = if let Some(p) = resolve_script_binary(&plan.binary).or_else(|| resolve_script_binary(&resolved)) {
-        p
-    } else {
-        match which::which(&plan.binary).or_else(|_| which::which(&resolved)) {
-            Ok(p) => p,
-            Err(_) => {
-                let msg = format!("Provider missing: {}", plan.binary);
-                emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "failed".to_string(), message: msg.clone() });
-                return Err(E84nError::ProviderMissing(plan.binary.clone()));
-            }
+    let mut script_path_written: Option<String> = None;
+    let (binary_path, argv_vec, command_preview_exec) = if plan.runner == "script" {
+        let script_body = format!("#!/usr/bin/env bash\nset -euo pipefail\n{}\n", plan.script);
+        store.write_script(&script_body).map_err(|e| E84nError::ExecutionFailed(e.to_string()))?;
+        let sp = store.script_path();
+        // make executable
+        #[cfg(unix)] {
+            use std::os::unix::fs::PermissionsExt;
+            let _ = std::fs::set_permissions(&sp, std::fs::Permissions::from_mode(0o755));
         }
+        script_path_written = Some(sp.to_string_lossy().to_string());
+        (PathBuf::from("bash"), vec!["-euo".to_string(), "pipefail".to_string(), sp.to_string_lossy().to_string()], format!("bash -euo pipefail {}", sp.display()))
+    } else {
+        let resolved = resolve_binary(&plan.binary);
+        let binary_path = if let Some(p) = resolve_script_binary(&plan.binary).or_else(|| resolve_script_binary(&resolved)) {
+            p
+        } else {
+            match which::which(&plan.binary).or_else(|_| which::which(&resolved)) {
+                Ok(p) => p,
+                Err(_) => {
+                    let msg = format!("Provider missing: {}", plan.binary);
+                    emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "failed".to_string(), message: msg.clone() });
+                    return Err(E84nError::ProviderMissing(plan.binary.clone()));
+                }
+            }
+        };
+        (binary_path, plan.argv.clone(), plan.command_preview.clone())
     };
     tracing::debug!("run {} binary resolved: {}", run_id, binary_path.display());
 
-    emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "execute".to_string(), message: format!("Executing {}", plan.command_preview) });
+    emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "execute".to_string(), message: format!("Executing {}", command_preview_exec) });
 
     let mut cmd = Command::new(&binary_path);
-    cmd.args(&plan.argv);
+    cmd.args(&argv_vec);
     cmd.envs(&env);
+    cmd.current_dir(&artifacts.run_dir);
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd.kill_on_drop(true);
@@ -134,24 +151,42 @@ pub async fn run_plan_with_events(
     let stage = if is_success_status(&status) { "complete" } else { "failed" };
 
     let meaningful = harvest::has_meaningful_output(&stdout, &parsed);
-    let processed_txt = harvest::build_processed_text(&plan.capability_id, &plan.operation_name, &plan.provider, &plan.command_preview, &status, exit_code, duration_ms, &failure_reason, &stdout, &stderr, &parsed);
+    // proof evaluation
+    let (proof_status, proof_line) = evaluate_proof(plan, &stdout, &status, meaningful);
+    let proof_text = format!("status: {}\nmatched: {}\ncommand: {}\nts: {}\n", proof_status, proof_line, command_preview_exec, finished.to_rfc3339());
+    let _ = store.write_proof(&proof_text);
+
+    let mut artifacts = artifacts;
+    artifacts.script_path = script_path_written.unwrap_or_default();
+    artifacts.proof_txt = store.proof_path().to_string_lossy().to_string();
+    // resolve out_file relative to run dir if not absolute
+    if !plan.out_file.trim().is_empty() {
+        let of = if std::path::Path::new(&plan.out_file).is_absolute() { PathBuf::from(&plan.out_file) } else { std::path::PathBuf::from(&artifacts.run_dir).join(&plan.out_file) };
+        // also support {artifacts} resolved paths
+        let of2 = if of.exists() { of } else { PathBuf::from(&plan.out_file) };
+        artifacts.out_file = of2.to_string_lossy().to_string();
+    }
+
+    let processed_txt = harvest::build_processed_text(&plan.capability_id, &plan.operation_name, &plan.provider, &command_preview_exec, &status, exit_code, duration_ms, &failure_reason, &stdout, &stderr, &parsed);
     let processed_json = serde_json::json!({
         "run_id": run_id,
         "status": status,
         "exit_code": exit_code,
         "duration_ms": duration_ms,
-        "command_preview": plan.command_preview,
+        "command_preview": command_preview_exec,
         "inputs": plan.resolved_inputs,
         "parsed": parsed,
         "parse_stats": parse_stats,
         "failure_reason": failure_reason,
         "artifacts": artifacts,
         "meaningful_output": meaningful,
+        "proof_status": proof_status,
+        "proof_line": proof_line,
     });
     let _ = store.write_processed(&processed_txt, &processed_json);
 
     emit(&events, RunEvent::Parsed { run_id: run_id.clone(), assets: parse_stats.assets, findings: parse_stats.findings, unparsed: parse_stats.unparsed });
-    emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: stage.to_string(), message: if stage == "complete" { "Execution completed".to_string() } else { failure_reason.clone() } });
+    emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: stage.to_string(), message: if stage == "complete" { format!("Execution completed ({})", proof_status) } else { failure_reason.clone() } });
     emit(&events, RunEvent::Completed { run_id: run_id.clone(), exit_code, status: status.clone(), duration_ms });
 
     let result = RunResult {
@@ -160,7 +195,7 @@ pub async fn run_plan_with_events(
         operation_index: plan.operation_index,
         operation_name: plan.operation_name.clone(),
         provider: plan.provider.clone(),
-        command_preview: plan.command_preview.clone(),
+        command_preview: command_preview_exec,
         inputs: plan.resolved_inputs.clone(),
         exit_code,
         status,
@@ -174,11 +209,38 @@ pub async fn run_plan_with_events(
         stage: stage.to_string(),
         failure_reason,
         artifacts,
+        proof_status: proof_status.to_string(),
+        proof_line: proof_line.to_string(),
     };
     let _ = store.write_manifest(&result);
     Ok(result)
 }
 
+
+fn evaluate_proof(plan: &crate::model::ExecutionPlan, stdout: &str, status: &str, meaningful: bool) -> (&'static str, String) {
+    if !is_success_status(status) {
+        return ("failed", String::new());
+    }
+    if !plan.success_regex.trim().is_empty() {
+        if let Ok(re) = regex::Regex::new(&plan.success_regex) {
+            if let Some(m) = re.find(stdout) {
+                return ("proven", m.as_str().chars().take(200).collect());
+            }
+        }
+        if !plan.failure_regex.trim().is_empty() {
+            if let Ok(re) = regex::Regex::new(&plan.failure_regex) {
+                if re.is_match(stdout) { return ("failed", "failure_regex matched".to_string()); }
+            }
+        }
+        return if meaningful { ("checked", String::new()) } else { ("empty", String::new()) };
+    }
+    if !plan.failure_regex.trim().is_empty() {
+        if let Ok(re) = regex::Regex::new(&plan.failure_regex) {
+            if re.is_match(stdout) { return ("failed", "failure_regex matched".to_string()); }
+        }
+    }
+    if meaningful { ("checked", String::new()) } else { ("empty", String::new()) }
+}
 fn is_success_status(status: &str) -> bool { matches!(status, "ok" | "findings-present") }
 
 fn failure_reason_for(status: &str, exit_code: i32, stderr: &str, stdout: &str) -> String {
