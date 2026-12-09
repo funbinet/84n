@@ -84,3 +84,24 @@ fn extract_domains(line: &str) -> Vec<String> {
     if out.is_empty() { out.push(line.to_string()); }
     out
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn processors_basic() {
+        let ctx = PostContext { source: "subfinder".into(), depth: "passive".into(), ts: "2026-01-01T00:00:00Z".into(), scope: vec!["example.com".into()], wildcard_ips: vec!["1.2.3.4".into()], truncate_lines: Some(10) };
+        let lines = vec!["HTTPS://WWW.Example.com/".into(), "https://www.example.com/".into(), "out.other.com".into()];
+        let out = apply_processors(lines, &["lowercase".into(),"strip_scheme".into(),"sort_unique".into(),"drop_out_of_scope".into()], &ctx);
+        assert_eq!(out, vec!["www.example.com"]);
+    }
+
+    #[test]
+    fn tag_provenance_adds_fields() {
+        let ctx = PostContext { source: "crt.sh".into(), depth: "passive".into(), ts: "t".into(), ..Default::default() };
+        let out = apply_processors(vec!["a.example.com".into()], &["tag_provenance".into()], &ctx);
+        assert!(out[0].contains("source=crt.sh"));
+        assert!(out[0].contains("depth=passive"));
+    }
+}
