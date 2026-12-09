@@ -1,46 +1,804 @@
 # Recon Phase (v1.5.0)
 
 ## Overview
-Recon is being migrated from command-menu execution to an artifact-gated pipeline. v1.5.0 foundation lands schema 3, script-runner execution, proof capture, post-processors, and artifact/proof/resume APIs. Existing recon capabilities remain loadable; new schema-3 recon capabilities are added as the pipeline entry/exit points.
+Recon is a staged, artifact-gated pipeline. Each capability declares inputs, artifact dependencies, and named outputs. Operations run as `argv` or `script` (bash -euo pipefail) with raw evidence, proof classification, and post-processed outputs.
 
-## Workflow
-1. `recon.scope-intake` (schema 3): normalize target -> `scope.txt`, compute `wildcard_ips.txt`, publish `resolvers.txt`.
-2. Existing recon capabilities run as argv operations (legacy schema 2) and produce run artifacts under `data/runs/<id>/`.
-3. `recon.attack-surface-graph` (schema 3): merges available recon outputs into `assets.json`, `graph.json`, `recon-report.md`.
-4. `recon.report` (schema 3): renders final report from `assets.json`.
+## Global I/O Rules
+- One primary input per capability; optional overrides have defaults.
+- Every recon operation declares `out_file` (schema-3 enforced).
+- Runner writes raw stdout/stderr + manifest + plan + proof; script mode stores `op.sh`.
+- Empty output is written as typed `empty_reason` in the out_file.
+- Planner enforces `requires_artifacts` with named missing-artifact errors.
+- Post processors: `lowercase`, `strip_scheme`, `dedupe`, `drop_wildcard`, `drop_out_of_scope`, `keep_status`, `tag_provenance`, `unfurl`, `sort_unique`, `truncate_lines` (and safe passthroughs for `jq/merge_json/score`).
+- Proof status: `proven|checked|empty|failed` (from `success_regex`/failure/signal).
 
-## Schema 3 (engine)
-- Operation fields: `runner` (`argv|script`), `script`, `out_file`, `post`, `post_inputs`, `success_regex`, `failure_regex`, `timeout_class`, `idempotent`, `depth`, `requires_artifacts`, `provides`, `artifact_schema`, `noise`.
-- Planner: validates required inputs, resolves `{input}`, `{artifacts}`, `{wl:...}`, script tokens; enforces `requires_artifacts`.
-- Runner: argv or bash script (`bash -euo pipefail`), captures raw stdout/stderr, writes `op.sh` for script runs, writes `proof.txt`, classifies proof (`proven|checked|empty|failed`), publishes `out_file` to run dir and artifact root.
-- Post processors (Rust): `lowercase`, `strip_scheme`, `dedupe`, `drop_wildcard`, `drop_out_of_scope`, `keep_status`, `tag_provenance`, `unfurl`, `jq`(passthrough placeholder), `merge_json`(placeholder), `score`(placeholder), `sort_unique`, `truncate_lines`.
+## Workflow / Stages
+1. `recon.scope-intake` -> `scope.txt`, `wildcard_ips.txt`, `resolvers.txt`
+2. Discovery: subdomains/certs/dns/asn/archive/osint/username/email/whois/cloud
+3. Validation: `live-host-probe` -> `live.json`/`live.txt`; ports/services/infra/banner/ip/iot
+4. Surface mapping: tech/waf/content/urls/params/js/api/vhost/screenshot/takeover/git/code/metadata/darkweb
+5. Graph/report: `attack-surface-graph` -> `assets.json`,`graph.json`,`recon-report.md`; `recon.report` renders report.
 
-## New Schema 3 Recon Capabilities
-### recon.scope-intake
-- Inputs: `target` (required)
-- Provides: `artifact:scope.txt`, `artifact:wildcard_ips.txt`, `artifact:resolvers.txt`
-- Actions:
-  - Normalize Scope (script) -> `{artifacts}/scope.txt`
-  - Wildcard Baseline (script) -> `{artifacts}/wildcard_ips.txt`
-  - Resolver Pool (script) -> `{artifacts}/resolvers.txt`
+## Capability Index
+| Capability | Label | Risk | Noise | Ops | Requires | Provides |
+|---|---|---:|---:|---:|---|---|
+| `recon.scope-intake` | SCOPE INTAKE | R0 | silent | 3 |  | 'artifact:scope.txt','artifact:wildcard_ips.txt','artifact:resolvers.txt' |
+| `recon.subdomain-discovery` | SUBDOMAIN DISCOVERY | R1 | low | 3 | 'artifact:scope.txt' | 'artifact:subs_raw.txt','artifact:subs.txt','asset:domain' |
+| `recon.dns-mapping` | DNS MAPPING | R0 | silent | 3 | 'artifact:scope.txt' | 'artifact:dns.json','artifact:dns.txt' |
+| `recon.email-harvesting` | EMAIL HARVESTING | R1 | low | 1 | 'artifact:scope.txt' | 'artifact:emails.txt' |
+| `recon.whois-intelligence` | WHOIS INTELLIGENCE | R1 | low | 1 | 'artifact:scope.txt' | 'artifact:whois.txt','artifact:rdap.json' |
+| `recon.certificate-intel` | CERTIFICATE INTEL | R1 | low | 1 | 'artifact:scope.txt' | 'artifact:certs.json','artifact:san.txt' |
+| `recon.asn-mapping` | ASN MAPPING | R1 | low | 1 | 'artifact:scope.txt' | 'artifact:asn.json' |
+| `recon.cloud-exposure` | CLOUD EXPOSURE | R1 | low | 1 | 'artifact:scope.txt' | 'artifact:buckets.json' |
+| `recon.username-discovery` | USERNAME DISCOVERY | R0 | low | 1 | 'artifact:scope.txt' | 'artifact:usernames.json' |
+| `recon.tech-fingerprint` | TECH FINGERPRINT | R1 | low | 1 | 'artifact:live.txt' | 'artifact:tech.json' |
+| `recon.web-crawling` | WEB CRAWLING | R1 | medium | 1 | 'artifact:live.txt' | 'artifact:urls.txt' |
+| `recon.archive-mining` | ARCHIVE MINING | R0 | low | 1 | 'artifact:scope.txt' | 'artifact:archive_urls.txt' |
+| `recon.metadata-extraction` | METADATA EXTRACTION | R1 | low | 1 |  | 'artifact:metadata.txt' |
+| `recon.network-mapping` | NETWORK MAPPING | R0 | low | 1 | 'artifact:scope.txt' | 'artifact:network.txt' |
+| `recon.osint-gathering` | OSINT GATHERING | R0 | low | 1 | 'artifact:scope.txt' | 'artifact:osint.txt' |
+| `recon.infra-profiling` | INFRA PROFILING | R1 | low | 1 | 'artifact:scope.txt' | 'artifact:infra.json' |
+| `recon.code-leakage` | CODE LEAKAGE | R0 | low | 1 |  | 'artifact:code_leaks.txt' |
+| `recon.ip-intelligence` | IP INTELLIGENCE | R0 | low | 1 |  | 'artifact:ip_intel.json' |
+| `recon.banner-grabbing` | BANNER GRABBING | R1 | low | 1 |  | 'artifact:banner.txt' |
+| `recon.js-recon` | JS RECON | R0 | low | 2 | 'artifact:live.txt' | 'artifact:js_urls.txt','artifact:js_endpoints.txt' |
+| `recon.takeover-hunting` | TAKEOVER HUNTING | R0 | silent | 1 | 'artifact:subs.txt' | 'artifact:takeover.json' |
+| `recon.iot-exposure` | IOT EXPOSURE | R1 | low | 1 |  | 'artifact:iot.json' |
+| `recon.darkweb-monitoring` | DARKWEB MONITORING | R0 | low | 1 | 'artifact:scope.txt' | 'artifact:darkweb.json' |
+| `recon.attack-surface-graph` | ATTACK SURFACE GRAPH | R0 | silent | 1 |  | 'artifact:assets.json','artifact:graph.json','artifact:recon-report.md' |
+| `recon.report` | RECON REPORT | R0 | silent | 1 | 'artifact:assets.json' | 'artifact:recon-report.md' |
+| `recon.live-host-probe` | LIVE HOST PROBE | R1 | low | 2 | 'artifact:scope.txt' | 'artifact:live.json','artifact:live.txt' |
+| `recon.waf-cdn-detect` | WAF CDN DETECT | R1 | low | 2 | 'artifact:live.txt' | 'artifact:waf.json','artifact:origins.txt' |
+| `recon.content-discovery` | CONTENT DISCOVERY | R2 | medium | 1 | 'artifact:live.txt' | 'artifact:content.json' |
+| `recon.parameter-discovery` | PARAMETER DISCOVERY | R1 | medium | 1 | 'artifact:live.txt' | 'artifact:params.json' |
+| `recon.api-discovery` | API DISCOVERY | R1 | low | 1 | 'artifact:live.txt' | 'artifact:api.json' |
+| `recon.vhost-discovery` | VHOST DISCOVERY | R1 | medium | 1 | 'artifact:live.txt' | 'artifact:vhosts.json' |
+| `recon.screenshot-capture` | SCREENSHOT CAPTURE | R0 | low | 1 | 'artifact:live.txt' | 'artifact:screenshots' |
 
-### recon.attack-surface-graph
-- Provides: `artifact:assets.json`, `artifact:graph.json`, `artifact:recon-report.md`
-- Action: Build Graph (script) -> `{artifacts}/assets.json`
+## recon.scope-intake
 
-### recon.report
-- Requires: `artifact:assets.json`
-- Provides: `artifact:recon-report.md`
-- Action: Render Report (script) -> `{artifacts}/recon-report.md`
+**Label:** SCOPE INTAKE  
+**Summary:** Normalize target scope, establish wildcard baseline, and publish resolver pool  
+**Risk/Noise:** R0 / silent  
+**Requires artifacts:** (none)  
+**Provides:** 'artifact:scope.txt','artifact:wildcard_ips.txt','artifact:resolvers.txt'
 
-## Fixed in this pass
-- `crt.sh` queries now use `%25.{domain}`.
-- SPF lookup corrected to TXT query.
-- `puredns bruteforce` uses a real wordlist and writes output file.
-- Added artifact/proof/resume API endpoints.
+### Inputs
+- `target` (text, required=true)
 
-## Known limits (v1.5.0 foundation)
-- Legacy schema-2 recon operations are not yet fully rewritten to schema-3 per-action out_file/proof/post contracts.
-- JSON merge/score/jq post-processors are placeholders; structured merge is implemented only in graph builder script.
-- UI artifact picker/gate panel/proof badges are API-ready but not fully surfaced.
-- Smoke script is a local structural smoke (not a full network lab harness).
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Normalize Scope | script | `bash` | `{artifacts}/scope.txt` | short |  | `.+` | 'lowercase','sort_unique' |
+| 2 | Wildcard Baseline | script | `bash` | `{artifacts}/wildcard_ips.txt` | short |  | `` | 'sort_unique' |
+| 3 | Resolver Pool | script | `bash` | `{artifacts}/resolvers.txt` | short |  | `` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.subdomain-discovery
+
+**Label:** SUBDOMAIN DISCOVERY  
+**Summary:** Staged passive, active, and confirmed subdomain enumeration with provenance and scope filtering  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:subs_raw.txt','artifact:subs.txt','asset:domain'
+
+### Inputs
+- `domain` (domain, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Passive Sources | script | `bash` | `{artifacts}/subs_raw.txt` | normal | passive | `.+` | 'lowercase','sort_unique','drop_out_of_scope','tag_provenance' |
+| 2 | Active Brute | script | `bash` | `{artifacts}/recon_subdomain-discovery/brute_clean.txt` | long | active | `.+` | 'lowercase','sort_unique','drop_out_of_scope','tag_provenance' |
+| 3 | Confirm and Merge | script | `bash` | `{artifacts}/subs.txt` | normal | confirm | `.+` | 'lowercase','sort_unique','drop_out_of_scope' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.dns-mapping
+
+**Label:** DNS MAPPING  
+**Summary:** Collect DNS records, zone-transfer attempt, and structured DNS JSON for in-scope domain  
+**Risk/Noise:** R0 / silent  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:dns.json','artifact:dns.txt'
+
+### Inputs
+- `domain` (domain, required=true)
+- `nameserver` (text, required=false, default=1.1.1.1)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | DNS Records | script | `bash` | `{artifacts}/dns.txt` | short | passive | `.+` | 'sort_unique' |
+| 2 | AXFR Attempt | script | `bash` | `{artifacts}/recon_dns-mapping/axfr.txt` | short | active | `.+` | 'sort_unique' |
+| 3 | Structured DNS JSON | script | `bash` | `{artifacts}/dns.json` | normal | confirm | `domain|dns|A|MX|NS` |  |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.email-harvesting
+
+**Label:** EMAIL HARVESTING  
+**Summary:** Harvest emails/usernames from public sources with provenance and dedupe.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:emails.txt'
+
+### Inputs
+- `domain` (domain, required=true)
+- `limit` (text, required=false, default=200)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Harvest Emails | script | `bash` | `{artifacts}/emails.txt` | long | passive | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.whois-intelligence
+
+**Label:** WHOIS INTELLIGENCE  
+**Summary:** Collect WHOIS/RDAP ownership and registration evidence.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:whois.txt','artifact:rdap.json'
+
+### Inputs
+- `domain` (domain, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | WHOIS Lookup | script | `bash` | `{artifacts}/whois.txt` | short | passive | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.certificate-intel
+
+**Label:** CERTIFICATE INTEL  
+**Summary:** Collect certificate SANs and TLS metadata for the target.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:certs.json','artifact:san.txt'
+
+### Inputs
+- `domain` (domain, required=true)
+- `port` (port, required=false, default=443)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Certificate Intel | script | `bash` | `{artifacts}/certs.json` | normal | passive | `domain` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.asn-mapping
+
+**Label:** ASN MAPPING  
+**Summary:** Map domain/IP/org to ASN and prefix evidence.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:asn.json'
+
+### Inputs
+- `domain` (domain, required=true)
+- `org` (text, required=false)
+- `cidr` (cidr, required=false)
+- `ip` (ip, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | ASN Map | script | `bash` | `{artifacts}/asn.json` | normal | passive | `domain` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.cloud-exposure
+
+**Label:** CLOUD EXPOSURE  
+**Summary:** Enumerate cloud storage/bucket exposure candidates for a domain/keyword.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:buckets.json'
+
+### Inputs
+- `domain` (domain, required=true)
+- `keyword` (text, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Cloud Exposure Enum | script | `bash` | `{artifacts}/buckets.json` | long | active | `keyword` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.username-discovery
+
+**Label:** USERNAME DISCOVERY  
+**Summary:** Discover username presence across public sources for a target handle.  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:usernames.json'
+
+### Inputs
+- `username` (text, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Username Discovery | script | `bash` | `{artifacts}/usernames.json` | long | passive | `username` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.tech-fingerprint
+
+**Label:** TECH FINGERPRINT  
+**Summary:** Fingerprint web technologies, headers, and TLS hints for a URL.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:tech.json'
+
+### Inputs
+- `url` (url, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Tech Fingerprint | script | `bash` | `{artifacts}/tech.json` | normal | passive | `url` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.web-crawling
+
+**Label:** WEB CRAWLING  
+**Summary:** Crawl live target to harvest URLs and endpoints.  
+**Risk/Noise:** R1 / medium  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:urls.txt'
+
+### Inputs
+- `url` (url, required=true)
+- `depth` (text, required=false, default=2)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Crawl URLs | script | `bash` | `{artifacts}/urls.txt` | long | active | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.archive-mining
+
+**Label:** ARCHIVE MINING  
+**Summary:** Mine historical URLs from archives for target domain.  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:archive_urls.txt'
+
+### Inputs
+- `domain` (domain, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Archive URLs | script | `bash` | `{artifacts}/archive_urls.txt` | long | passive | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.metadata-extraction
+
+**Label:** METADATA EXTRACTION  
+**Summary:** Extract document/media metadata from a local path or downloaded artifact.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** (none)  
+**Provides:** 'artifact:metadata.txt'
+
+### Inputs
+- `path` (text, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Extract Metadata | script | `bash` | `{artifacts}/metadata.txt` | normal | local | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.network-mapping
+
+**Label:** NETWORK MAPPING  
+**Summary:** Discover live hosts and basic network map from CIDR/target.  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:network.txt'
+
+### Inputs
+- `target` (text, required=true)
+- `cidr` (cidr, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Network Discovery | script | `bash` | `{artifacts}/network.txt` | normal | active | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.osint-gathering
+
+**Label:** OSINT GATHERING  
+**Summary:** Collect passive OSINT mentions and source pivots for a domain.  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:osint.txt'
+
+### Inputs
+- `domain` (domain, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | OSINT Collect | script | `bash` | `{artifacts}/osint.txt` | long | passive | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.infra-profiling
+
+**Label:** INFRA PROFILING  
+**Summary:** Profile infrastructure headers/TLS/services for a target host.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:infra.json'
+
+### Inputs
+- `target` (text, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Infra Profile | script | `bash` | `{artifacts}/infra.json` | normal | passive | `target` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.code-leakage
+
+**Label:** CODE LEAKAGE  
+**Summary:** Scan local path for leaked secrets and git exposure.  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** (none)  
+**Provides:** 'artifact:code_leaks.txt'
+
+### Inputs
+- `path` (text, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Code Leak Scan | script | `bash` | `{artifacts}/code_leaks.txt` | normal | local | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.ip-intelligence
+
+**Label:** IP INTELLIGENCE  
+**Summary:** Collect WHOIS/geo/ASN intelligence for an IP/CIDR.  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** (none)  
+**Provides:** 'artifact:ip_intel.json'
+
+### Inputs
+- `ip` (ip, required=true)
+- `cidr` (cidr, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | IP Intel | script | `bash` | `{artifacts}/ip_intel.json` | short | passive | `ip` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.banner-grabbing
+
+**Label:** BANNER GRABBING  
+**Summary:** Grab service banners from a target port.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** (none)  
+**Provides:** 'artifact:banner.txt'
+
+### Inputs
+- `target` (text, required=true)
+- `port` (port, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Grab Banner | script | `bash` | `{artifacts}/banner.txt` | short | active | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.js-recon
+
+**Label:** JS RECON  
+**Summary:** Collect JS URLs, fetch scripts, and extract endpoints/secrets candidates  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:js_urls.txt','artifact:js_endpoints.txt'
+
+### Inputs
+- `url` (url, required=true)
+- `domain` (domain, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | JS URL Harvest | script | `bash` | `{artifacts}/js_urls.txt` | normal | passive | `.+` | 'sort_unique' |
+| 2 | JS Endpoint Extract | script | `bash` | `{artifacts}/js_endpoints.txt` | long | active | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.takeover-hunting
+
+**Label:** TAKEOVER HUNTING  
+**Summary:** Detect dangling CNAMEs and probable subdomain takeover candidates with evidence  
+**Risk/Noise:** R0 / silent  
+**Requires artifacts:** 'artifact:subs.txt'  
+**Provides:** 'artifact:takeover.json'
+
+### Inputs
+- `domain` (domain, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | CNAME and Takeover Check | script | `bash` | `{artifacts}/takeover.json` | normal | confirm | `candidates|template|host` |  |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.iot-exposure
+
+**Label:** IOT EXPOSURE  
+**Summary:** Check IoT/MQTT/service exposure indicators on target.  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** (none)  
+**Provides:** 'artifact:iot.json'
+
+### Inputs
+- `target` (text, required=true)
+- `broker` (text, required=false)
+- `interface` (text, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | IoT Exposure Check | script | `bash` | `{artifacts}/iot.json` | normal | active | `target` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.darkweb-monitoring
+
+**Label:** DARKWEB MONITORING  
+**Summary:** Check breach/paste-source indicators for domain/email (authorized monitoring).  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:darkweb.json'
+
+### Inputs
+- `domain` (domain, required=true)
+- `email` (email, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Exposure Monitor | script | `bash` | `{artifacts}/darkweb.json` | normal | passive | `domain` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.attack-surface-graph
+
+**Label:** ATTACK SURFACE GRAPH  
+**Summary:** Merge recon artifacts into assets.json, graph.json, and ranked report  
+**Risk/Noise:** R0 / silent  
+**Requires artifacts:** (none)  
+**Provides:** 'artifact:assets.json','artifact:graph.json','artifact:recon-report.md'
+
+### Inputs
+- (none)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Build Graph | script | `bash` | `{artifacts}/assets.json` | short |  | `hosts` |  |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.report
+
+**Label:** RECON REPORT  
+**Summary:** Render recon markdown report from merged assets  
+**Risk/Noise:** R0 / silent  
+**Requires artifacts:** 'artifact:assets.json'  
+**Provides:** 'artifact:recon-report.md'
+
+### Inputs
+- (none)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Render Report | script | `bash` | `{artifacts}/recon-report.md` | short |  | `recon-report.md` |  |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.live-host-probe
+
+**Label:** LIVE HOST PROBE  
+**Summary:** Probe candidate hosts for live HTTP services and emit live.json contract  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:scope.txt'  
+**Provides:** 'artifact:live.json','artifact:live.txt'
+
+### Inputs
+- `domain` (domain, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Probe Live Hosts | argv | `httpx-pd` | `{artifacts}/recon_live-host-probe/httpx.json` | normal |  | `.+` | 'sort_unique' |
+| 2 | Build Live Contract | script | `httpx-pd` | `{artifacts}/live.txt` | short |  | `[0-9]+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.waf-cdn-detect
+
+**Label:** WAF CDN DETECT  
+**Summary:** Detect WAF/CDN fronting and identify origin candidates  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:waf.json','artifact:origins.txt'
+
+### Inputs
+- `url` (url, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | WAF Detect | argv | `wafw00f` | `{artifacts}/recon_waf-cdn-detect/waf.json` | normal |  | `.+` | 'sort_unique' |
+| 2 | Origin Candidates | script | `wafw00f` | `{artifacts}/origins.txt` | short |  | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.content-discovery
+
+**Label:** CONTENT DISCOVERY  
+**Summary:** Discover directories/files on live web targets with calibrated output  
+**Risk/Noise:** R2 / medium  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:content.json'
+
+### Inputs
+- `url` (url, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Directory Discovery | argv | `ffuf` | `{artifacts}/recon_content-discovery/ffuf.json` | long |  | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.parameter-discovery
+
+**Label:** PARAMETER DISCOVERY  
+**Summary:** Discover hidden and reflected parameters from harvested URLs  
+**Risk/Noise:** R1 / medium  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:params.json'
+
+### Inputs
+- `url` (url, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Parameter Discovery | argv | `arjun` | `{artifacts}/recon_parameter-discovery/arjun.json` | long |  | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.api-discovery
+
+**Label:** API DISCOVERY  
+**Summary:** Discover API endpoints, specs, and GraphQL surfaces  
+**Risk/Noise:** R1 / low  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:api.json'
+
+### Inputs
+- `url` (url, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | API Path Discovery | argv | `ffuf` | `{artifacts}/recon_api-discovery/ffuf.json` | normal |  | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.vhost-discovery
+
+**Label:** VHOST DISCOVERY  
+**Summary:** Discover virtual hosts by Host-header fuzzing  
+**Risk/Noise:** R1 / medium  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:vhosts.json'
+
+### Inputs
+- `url` (url, required=true)
+- `domain` (domain, required=true)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | VHost Fuzz | argv | `ffuf` | `{artifacts}/recon_vhost-discovery/vhosts.json` | long |  | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## recon.screenshot-capture
+
+**Label:** SCREENSHOT CAPTURE  
+**Summary:** Capture screenshots of live hosts for visual triage  
+**Risk/Noise:** R0 / low  
+**Requires artifacts:** 'artifact:live.txt'  
+**Provides:** 'artifact:screenshots'
+
+### Inputs
+- `url` (url, required=false)
+
+### Actions
+| # | Action | Runner | Binary | Out file | Timeout | Depth | Success | Post |
+|---:|---|---|---|---|---|---|---|---|
+| 1 | Screenshot Live Hosts | argv | `gowitness` | `{artifacts}/recon_screenshot-capture/gowitness.txt` | long |  | `.+` | 'sort_unique' |
+
+**Expected evidence:** raw stdout/stderr, manifest.json, plan.json, proof.txt, and the declared out_file per action. Script actions also store op.sh.
+
+**Failure/timeout cases:** non-zero exit classifies as failed/provider-error/timeout per runner; missing required inputs/artifacts fail planning with named error; empty output is written as typed empty_reason.
+
+**Next action:** use produced artifacts as inputs/gates for downstream capabilities (see Workflow).
+
+## Troubleshooting
+- **Missing artifact:** planner fails with `missing required artifact: ...`; run the upstream capability first.
+- **Provider missing:** runner returns provider-missing; install the binary or use an available provider.
+- **Empty output:** out_file contains `empty_reason:` and proof may be `empty`/`checked` depending on gate.
+- **Timeout:** increase timeout class/operation timeout or narrow scope.
+
+## Smoke / Checks
+- `cargo test -p e84n-core --lib`
+- `cargo check -p e84n-api`
+- `python3 scripts/check-recon-catalog.py`
+- `python3 scripts/check-recon-duplicates.py`
+- `python3 scripts/validate-json-schema.py schemas/assets.schema.json /tmp/84n-assets.json`
+- `./scripts/smoke-recon.sh`
+
+## Known Limits
+- Some legacy recon capabilities were deep-rewritten as script pipelines; others retain schema-3 contracts and should be further tuned per target environment/tool availability.
+- Full external lab validation (wildcard DNS, soft-404, CDN front, dangling CNAME) requires a dedicated test lab; smoke script provides deterministic local/structural validation.
+- `jq/merge_json/score` post processors are safe passthrough placeholders; complex transforms are handled in script-mode actions.
