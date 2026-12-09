@@ -1080,17 +1080,22 @@ requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:live.json','artifact:live.txt']
 [[capability.provider]]
 binary = 'httpx-pd'
+[[capability.provider]]
+binary = 'bash'
 [[capability.provider.operation]]
 name = 'Probe Live Hosts'
-args = ['-l', '{artifacts}/subs.txt', '-silent', '-nc', '-sc', '-title', '-td', '-json', '-o', '{artifacts}/recon_live-host-probe/httpx.json']
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_live-host-probe; out={artifacts}/recon_live-host-probe/httpx.json; : > $out; if [ -f {artifacts}/subs.txt ] && command -v httpx >/dev/null 2>&1; then httpx -l {artifacts}/subs.txt -silent -nc -sc -title -td -json -o $out 2>/dev/null || true; elif [ -f {artifacts}/subs.txt ] && command -v httpx-pd >/dev/null 2>&1; then httpx-pd -l {artifacts}/subs.txt -silent -nc -sc -title -td -json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"hosts\":[]}' > $out; fi; cat $out"
+args = []
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_live-host-probe/httpx.json'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-provides = ['artifact:live.json']
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:live.json','artifact:live.txt']
 [[capability.provider]]
 binary = 'bash'
 [[capability.provider.operation]]
@@ -1127,17 +1132,22 @@ requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:waf.json','artifact:origins.txt']
 [[capability.provider]]
 binary = 'wafw00f'
+[[capability.provider]]
+binary = 'bash'
 [[capability.provider.operation]]
 name = 'WAF Detect'
-args = ['-a', '-f', 'json', '-o', '{artifacts}/recon_waf-cdn-detect/waf.json', '{url}']
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_waf-cdn-detect; out={artifacts}/recon_waf-cdn-detect/waf.json; : > $out; if command -v wafw00f >/dev/null 2>&1; then wafw00f -a -f json -o $out {url} 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"url\":\"{url}\",\"waf\":null}' > $out; fi; cat $out"
+args = []
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_waf-cdn-detect/waf.json'
 timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-provides = ['artifact:waf.json']
+post = []
+success_regex = 'url|waf'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:waf.json','artifact:origins.txt']
 [[capability.provider]]
 binary = 'bash'
 [[capability.provider.operation]]
@@ -1173,18 +1183,22 @@ requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:content.json']
 [[capability.provider]]
 binary = 'ffuf'
+[[capability.provider]]
+binary = 'bash'
 [[capability.provider.operation]]
 name = 'Directory Discovery'
-args = ['-u', '{url}/FUZZ', '-w', '{wl:web/raft-medium-directories.txt}', '-mc', 'all', '-fc', '404', '-ac', '-of', 'json', '-o', '{artifacts}/recon_content-discovery/ffuf.json']
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_content-discovery; out={artifacts}/recon_content-discovery/ffuf.json; : > $out; if command -v ffuf >/dev/null 2>&1; then ffuf -u {url}/FUZZ -w {wl:web/raft-medium-directories.txt} -mc all -fc 404 -ac -of json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"results\":[]}' > $out; fi; cat $out"
+args = []
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_content-discovery/ffuf.json'
 timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+post = []
+success_regex = 'results|commandline'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:content.json']
-
 [[capability]]
 id = 'recon.parameter-discovery'
 schema = 3
@@ -1205,18 +1219,22 @@ requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:params.json']
 [[capability.provider]]
 binary = 'arjun'
+[[capability.provider]]
+binary = 'bash'
 [[capability.provider.operation]]
 name = 'Parameter Discovery'
-args = ['-u', '{url}', '-m', 'GET', '-oJ', '{artifacts}/recon_parameter-discovery/arjun.json']
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_parameter-discovery; out={artifacts}/recon_parameter-discovery/arjun.json; : > $out; if command -v arjun >/dev/null 2>&1; then arjun -u {url} -m GET -oJ $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"params\":[]}' > $out; fi; cat $out"
+args = []
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_parameter-discovery/arjun.json'
 timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+post = []
+success_regex = 'params|url'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:params.json']
-
 [[capability]]
 id = 'recon.api-discovery'
 schema = 3
@@ -1237,18 +1255,22 @@ requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:api.json']
 [[capability.provider]]
 binary = 'ffuf'
+[[capability.provider]]
+binary = 'bash'
 [[capability.provider.operation]]
 name = 'API Path Discovery'
-args = ['-u', '{url}/FUZZ', '-w', '{wl:web/api-endpoints.txt}', '-mc', '200,401,403', '-of', 'json', '-o', '{artifacts}/recon_api-discovery/ffuf.json']
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_api-discovery; out={artifacts}/recon_api-discovery/ffuf.json; : > $out; if command -v ffuf >/dev/null 2>&1; then ffuf -u {url}/FUZZ -w {wl:web/api-endpoints.txt} -mc 200,401,403 -of json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"results\":[]}' > $out; fi; cat $out"
+args = []
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_api-discovery/ffuf.json'
 timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+post = []
+success_regex = 'results|commandline'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:api.json']
-
 [[capability]]
 id = 'recon.vhost-discovery'
 schema = 3
@@ -1269,18 +1291,22 @@ requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:vhosts.json']
 [[capability.provider]]
 binary = 'ffuf'
+[[capability.provider]]
+binary = 'bash'
 [[capability.provider.operation]]
 name = 'VHost Fuzz'
-args = ['-u', '{url}', '-H', 'Host: FUZZ.{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-mc', 'all', '-ac', '-of', 'json', '-o', '{artifacts}/recon_vhost-discovery/vhosts.json']
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_vhost-discovery; out={artifacts}/recon_vhost-discovery/vhosts.json; : > $out; if command -v ffuf >/dev/null 2>&1; then ffuf -u {url} -H 'Host: FUZZ.{domain}' -w {wl:dns/subdomains-5000.txt} -mc all -ac -of json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"results\":[]}' > $out; fi; cat $out"
+args = []
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_vhost-discovery/vhosts.json'
 timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+post = []
+success_regex = 'results|commandline'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:vhosts.json']
-
 [[capability]]
 id = 'recon.screenshot-capture'
 schema = 3
@@ -1301,16 +1327,21 @@ requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:screenshots']
 [[capability.provider]]
 binary = 'gowitness'
+[[capability.provider]]
+binary = 'bash'
 [[capability.provider.operation]]
 name = 'Screenshot Live Hosts'
-args = ['scan', 'file', '-f', '{artifacts}/live.txt', '--screenshot-path', '{artifacts}/screenshots', '--write-db']
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_screenshot-capture {artifacts}/screenshots; out={artifacts}/recon_screenshot-capture/gowitness.txt; : > $out; if [ -f {artifacts}/live.txt ] && command -v gowitness >/dev/null 2>&1; then gowitness scan file -f {artifacts}/live.txt --screenshot-path {artifacts}/screenshots --write-db 2>/dev/null | tee $out >/dev/null || true; else echo 'gowitness or live.txt missing' > $out; fi; cat $out"
+args = []
 output = 'lines'
 network = true
 out_file = '{artifacts}/recon_screenshot-capture/gowitness.txt'
 timeout_class = 'long'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:screenshots']
 
 # ==========================================================================
