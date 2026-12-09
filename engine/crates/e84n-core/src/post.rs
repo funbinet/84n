@@ -105,3 +105,18 @@ mod tests {
         assert!(out[0].contains("depth=passive"));
     }
 }
+
+    #[test]
+    fn drop_wildcard_and_scope() {
+        let ctx = PostContext { source: "dnsx".into(), depth: "confirm".into(), ts: "t".into(), scope: vec!["example.com".into()], wildcard_ips: vec!["1.2.3.4".into()], truncate_lines: None };
+        let lines = vec!["a.example.com 1.2.3.4".into(), "b.example.com 5.6.7.8".into(), "evil.other.com 5.6.7.8".into()];
+        let out = apply_processors(lines, &["drop_wildcard".into(),"drop_out_of_scope".into(),"sort_unique".into()], &ctx);
+        assert_eq!(out, vec!["b.example.com 5.6.7.8"]);
+    }
+
+    #[test]
+    fn unfurl_extracts_hosts() {
+        let ctx = PostContext::default();
+        let out = apply_processors(vec!["https://api.example.com/v1?q=1".into()], &["unfurl".into(),"sort_unique".into()], &ctx);
+        assert_eq!(out, vec!["api.example.com"]);
+    }
