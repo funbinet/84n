@@ -1308,16 +1308,6 @@ success_regex = '.+'
 [[capability.provider]]
 binary = 'maigret'
 [[capability.provider.operation]]
-name = 'Deep Footprint'
-args = ['{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/deep-footprint.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
 name = 'JSON Report'
 args = ['--json', 'simple', '{username}']
 output = 'json'
@@ -1330,16 +1320,6 @@ success_regex = '.+'
 
 [[capability.provider]]
 binary = 'socialscan'
-[[capability.provider.operation]]
-name = 'Availability Check'
-args = ['{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/availability-check.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
 [[capability.provider.operation]]
 name = 'Verbose Check'
 args = ['--verbose', '{username}']
@@ -1442,19 +1422,6 @@ success_regex = '.+'
 
 [[capability.provider]]
 binary = 'whois'
-[[capability.provider.operation]]
-name = 'Handle Whois'
-args = ['{username}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_username-discovery/handle-whois.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dig'
 [[capability.provider.operation]]
 name = 'Handle Domain Probe'
 args = ['+short', '{username}.com', 'A']
@@ -2070,16 +2037,6 @@ success_regex = '.+'
 
 [[capability.provider]]
 binary = 'anew'
-[[capability.provider.operation]]
-name = 'Archive Merge Unique'
-args = ['archive_urls.txt']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_archive-mining/archive-merge-unique.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
 [[capability]]
 id = 'recon.metadata-extraction'
 schema = 3
@@ -2215,16 +2172,6 @@ success_regex = '.+'
 [[capability.provider]]
 binary = 'mediainfo'
 [[capability.provider.operation]]
-name = 'Media Full Info'
-args = ['{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/media-full-info.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
 name = 'Media JSON Info'
 args = ['--Output=JSON', '{path}']
 output = 'json'
@@ -2237,16 +2184,6 @@ success_regex = '.+'
 
 [[capability.provider]]
 binary = 'file'
-[[capability.provider.operation]]
-name = 'Type Identify'
-args = ['{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/type-identify.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
 [[capability.provider.operation]]
 name = 'MIME Identify'
 args = ['-b', '--mime-type', '{path}']
@@ -2283,16 +2220,6 @@ success_regex = '.+'
 
 [[capability.provider]]
 binary = 'binwalk'
-[[capability.provider.operation]]
-name = 'Embedded Signature Scan'
-args = ['{path}']
-output = 'lines'
-network = false
-out_file = '{artifacts}/recon_metadata-extraction/embedded-signature-scan.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
 [[capability]]
 id = 'recon.network-mapping'
 schema = 3
@@ -2687,21 +2614,6 @@ success_regex = '.+'
 
 [[capability.provider]]
 binary = 'waybackurls'
-[[capability.provider.operation]]
-name = 'Archive Corroboration'
-args = ['{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_osint-gathering/archive-corroboration.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'subfinder'
-[[capability.provider]]
-binary = 'sherlock'
 [[capability.provider.operation]]
 name = 'Brand Handle Hunt'
 args = ['--timeout', '10', '{domain}']
@@ -3180,18 +3092,6 @@ success_regex = '.+'
 [[capability.provider]]
 binary = 'geoiplookup'
 [[capability.provider.operation]]
-name = 'Geo Lookup'
-args = ['{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/geo-lookup.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
 name = 'Reverse PTR'
 args = ['+short', '-x', '{ip}']
 output = 'lines'
@@ -3204,19 +3104,6 @@ success_regex = '.+'
 
 [[capability.provider]]
 binary = 'host'
-[[capability.provider.operation]]
-name = 'Host Reverse'
-args = ['{ip}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_ip-intelligence/host-reverse.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
 [[capability.provider.operation]]
 name = 'PTR Response'
 args = ['-a', '{ip}', '-resp', '-silent']
