@@ -138,12 +138,40 @@ pub async fn run_plan_with_events(
     let status = if status.starts_with("provider-error:") { "provider-error".to_string() } else { status };
 
     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "harvest".to_string(), message: "Parsing and generating output".to_string() });
-    let parsed = normalize::normalize(parser::parse(&plan.parser, &stdout));
+    // Post-process output lines (schema 3)
+    let mut processed_lines: Vec<String> = stdout.lines().map(|l| l.to_string()).collect();
+    if !plan.post.is_empty() {
+        let ctx = crate::post::PostContext {
+            source: plan.provider.clone(),
+            depth: plan.depth.clone(),
+            ts: chrono::Utc::now().to_rfc3339(),
+            scope: load_scope_lines(),
+            wildcard_ips: load_wildcard_ips(),
+            truncate_lines: None,
+        };
+        processed_lines = crate::post::apply_processors(processed_lines, &plan.post, &ctx);
+    }
+    let processed_stdout = processed_lines.join("\n");
+    let parse_target = if !processed_stdout.trim().is_empty() { processed_stdout.as_str() } else { stdout.as_str() };
+    let parsed = normalize::normalize(parser::parse(&plan.parser, parse_target));
     let parse_stats = ParseStats {
         assets: parsed.assets.len(),
         findings: parsed.findings.len(),
         unparsed: parsed.unparsed_count,
     };
+    // write out_file if declared
+    if !plan.out_file.trim().is_empty() {
+        let of = if std::path::Path::new(&plan.out_file).is_absolute() { PathBuf::from(&plan.out_file) } else { std::path::PathBuf::from(&artifacts.run_dir).join(&plan.out_file) };
+        if let Some(parent) = of.parent() { let _ = std::fs::create_dir_all(parent); }
+        let content = if !processed_stdout.trim().is_empty() { processed_stdout.clone() } else { stdout.clone() };
+        let _ = std::fs::write(&of, content.as_bytes());
+        // also publish to artifacts root by filename for contract lookup
+        let root = crate::artifact::artifacts_root();
+        let _ = std::fs::create_dir_all(&root);
+        if let Some(name) = of.file_name() {
+            let _ = std::fs::write(root.join(name), &std::fs::read(&of).unwrap_or_default());
+        }
+    }
 
     let finished = Utc::now();
     let duration_ms = start_instant.elapsed().as_millis() as u64;
@@ -242,6 +270,15 @@ fn evaluate_proof(plan: &crate::model::ExecutionPlan, stdout: &str, status: &str
     if meaningful { ("checked", String::new()) } else { ("empty", String::new()) }
 }
 fn is_success_status(status: &str) -> bool { matches!(status, "ok" | "findings-present") }
+
+fn load_scope_lines() -> Vec<String> {
+    let p = crate::artifact::artifacts_root().join("scope.txt");
+    std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect()
+}
+fn load_wildcard_ips() -> Vec<String> {
+    let p = crate::artifact::artifacts_root().join("wildcard_ips.txt");
+    std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
 
 fn failure_reason_for(status: &str, exit_code: i32, stderr: &str, stdout: &str) -> String {
     if is_success_status(status) { return String::new(); }
