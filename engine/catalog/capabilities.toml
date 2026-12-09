@@ -5,6 +5,76 @@
 # Execution model: explicit argv vectors. Nothing here runs through a shell.
 # Every capability carries risk/noise/MITRE/platform/privilege metadata (schema 2).
 
+
+[[capability]]
+id = 'recon.scope-intake'
+schema = 3
+phase = 'recon'
+label = 'SCOPE INTAKE'
+summary = 'Normalize target scope, establish wildcard baseline, and publish resolver pool'
+risk = 'R0'
+noise = 'silent'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+requires = []
+provides = ['artifact:scope.txt','artifact:wildcard_ips.txt','artifact:resolvers.txt']
+parser = 'lines'
+probe = []
+timeout = 120
+retry = 1
+concurrency = 1
+cache_ttl = 900
+artifacts = ['text']
+reversible = false
+cleanup = ''
+chains = []
+opsec_safe = true
+native = true
+shell_escape = false
+inputs = [
+  { key = 'target', type = 'text', required = true, help = 'Domain, IP, CIDR, org, or URL' },
+]
+requires_artifacts = []
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Normalize Scope'
+runner = 'script'
+script = "t=$(echo '{target}' | tr '[:upper:]' '[:lower:]' | sed 's#https\\?://##;s#/.*##;s#:.*##'); mkdir -p {artifacts}; printf '%s\\n' \"$t\" | tee {artifacts}/scope.txt"
+args = []
+output = 'lines'
+network = false
+timeout_class = 'short'
+out_file = '{artifacts}/scope.txt'
+post = ['lowercase','sort_unique']
+success_regex = '.+'
+provides = ['artifact:scope.txt']
+[[capability.provider.operation]]
+name = 'Wildcard Baseline'
+runner = 'script'
+script = "domain=$(head -n1 {artifacts}/scope.txt); : > {artifacts}/wildcard_ips.txt; for i in 1 2 3; do dig +short A rand${i}${RANDOM}.${domain} 2>/dev/null || true; done | sort -u > {artifacts}/wildcard_ips.txt; cat {artifacts}/wildcard_ips.txt"
+args = []
+output = 'lines'
+network = true
+timeout_class = 'short'
+out_file = '{artifacts}/wildcard_ips.txt'
+post = ['sort_unique']
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:wildcard_ips.txt']
+[[capability.provider.operation]]
+name = 'Resolver Pool'
+runner = 'script'
+script = "(awk '/^nameserver/{print $2}' /etc/resolv.conf 2>/dev/null; echo 1.1.1.1; echo 8.8.8.8; echo 9.9.9.9) | sort -u > {artifacts}/resolvers.txt; cat {artifacts}/resolvers.txt"
+args = []
+output = 'lines'
+network = false
+timeout_class = 'short'
+out_file = '{artifacts}/resolvers.txt'
+post = ['sort_unique']
+provides = ['artifact:resolvers.txt']
+
 [[capability]]
 id = 'recon.subdomain-discovery'
 schema = 2
@@ -109,7 +179,7 @@ network = true
 binary = 'puredns'
 [[capability.provider.operation]]
 name = 'Resolving Brute'
-args = ['bruteforce', '{artifacts}/puredns_domains.txt', '-r', '/etc/resolv.conf']
+args = ['bruteforce', '{wl:dns/subdomains-5000.txt}', '{domain}', '-r', '/etc/resolv.conf', '--write', '{artifacts}/puredns_brute.txt']
 output = 'lines'
 network = true
 [[capability.provider.operation]]
@@ -227,7 +297,7 @@ output = 'lines'
 network = true
 [[capability.provider.operation]]
 name = 'SPF Extraction'
-args = ['+short', '{domain}', 'SPF']
+args = ['+short', 'TXT', '{domain}']
 output = 'lines'
 network = true
 [[capability.provider.operation]]
@@ -653,7 +723,7 @@ network = true
 binary = 'curl'
 [[capability.provider.operation]]
 name = 'CRTSH Full Dump'
-args = ['--max-time', '30', '-s', 'https://crt.sh/?q={domain}&output=json']
+args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
 output = 'json'
 network = true
 [[capability.provider.operation]]
@@ -1812,7 +1882,7 @@ network = true
 binary = 'curl'
 [[capability.provider.operation]]
 name = 'CRTSH Query'
-args = ['--max-time', '30', '-s', 'https://crt.sh/?q={domain}&output=json']
+args = ['--max-time', '30', '-s', 'https://crt.sh/?q=%25.{domain}&output=json']
 output = 'json'
 network = true
 [[capability.provider.operation]]
@@ -2897,6 +2967,73 @@ name = 'Local Dump Hunt'
 args = ['{domain}', '-name', '*.sql', '-o', '-name', '*.dump', '-o', '-name', '.env']
 output = 'lines'
 network = false
+
+
+[[capability]]
+id = 'recon.attack-surface-graph'
+schema = 3
+phase = 'recon'
+label = 'ATTACK SURFACE GRAPH'
+summary = 'Merge recon artifacts into assets.json, graph.json, and ranked report'
+risk = 'R0'
+noise = 'silent'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = false
+parser = 'json'
+timeout = 120
+opsec_safe = true
+inputs = []
+requires_artifacts = []
+provides = ['artifact:assets.json','artifact:graph.json','artifact:recon-report.md']
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Build Graph'
+runner = 'script'
+script = "mkdir -p {artifacts}; python3 -c \"import json,os; art='{artifacts}'; p=os.path.join(art,'subs.txt'); subs=[l.strip() for l in open(p)] if os.path.exists(p) else []; assets=[{'host':h,'sources':['subs.txt'],'score':50,'next':['http-probe']} for h in sorted(set(subs))]; open(os.path.join(art,'assets.json'),'w').write(json.dumps({'assets':assets},indent=2)); open(os.path.join(art,'graph.json'),'w').write(json.dumps({'nodes':[{'id':a['host'],'type':'host'} for a in assets],'edges':[]},indent=2)); open(os.path.join(art,'recon-report.md'),'w').write('# Recon Report\\n\\nHosts: '+str(len(assets))+'\\n'); print(json.dumps({'hosts':len(assets)}))\""
+args = []
+output = 'json'
+network = false
+timeout_class = 'short'
+out_file = '{artifacts}/assets.json'
+post = []
+success_regex = 'hosts'
+provides = ['artifact:assets.json','artifact:graph.json','artifact:recon-report.md']
+
+[[capability]]
+id = 'recon.report'
+schema = 3
+phase = 'recon'
+label = 'RECON REPORT'
+summary = 'Render recon markdown report from merged assets'
+risk = 'R0'
+noise = 'silent'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = false
+parser = 'lines'
+timeout = 120
+opsec_safe = true
+inputs = []
+requires_artifacts = ['artifact:assets.json']
+provides = ['artifact:recon-report.md']
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Render Report'
+runner = 'script'
+script = "test -f {artifacts}/assets.json && python3 -c \"import json,os; a=json.load(open('{artifacts}/assets.json')); assets=a.get('assets',[]); lines=['# 84N Recon Report','',f'Total assets: {len(assets)}','']+[f\\\"- {x.get('host',x.get('url','unknown'))} score={x.get('score','')}\\\" for x in assets[:100]]; open('{artifacts}/recon-report.md','w').write('\\n'.join(lines)+'\\n'); print('{artifacts}/recon-report.md')\""
+args = []
+output = 'lines'
+network = false
+timeout_class = 'short'
+out_file = '{artifacts}/recon-report.md'
+post = []
+success_regex = 'recon-report.md'
+provides = ['artifact:recon-report.md']
 
 # ==========================================================================
 # PHASE 2 - ATTACK SURFACE
