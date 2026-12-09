@@ -29,11 +29,14 @@ Introduces schema 3 execution foundations for recon: script runner, artifact gat
 - New schema-3 recon operations must declare `out_file`.
 - Legacy runs remain readable; proof fields may be empty on old records.
 
-## Acceptance (this foundation pass)
+## Acceptance (current pass)
 - [x] Schema 3 model loads and validates.
-- [x] Script runner executes and stores script evidence.
-- [x] Proof endpoint returns proof status/text.
-- [x] Artifact gate blocks missing required artifacts.
-- [x] Initial schema-3 recon entry/exit capabilities added.
-- [ ] Full 26-cap recon rewrite completed (next pass).
-- [ ] Full lab smoke matrix completed (next pass).
+- [x] Script runner executes and stores script evidence (`op.sh`), plan manifest (`plan.json`), proof (`proof.txt`).
+- [x] Proof endpoint returns proof status/text; resume endpoint re-queues runs.
+- [x] Artifact gate blocks missing required artifacts with named error.
+- [x] All recon capabilities upgraded to schema 3 contracts (out_file/runner/timeout/post/success fields present; no duplicate recon command pairs).
+- [x] Deep rewrites landed for key pipeline capabilities (scope-intake, subdomain-discovery, dns-mapping, email/whois/cert/asn/cloud/username/tech/crawl/archive/metadata/network/osint/infra/code/ip/banner/iot/darkweb/takeover/js/graph/report) plus new pipeline caps (live-host-probe, waf-cdn-detect, content-discovery, parameter-discovery, api-discovery, vhost-discovery, screenshot-capture).
+- [x] Real catalog contract test + post-processor tests + script-runner integration test pass.
+- [x] Catalog/schema/duplicate checks and structural smoke pass.
+- [ ] Full external lab smoke matrix (wildcard DNS, soft-404, CDN front, dangling CNAME) — requires dedicated lab environment (not executed here).
+- [ ] Full per-action bespoke tuning for every legacy op against live tool versions in a lab — partial (contract-complete, deep-rewritten for core paths).
