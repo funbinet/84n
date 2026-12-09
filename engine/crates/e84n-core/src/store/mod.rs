@@ -24,6 +24,7 @@ impl RunStore {
     pub fn raw_stdout_path(&self) -> PathBuf { self.root.join("raw/stdout.txt") }
     pub fn raw_stderr_path(&self) -> PathBuf { self.root.join("raw/stderr.txt") }
     pub fn manifest_path(&self) -> PathBuf { self.root.join("manifest.json") }
+    pub fn plan_path(&self) -> PathBuf { self.root.join("plan.json") }
     pub fn processed_txt_path(&self) -> PathBuf { self.root.join("output/processed.txt") }
     pub fn processed_json_path(&self) -> PathBuf { self.root.join("output/processed.json") }
     pub fn proof_path(&self) -> PathBuf { self.root.join("proof.txt") }
@@ -60,6 +61,11 @@ impl RunStore {
     pub fn write_manifest(&self, result: &RunResult) -> Result<()> {
         let json = serde_json::to_vec_pretty(result).context("serialize manifest")?;
         write_atomic(&self.manifest_path(), &json)
+    }
+
+    pub fn write_plan(&self, plan: &impl Serialize) -> Result<()> {
+        let json = serde_json::to_vec_pretty(plan).context("serialize plan")?;
+        write_atomic(&self.plan_path(), &json)
     }
 
     pub fn write_processed(&self, text: &str, json_value: &impl Serialize) -> Result<()> {

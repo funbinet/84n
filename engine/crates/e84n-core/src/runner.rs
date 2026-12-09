@@ -30,6 +30,7 @@ pub async fn run_plan_with_events(
     let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let store = RunStore::open(&data_dir, &run_id).map_err(|e| E84nError::ExecutionFailed(e.to_string()))?;
     let artifacts: RunArtifacts = store.artifacts();
+    let _ = store.write_plan(plan);
 
     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "prepare".to_string(), message: "Resolving provider and inputs".to_string() });
     emit(&events, RunEvent::Status { run_id: run_id.clone(), status: "running".to_string() });
