@@ -421,4 +421,29 @@ mod tests {
         assert_eq!(result.parse_stats.assets, 1);
         assert_eq!(result.stage, "complete");
     }
+    #[tokio::test]
+    async fn script_mode_writes_out_file_and_proof() {
+        let tmp = std::env::temp_dir().join(format!("84n-test-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::env::set_var("E84N_DATA_DIR", &tmp);
+        let cap = CapabilityDetail {
+            id: "recon.scope-test".into(), phase: "recon".into(), label: "SCOPE".into(),
+            summary: "".into(), risk: "R0".into(), noise: "silent".into(),
+            mitre: vec![], platforms: vec![], privileges: vec![], network: false,
+            parser: "lines".into(), timeout: 30, opsec_safe: true,
+            schema: 3, requires_artifacts: vec![], provides: vec!["artifact:scope.txt".into()],
+            inputs: vec![InputSpec { key: "target".into(), input_type: "text".into(), required: true, default: "".into(), help: "".into() }],
+            operations: vec![OperationSpec { index: 0, name: "Normalize".into(), binary: "bash".into(), args: vec![], output: "lines".into(), network: false, probe: false, stage: 1, timeout: 30, inputs: vec![], runner: "script".into(), script: "echo {target} | tr '[:upper:]' '[:lower:]' | tee {artifacts}/scope.txt".into(), out_file: "{artifacts}/scope.txt".into(), post: vec!["sort_unique".into()], post_inputs: vec![], success_regex: ".+".into(), failure_regex: String::new(), timeout_class: "short".into(), idempotent: true, depth: "passive".into(), requires_artifacts: vec![], provides: vec!["artifact:scope.txt".into()], artifact_schema: String::new(), noise: "silent".into() }],
+        };
+        let mut inputs = BTreeMap::new();
+        inputs.insert("target".into(), "EXAMPLE.COM".into());
+        let plan = crate::dispatch::plan_operation(&cap, 0, &inputs).unwrap_or_else(|e| panic!("plan failed: {e}"));
+        let result = run_plan(&plan).await.unwrap();
+        assert!(result.status == "ok" || result.status == "findings-present");
+        assert_eq!(result.proof_status, "proven");
+        assert!(std::path::Path::new(&result.artifacts.out_file).exists());
+        let content = std::fs::read_to_string(&result.artifacts.out_file).unwrap();
+        assert!(content.contains("example.com"));
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
 }
