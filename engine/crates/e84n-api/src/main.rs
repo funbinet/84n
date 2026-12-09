@@ -113,6 +113,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/providers/install", post(install_provider))
         .route("/credentials", get(list_credentials).put(upsert_credential))
         .route("/wordlists", get(get_wordlists))
+        .route("/chains", post(run_chain))
         .route("/ws/runs/{id}", get(ws_run));
 
     let ui_dir = resolve_ui_dir();
@@ -287,6 +288,37 @@ async fn list_artifacts() -> impl IntoResponse {
     }
     (StatusCode::OK, Json(json!({"root": root.to_string_lossy(), "items": items}))).into_response()
 }
+
+#[derive(Debug, Deserialize)]
+struct ChainRequest {
+    steps: Vec<ChainStep>,
+}
+#[derive(Debug, Deserialize)]
+struct ChainStep {
+    capability_id: String,
+    operation_index: usize,
+    #[serde(default)]
+    inputs: std::collections::BTreeMap<String, String>,
+}
+
+async fn run_chain(State(state): State<AppState>, Json(req): Json<ChainRequest>) -> impl IntoResponse {
+    let mut started = Vec::new();
+    for step in req.steps {
+        // plan first to enforce artifact gates
+        let Some(cap) = state.catalog.capability(&step.capability_id) else {
+            return err(StatusCode::NOT_FOUND, "NOT_FOUND", &format!("capability not found: {}", step.capability_id));
+        };
+        if let Err(e) = dispatch::plan_operation(cap, step.operation_index, &step.inputs) {
+            return err(StatusCode::BAD_REQUEST, "CHAIN_GATE", &format!("step {} blocked: {}", step.capability_id, e));
+        }
+        match state.jobs.start_run(step.capability_id.clone(), step.operation_index, step.inputs.clone()).await {
+            Ok(run_id) => started.push(json!({"capability_id": step.capability_id, "operation_index": step.operation_index, "run_id": run_id, "status":"queued"})),
+            Err(e) => return err(StatusCode::BAD_REQUEST, "CHAIN_ERROR", &e),
+        }
+    }
+    (StatusCode::ACCEPTED, Json(json!({"status":"queued", "steps": started}))).into_response()
+}
+
 
 
 #[derive(Debug, Deserialize)]
