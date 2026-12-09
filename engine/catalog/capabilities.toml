@@ -3446,426 +3446,85 @@ id = 'recon.js-recon'
 schema = 3
 phase = 'recon'
 label = 'JS RECON'
-summary = 'Locate and mine JavaScript files for endpoints, keys and routes'
+summary = 'Collect JS URLs, fetch scripts, and extract endpoints/secrets candidates'
 risk = 'R0'
 noise = 'low'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1595']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
 parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
+timeout = 1800
 opsec_safe = true
-native = false
-shell_escape = true
-inputs = [
-  { key = 'url', type = 'url', required = true },
-  { key = 'domain', type = 'domain', required = true },
-]
-[[capability.provider]]
-binary = 'katana'
-[[capability.provider.operation]]
-name = 'JS File Crawl'
-args = ['-u', '{url}', '-d', '3', '-jc', '-ef', 'css,png,jpg,gif,woff', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/js-file-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'XHR Route Crawl'
-args = ['-u', '{url}', '-d', '3', '-aff', '-xhr', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/xhr-route-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+inputs = [ { key = 'url', type = 'url', required = true }, { key = 'domain', type = 'domain', required = false, default = '' } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:js_urls.txt','artifact:js_endpoints.txt']
 
 [[capability.provider]]
-binary = 'linkfinder'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Endpoint Extraction'
-args = ['-i', '{url}', '-d', '-o', 'cli']
+name = 'JS URL Harvest'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_js; out={artifacts}/js_urls.txt; : > \"$out\"; if command -v katana >/dev/null 2>&1; then katana -u {url} -jc -d 2 -silent 2>/dev/null | grep -E '\\.js(\\?|$)' >> \"$out\" || true; fi; if command -v gau >/dev/null 2>&1 && [ -n '{domain}' ]; then gau --subs {domain} 2>/dev/null | grep -E '\\.js(\\?|$)' >> \"$out\" || true; fi; curl -s --max-time 20 {url} 2>/dev/null | grep -Eo 'src=[\"'\\''][^\"'\\'']+\\.js[^\"'\\'']*' | sed \"s/src=[\\\"'']//\" >> \"$out\" || true; sort -u \"$out\" -o \"$out\"; cat \"$out\""
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_js-recon/endpoint-extraction.txt'
+out_file = '{artifacts}/js_urls.txt'
 timeout_class = 'normal'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
+depth = 'passive'
+provides = ['artifact:js_urls.txt']
 
-[[capability.provider]]
-binary = 'gospider'
 [[capability.provider.operation]]
-name = 'JS Source Sweep'
-args = ['-s', '{url}', '-d', '3', '-c', '10', '--js']
+name = 'JS Endpoint Extract'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_js/files; urls={artifacts}/js_urls.txt; endpoints={artifacts}/js_endpoints.txt; : > \"$endpoints\"; if [ -f \"$urls\" ]; then while IFS= read -r u; do [ -z \"$u\" ] && continue; f={artifacts}/recon_js/files/$(echo \"$u\" | md5sum | cut -c1-10).js; curl -s --max-time 15 \"$u\" -o \"$f\" 2>/dev/null || true; grep -Eo '(/api/[a-zA-Z0-9_./-]+|https?://[^\"'\\'' ]+|/v[0-9]+/[a-zA-Z0-9_./-]+)' \"$f\" 2>/dev/null >> \"$endpoints\" || true; done < <(head -n 50 \"$urls\"); fi; sort -u \"$endpoints\" -o \"$endpoints\"; cat \"$endpoints\""
+args = []
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_js-recon/js-source-sweep.txt'
+out_file = '{artifacts}/js_endpoints.txt'
 timeout_class = 'long'
-runner = 'argv'
 post = ['sort_unique']
 success_regex = '.+'
-
-[[capability.provider]]
-binary = 'subjs'
-[[capability.provider.operation]]
-name = 'JS URL Pull'
-args = ['-u', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/js-url-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'gau'
-[[capability.provider.operation]]
-name = 'Archive JS Pull'
-args = ['{domain}', '--blacklist', 'css,png,jpg,gif,woff']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/archive-js-pull.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'Source HTML Pull'
-args = ['--max-time', '30', '-sk', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/source-html-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Source Header Probe'
-args = ['--max-time', '30', '-skI', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/source-header-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'grep'
-[[capability.provider.operation]]
-name = 'API Route Sweep'
-args = ['-oE', '"/api/[a-zA-Z0-9_/?=&.-]+"', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/api-route-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Key Pattern Sweep'
-args = ['-oE', "(api[_-]?key|token)[\"' ]*[:=][\"' ]*[A-Za-z0-9_-]{16,}", '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/key-pattern-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'rg'
-[[capability.provider.operation]]
-name = 'JWT Pattern Sweep'
-args = ['-oN', 'eyJ[A-Za-z0-9_-]{10,}', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/jwt-pattern-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nuclei'
-[[capability.provider.operation]]
-name = 'Exposed JS Templates'
-args = ['-u', '{url}', '-tags', 'exposures,js', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/exposed-js-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'hakrawler'
-[[capability.provider.operation]]
-name = 'JS Asset Crawl'
-args = ['-d', '3', '-js', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/js-asset-crawl.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'paramspider'
-[[capability.provider.operation]]
-name = 'Archived Params'
-args = ['-d', '{url}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/archived-params.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'JS Path Probe'
-args = ['-u', '{url}', '-path', '/js/main.js', '-sc', '-cl', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_js-recon/js-path-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:js_urls.txt']
+provides = ['artifact:js_endpoints.txt']
 [[capability]]
 id = 'recon.takeover-hunting'
 schema = 3
 phase = 'recon'
 label = 'TAKEOVER HUNTING'
-summary = 'Detect dangling DNS records and takeover-able services'
+summary = 'Detect dangling CNAMEs and probable subdomain takeover candidates with evidence'
 risk = 'R0'
 noise = 'silent'
-mitre = ['T1595', 'T1590']
-platforms = ['linux', 'android', 'windows']
+mitre = ['T1584']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['asset:domain']
-parser = 'lines'
-probe = []
+parser = 'json'
 timeout = 900
-retry = 1
-concurrency = 4
-cache_ttl = 900
-artifacts = ['text']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = true
-native = false
-shell_escape = false
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-]
-[[capability.provider]]
-binary = 'subzy'
-[[capability.provider.operation]]
-name = 'Subdomain Takeover'
-args = ['run', '--target', '{domain}', '--hide_fails']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/subdomain-takeover.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'HTTPS Focused Run'
-args = ['run', '--target', '{domain}', '--https', '--hide_fails']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/https-focused-run.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+inputs = [ { key = 'domain', type = 'domain', required = true } ]
+requires_artifacts = ['artifact:subs.txt']
+provides = ['artifact:takeover.json']
 
 [[capability.provider]]
-binary = 'nuclei'
+binary = 'bash'
 [[capability.provider.operation]]
-name = 'Takeover Templates'
-args = ['-u', '{domain}', '-tags', 'takeover', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/takeover-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Dangling DNS Check'
-args = ['-u', '{domain}', '-tags', 'dns,dangling', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/dangling-dns-check.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dig'
-[[capability.provider.operation]]
-name = 'CNAME Pull'
-args = ['+short', '{domain}', 'CNAME']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/cname-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Sub CNAME Pull'
-args = ['+short', 'app.{domain}', 'CNAME']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/sub-cname-pull.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'host'
-[[capability.provider.operation]]
-name = 'CNAME Verify'
-args = ['-t', 'cname', '{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/cname-verify.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'dnsx'
-[[capability.provider.operation]]
-name = 'CNAME Chain'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-cname', '-a', '-resp', '-json']
+name = 'CNAME and Takeover Check'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_takeover; subs={artifacts}/subs.txt; out={artifacts}/recon_takeover/cnames.txt; : > \"$out\"; if [ -f \"$subs\" ]; then while IFS= read -r h; do [ -z \"$h\" ] && continue; c=$(dig +short CNAME \"$h\" 2>/dev/null | head -n1); if [ -n \"$c\" ]; then echo \"$h CNAME $c\" >> \"$out\"; fi; done < <(head -n 200 \"$subs\"); fi; if command -v nuclei >/dev/null 2>&1 && [ -f \"$subs\" ]; then nuclei -l \"$subs\" -t http/takeovers/ -silent -jsonl -o {artifacts}/takeover.json 2>/dev/null || true; fi; if [ ! -s {artifacts}/takeover.json ]; then python3 -c \"import json; lines=open('$out').read().splitlines() if __import__('os').path.exists('$out') else []; print(json.dumps({'candidates':[{'host':l.split()[0],'cname':l.split()[-1]} for l in lines if 'CNAME' in l]}))\" > {artifacts}/takeover.json; fi; cat {artifacts}/takeover.json"
+args = []
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_takeover-hunting/cname-chain.json'
+out_file = '{artifacts}/takeover.json'
 timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Sub NX Sweep'
-args = ['-d', '{domain}', '-w', '{wl:dns/subdomains-5000.txt}', '-resp', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/sub-nx-sweep.txt'
-timeout_class = 'long'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'curl'
-[[capability.provider.operation]]
-name = 'S3 Fingerprint Probe'
-args = ['--max-time', '30', '-sk', 'https://{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/s3-fingerprint-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-[[capability.provider.operation]]
-name = 'Azure Fingerprint Probe'
-args = ['--max-time', '30', '-skI', 'https://{domain}']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/azure-fingerprint-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = 'Response Body Probe'
-args = ['-u', 'https://{domain}', '-silent', '-nc', '-title', '-server']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/response-body-probe.txt'
-timeout_class = 'short'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'nuclei'
-[[capability.provider.operation]]
-name = 'Cloud Fingerprint Templates'
-args = ['-u', '{domain}', '-tags', 'fingerprint,cloud', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/cloud-fingerprint-templates.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'subfinder'
-[[capability.provider.operation]]
-name = 'Sub Target List'
-args = ['-d', '{domain}', '-silent']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/sub-target-list.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
-
-[[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider.operation]]
-name = '404 Body Sniff'
-args = ['-u', 'https://{domain}', '-path', '/definitely-not-here-xyz', '-sc', '-silent', '-nc']
-output = 'lines'
-network = true
-out_file = '{artifacts}/recon_takeover-hunting/404-body-sniff.txt'
-timeout_class = 'normal'
-runner = 'argv'
-post = ['sort_unique']
-success_regex = '.+'
+post = []
+success_regex = 'candidates|template|host'
+depth = 'confirm'
+requires_artifacts = ['artifact:subs.txt']
+provides = ['artifact:takeover.json']
 [[capability]]
 id = 'recon.iot-exposure'
 schema = 3
