@@ -638,17 +638,31 @@ async fn handle_ws(socket: WebSocket, run_id: String, state: AppState) {
     // drain incoming (ignore client messages for now)
     tokio::spawn(async move { while let Some(Ok(_)) = receiver.next().await {} });
 
-    // send existing result if complete
-    if let Some(result) = state.jobs.get_result(&run_id).await {
-        let msg = json!({"type":"completed","run_id":result.run_id,"exit_code":result.exit_code,"status":result.status,"duration_ms":result.duration_ms});
-        let _ = sender.send(Message::Text(msg.to_string().into())).await;
-        return;
+    // send current snapshot (terminal -> complete, running -> snapshot then stream)
+    if let Some(run) = state.jobs.get_or_reconcile(&run_id).await {
+        let status = run.get("status").and_then(|v| v.as_str()).unwrap_or("running").to_string();
+        let terminal = !matches!(status.as_str(), "running" | "queued" | "planning");
+        if terminal {
+            let msg = json!({
+                "type":"completed",
+                "run_id": run.get("run_id").and_then(|v| v.as_str()).unwrap_or(&run_id),
+                "exit_code": run.get("exit_code").and_then(|v| v.as_i64()).unwrap_or(-1),
+                "status": status,
+                "duration_ms": run.get("duration_ms").and_then(|v| v.as_u64()).unwrap_or(0)
+            });
+            let _ = sender.send(Message::Text(msg.to_string().into())).await;
+            return;
+        }
+        let stage = run.get("stage").and_then(|v| v.as_str()).unwrap_or("prepare").to_string();
+        let _ = sender.send(Message::Text(json!({"type":"status","run_id":run_id,"status":status}).to_string().into())).await;
+        let _ = sender.send(Message::Text(json!({"type":"stage","run_id":run_id,"stage":stage,"message":"Resumed live stream"}).to_string().into())).await;
     }
 
     while let Ok(ev) = rx.recv().await {
         let text = serde_json::to_string(&ev).unwrap_or_else(|_| "{}".to_string());
+        let terminal = matches!(ev, e84n_core::model::RunEvent::Completed { .. } | e84n_core::model::RunEvent::Error { .. });
         if sender.send(Message::Text(text.into())).await.is_err() { break; }
-        if matches!(ev, e84n_core::model::RunEvent::Completed { .. } | e84n_core::model::RunEvent::Error { .. }) { break; }
+        if terminal { break; }
     }
 }
 

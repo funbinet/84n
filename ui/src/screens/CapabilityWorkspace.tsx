@@ -201,17 +201,28 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
         if (msg.type === "stderr") setLiveOutput((p) => (p ? p + "\n" + msg.line : msg.line));
         if (msg.type === "error") { setFailureReason((msg as any).message || "Execution failed"); }
         if (msg.type === "completed" || msg.type === "error") {
-          ws.close();
-          stopPolling();
-          await refreshRun(id, true);
-          setRunning(false);
-          loadHistory(capabilityId);
+          const st = String((msg as any).status || "").toLowerCase();
+          const terminal = ["ok","findings-present","failed","provider-error","timeout","not-found","usage","cancelled"].includes(st) || msg.type === "error";
+          if (terminal) {
+            ws.close();
+            stopPolling();
+            await refreshRun(id, true);
+            loadHistory(capabilityId);
+          } else {
+            // Non-terminal "completed" snapshot (running) - keep live updates.
+            setStatus(st.toUpperCase() || "RUNNING");
+            setRunning(true);
+            startPolling(id);
+          }
         }
       } catch {}
     };
-    ws.onerror = () => {};
+    ws.onerror = () => {
+      startPolling(id);
+    };
     ws.onclose = async () => {
       // Polling/reconciliation handles missed events and terminal state.
+      startPolling(id);
       await refreshRun(id);
     };
   }
@@ -250,7 +261,7 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
         </div>
       </section>
 
-      <div className="two-col">
+      <div className="two-col workspace-two-col">
         <section className="panel seg">
           <div className="seg-title">INPUT PARAMETERS</div>
           <div className="seg-divider" />
