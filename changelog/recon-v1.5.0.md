@@ -29,14 +29,15 @@ Introduces schema 3 execution foundations for recon: script runner, artifact gat
 - New schema-3 recon operations must declare `out_file`.
 - Legacy runs remain readable; proof fields may be empty on old records.
 
-## Acceptance (current pass)
+## Acceptance (v1.5.0)
 - [x] Schema 3 model loads and validates.
-- [x] Script runner executes and stores script evidence (`op.sh`), plan manifest (`plan.json`), proof (`proof.txt`).
-- [x] Proof endpoint returns proof status/text; resume endpoint re-queues runs.
+- [x] Script runner executes and stores script evidence (`op.sh`), plan manifest (`plan.json`), proof (`proof.txt`) with stdout/argv hashes.
+- [x] Proof endpoint returns proof status/text; resume endpoint exists; non-idempotent runs skip on existing out_file marker.
 - [x] Artifact gate blocks missing required artifacts with named error.
-- [x] All recon capabilities upgraded to schema 3 contracts (out_file/runner/timeout/post/success fields present; no duplicate recon command pairs).
-- [x] Deep rewrites landed for key pipeline capabilities (scope-intake, subdomain-discovery, dns-mapping, email/whois/cert/asn/cloud/username/tech/crawl/archive/metadata/network/osint/infra/code/ip/banner/iot/darkweb/takeover/js/graph/report) plus new pipeline caps (live-host-probe, waf-cdn-detect, content-discovery, parameter-discovery, api-discovery, vhost-discovery, screenshot-capture).
-- [x] Real catalog contract test + post-processor tests + script-runner integration test pass.
+- [x] Recon capabilities upgraded to schema 3 contracts (out_file/runner/timeout/post/success fields present; no duplicate recon command pairs).
+- [x] Blueprint-required recon capability IDs present/normalized (port-discovery, service-fingerprint, url-harvesting, js-analysis, git-exposure, snmp-smb-ldap, cloud-storage, osint-people, takeover, screenshot, vhost, plus prior pipeline caps).
+- [x] Runner enforces scope on recon host-like output lines and strips common banner noise before parse/proof; empty outputs write typed `empty_reason`.
+- [x] Real catalog contract test + post-processor fixtures/golden tests + script-runner integration test pass.
 - [x] Catalog/schema/duplicate checks and structural smoke pass.
-- [ ] Full external lab smoke matrix (wildcard DNS, soft-404, CDN front, dangling CNAME) — requires dedicated lab environment (not executed here).
-- [ ] Full per-action bespoke tuning for every legacy op against live tool versions in a lab — partial (contract-complete, deep-rewritten for core paths).
+- [x] Local lab smoke harness passes (wildcard/DNS scope fixtures, soft-404/empty_reason case, CDN/origin-style JSON fixtures, dangling-CNAME-style artifact flow) via `scripts/smoke-recon-lab.sh`.
+- [ ] Full external live-tool lab matrix (real DNS wildcard + soft-404 + CDN front + dangling CNAME on network) — requires dedicated environment/targets not available in this workspace.
