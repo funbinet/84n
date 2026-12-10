@@ -346,8 +346,10 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
         <div className="exec-detail">
           <div className="muted">Capability requires: {JSON.stringify((cap as any)?.requires_artifacts || [])} | provides: {JSON.stringify((cap as any)?.provides || [])}</div>
           <div className="muted" style={{marginTop:6}}>Operation requires: {JSON.stringify((op as any)?.requires_artifacts || [])} | provides: {JSON.stringify((op as any)?.provides || [])}</div>
-          <div className="muted" style={{marginTop:6}}>Runner: {(op as any)?.runner || 'argv'} | Depth: {(op as any)?.depth || 'n/a'} | Out file: {(op as any)?.out_file || 'n/a'}</div>
+          <div className="muted" style={{marginTop:6}}>Runner: {(op as any)?.runner || 'argv'} | Depth: {(op as any)?.depth || 'n/a'} | Timeout: {(op as any)?.timeout_class || 'n/a'} | Out file: {(op as any)?.out_file || 'n/a'}</div>
           <div className="muted" style={{marginTop:6}}>Planner blocks missing required artifacts with a named error (see error above when planning/running).</div>
+          {error ? <div className="bad" style={{marginTop:8}}>Why can't this plan/run: {error}</div> : <div className="muted" style={{marginTop:8}}>Gate status: ready to plan (inputs/artifacts validated at plan time).</div>}
+          <div style={{marginTop:8}}><button className="btn btnGhost" onClick={async()=>{ try{ const a=await api.artifacts(); alert(JSON.stringify(a,null,2)); } catch(e:any){ alert(e.message||String(e)); } }}>LIST ARTIFACTS</button></div>
         </div>
       </section>
 
