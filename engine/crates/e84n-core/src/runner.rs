@@ -36,6 +36,46 @@ pub async fn run_plan_with_events(
     emit(&events, RunEvent::Status { run_id: run_id.clone(), status: "running".to_string() });
 
     let mut script_path_written: Option<String> = None;
+    // Resume marker: non-idempotent actions skip re-exec when proven out_file exists
+    if !plan.idempotent && !plan.out_file.trim().is_empty() {
+        let of = if std::path::Path::new(&plan.out_file).is_absolute() { PathBuf::from(&plan.out_file) } else { std::path::PathBuf::from(&artifacts.run_dir).join(&plan.out_file) };
+        let of = if of.exists() { of } else { crate::artifact::resolve_artifact_path(of.file_name().and_then(|s| s.to_str()).unwrap_or(&plan.out_file)) };
+        if of.exists() {
+            if let Ok(content) = std::fs::read_to_string(&of) {
+                if !content.trim().is_empty() && !content.starts_with("empty_reason:") {
+                    let finished = Utc::now();
+                    let result = RunResult {
+                        run_id: run_id.clone(),
+                        capability_id: plan.capability_id.clone(),
+                        operation_index: plan.operation_index,
+                        operation_name: plan.operation_name.clone(),
+                        provider: plan.provider.clone(),
+                        command_preview: format!("resume-skip (existing {})", of.display()),
+                        inputs: plan.resolved_inputs.clone(),
+                        exit_code: 0,
+                        status: "ok".to_string(),
+                        stdout: content.clone(),
+                        stderr: String::new(),
+                        duration_ms: start_instant.elapsed().as_millis() as u64,
+                        parsed: normalize::normalize(parser::parse(&plan.parser, &content)),
+                        parse_stats: ParseStats { assets: 0, findings: 0, unparsed: 0 },
+                        started_at: started.to_rfc3339(),
+                        finished_at: finished.to_rfc3339(),
+                        stage: "complete".to_string(),
+                        failure_reason: String::new(),
+                        artifacts: { let mut a = artifacts.clone(); a.out_file = of.to_string_lossy().to_string(); a },
+                        proof_status: "checked".to_string(),
+                        proof_line: "resume-skip: existing out_file".to_string(),
+                    };
+                    let _ = store.write_manifest(&result);
+                    emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "complete".to_string(), message: "Skipped (resume marker: existing out_file)".to_string() });
+                    emit(&events, RunEvent::Completed { run_id: run_id.clone(), exit_code: 0, status: "ok".to_string(), duration_ms: result.duration_ms });
+                    return Ok(result);
+                }
+            }
+        }
+    }
+
     let (binary_path, argv_vec, command_preview_exec) = if plan.runner == "script" {
         let script_body = format!("#!/usr/bin/env bash\nset -euo pipefail\n{}\n", plan.script);
         store.write_script(&script_body).map_err(|e| E84nError::ExecutionFailed(e.to_string()))?;
