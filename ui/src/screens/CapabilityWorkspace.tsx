@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { CapabilityDetail, InputSpec, OperationSpec, RunEvent, RunResult } from "../lib/types";
-import { PlayIcon, CopyIcon, RefreshIcon, ResumeIcon, StopIcon } from "../components/Icons";
+import { PlayIcon, CopyIcon, RefreshIcon, ResumeIcon, StopIcon, CopySmallIcon } from "../components/Icons";
 
 type Props = { capabilityId: string; onOpenRun?: (runId: string) => void };
 
@@ -369,13 +369,18 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
           </button>
         </div>
         <div className="seg-divider" />
-        <div className="exec-detail">
+        <div className="exec-detail artifact-content">
           {(() => {
             const arts: any = (result as any)?.artifacts || {};
             const paths = [arts.out_file, arts.stdout, arts.stderr, arts.parsed_json, arts.processed_txt, arts.processed_json, arts.proof_txt, arts.script_path]
               .filter((p: any) => typeof p === "string" && p.trim().length > 0);
-            if (paths.length === 0) return <div className="muted">No artifacts yet.</div>;
-            return <div className="artifact-list">{paths.map((p: string) => <div key={p} className="artifact-path mono">{p}</div>)}</div>;
+            if (paths.length === 0) return null;
+            return <div className="artifact-list">{paths.map((p: string) => (
+              <div key={p} className="artifact-path-row">
+                <span className="artifact-path mono" title={p}>{p}</span>
+                <button className="btn icon-action copy-artifact-btn" onClick={async()=>{ try{ await navigator.clipboard.writeText(p); } catch{} }} title="COPY PATH" aria-label="COPY PATH"><CopySmallIcon size={14} /></button>
+              </div>
+            ))}</div>;
           })()}
           {error ? <div className="bad" style={{marginTop:8}}>{error}</div> : null}
         </div>

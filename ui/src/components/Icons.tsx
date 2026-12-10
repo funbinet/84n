@@ -95,3 +95,5 @@ export function iconForCapability(id: string, label: string) {
 export const RefreshIcon = (p: P) => <S {...p}><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></S>;
 export const ResumeIcon = (p: P) => <S {...p}><polygon points="5 3 19 12 5 21 5 3"/></S>;
 export const StopIcon = (p: P) => <S {...p}><rect x="6" y="6" width="12" height="12" rx="1"/></S>;
+
+export const CopySmallIcon = (p: P) => <S {...p}><rect x="9" y="9" width="13" height="13" rx="1.5"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></S>;
