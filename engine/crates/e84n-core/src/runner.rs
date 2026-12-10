@@ -141,19 +141,26 @@ pub async fn run_plan_with_events(
     let status = if status.starts_with("provider-error:") { "provider-error".to_string() } else { status };
 
     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "harvest".to_string(), message: "Parsing and generating output".to_string() });
-    // Post-process output lines (schema 3)
+    // Post-process output lines (schema 3) + scope enforcement on emitted host-like lines
+    let scope_lines = load_scope_lines();
     let mut processed_lines: Vec<String> = stdout.lines().map(|l| l.to_string()).collect();
+    let post_ctx = crate::post::PostContext {
+        source: plan.provider.clone(),
+        depth: plan.depth.clone(),
+        ts: chrono::Utc::now().to_rfc3339(),
+        scope: scope_lines.clone(),
+        wildcard_ips: load_wildcard_ips(),
+        truncate_lines: None,
+    };
     if !plan.post.is_empty() {
-        let ctx = crate::post::PostContext {
-            source: plan.provider.clone(),
-            depth: plan.depth.clone(),
-            ts: chrono::Utc::now().to_rfc3339(),
-            scope: load_scope_lines(),
-            wildcard_ips: load_wildcard_ips(),
-            truncate_lines: None,
-        };
-        processed_lines = crate::post::apply_processors(processed_lines, &plan.post, &ctx);
+        processed_lines = crate::post::apply_processors(processed_lines, &plan.post, &post_ctx);
     }
+    // Always enforce scope for recon outputs when scope artifact exists (runner-level guard).
+    if plan.capability_id.starts_with("recon.") {
+        processed_lines = enforce_scope_lines(processed_lines, &scope_lines);
+    }
+    // Banner/noise stripping before parse/proof on line output
+    processed_lines = processed_lines.into_iter().filter(|l| !is_banner_noise_line(l)).collect();
     let processed_stdout = processed_lines.join("\n");
     let parse_target = if !processed_stdout.trim().is_empty() { processed_stdout.as_str() } else { stdout.as_str() };
     let parsed = normalize::normalize(parser::parse(&plan.parser, parse_target));
@@ -301,6 +308,19 @@ fn strip_ansi(s: &str) -> String {
     out
 }
 
+fn is_banner_noise_line(line: &str) -> bool {
+    let l = line.trim();
+    if l.is_empty() { return false; }
+    let ll = l.to_lowercase();
+    // common noisy banners/progress lines
+    ll.starts_with("[inf]") && ll.contains("loading") ||
+    ll.starts_with("____") || ll.starts_with("/ _") ||
+    ll.contains("projectdiscovery.io") ||
+    ll.starts_with("usage:") ||
+    ll.starts_with("	-h, --help") ||
+    (ll.starts_with("[") && ll.contains("%") && ll.contains("]"))
+}
+
 fn load_scope_lines() -> Vec<String> {
     let p = crate::artifact::artifacts_root().join("scope.txt");
     std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.trim().to_lowercase()).filter(|l| !l.is_empty()).collect()
@@ -308,6 +328,22 @@ fn load_scope_lines() -> Vec<String> {
 fn load_wildcard_ips() -> Vec<String> {
     let p = crate::artifact::artifacts_root().join("wildcard_ips.txt");
     std::fs::read_to_string(p).unwrap_or_default().lines().map(|l| l.trim().to_string()).filter(|l| !l.is_empty()).collect()
+}
+
+fn enforce_scope_lines(lines: Vec<String>, scope: &[String]) -> Vec<String> {
+    if scope.is_empty() { return lines; }
+    lines.into_iter().filter(|l| {
+        let s = l.trim();
+        let sl = s.to_lowercase();
+        if sl.is_empty() { return false; }
+        // keep structured/non-host lines
+        if sl.starts_with('{') || sl.starts_with('[') || sl.starts_with("empty_reason:") || sl.contains(' ') { return true; }
+        // URL/host-like token: enforce scope
+        let host = sl.replace("https://","" ).replace("http://","" ).split('/').next().unwrap_or("").split(':').next().unwrap_or("").to_string();
+        let looks_host = host.contains('.') || host == "localhost";
+        if !looks_host { return true; }
+        scope.iter().any(|d| host == *d || host.ends_with(&format!(".{}", d)))
+    }).collect()
 }
 
 fn simple_sha256(s: &str) -> String {
