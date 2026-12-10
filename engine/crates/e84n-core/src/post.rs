@@ -104,7 +104,6 @@ mod tests {
         assert!(out[0].contains("source=crt.sh"));
         assert!(out[0].contains("depth=passive"));
     }
-}
 
     #[test]
     fn drop_wildcard_and_scope() {
@@ -118,5 +117,27 @@ mod tests {
     fn unfurl_extracts_hosts() {
         let ctx = PostContext::default();
         let out = apply_processors(vec!["https://api.example.com/v1?q=1".into()], &["unfurl".into(),"sort_unique".into()], &ctx);
-        assert_eq!(out, vec!["api.example.com"]);
+        assert_eq!(out, vec!["api.example.com".to_string()]);
     }
+
+    #[test]
+    fn fixture_processors_golden() {
+        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/recon");
+        if !base.exists() { return; }
+        let cases: Vec<(&str, Vec<&str>, PostContext)> = vec![
+            ("lowercase", vec!["lowercase"], PostContext::default()),
+            ("sort_unique", vec!["sort_unique"], PostContext::default()),
+            ("drop_out_of_scope", vec!["drop_out_of_scope"], PostContext { scope: vec!["example.com".into()], ..Default::default() }),
+            ("tag_provenance", vec!["tag_provenance"], PostContext { source:"subfinder".into(), depth:"passive".into(), ts:"2026-01-01T00:00:00Z".into(), ..Default::default() }),
+            ("unfurl", vec!["unfurl","sort_unique"], PostContext::default()),
+        ];
+        for (name, procs, ctx) in cases {
+            let inp = std::fs::read_to_string(base.join(format!("{}.input", name))).unwrap();
+            let exp = std::fs::read_to_string(base.join(format!("{}.expected", name))).unwrap();
+            let lines: Vec<String> = inp.lines().map(|l| l.to_string()).collect();
+            let got = apply_processors(lines, &procs.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &ctx);
+            let got_s = got.join("\n");
+            assert_eq!(got_s, exp.trim_end(), "fixture {}", name);
+        }
+    }
+}
