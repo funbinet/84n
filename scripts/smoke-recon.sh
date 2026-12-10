@@ -36,3 +36,6 @@ chmod +x "$TMPDIR/op.sh"
 bash -euo pipefail "$TMPDIR/op.sh"
 test -s "$TMPDIR/artifacts/scope.txt"
 echo "scope artifact OK"
+
+echo "SMOKE: recon lab harness"
+bash "$ROOT/scripts/smoke-recon-lab.sh"
