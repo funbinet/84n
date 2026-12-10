@@ -5,6 +5,7 @@ seen_ids=set()
 dups=[]
 missing=[]
 bad_runner=[]
+bad_schema=[]
 for b in blocks:
     if not b.startswith('[[capability]]'): continue
     cid_m=re.search(r"^id = '([^']+)'", b, re.M)
@@ -13,6 +14,8 @@ for b in blocks:
     if cid in seen_ids: dups.append(cid)
     seen_ids.add(cid)
     if not re.search(r"^phase = 'recon'", b, re.M): continue
+    sm=re.search(r"^schema = (\d+)", b, re.M)
+    if not sm or int(sm.group(1)) < 3: bad_schema.append(cid)
     parts=re.split(r'(?=^\[\[capability\.provider\.operation\]\])', b, flags=re.M)
     for p in parts:
         if not p.startswith('[[capability.provider.operation]]'): continue
@@ -27,4 +30,6 @@ if missing:
     print('MISSING OUT_FILE:', missing[:10]); sys.exit(1)
 if bad_runner:
     print('BAD RUNNER:', bad_runner); sys.exit(1)
+if bad_schema:
+    print('BAD SCHEMA:', bad_schema[:10]); sys.exit(1)
 print('recon catalog check OK')
