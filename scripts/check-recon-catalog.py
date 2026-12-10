@@ -34,4 +34,11 @@ if bad_runner:
     print('BAD RUNNER:', bad_runner); sys.exit(1)
 if bad_schema:
     print('BAD SCHEMA:', bad_schema[:10]); sys.exit(1)
+# blueprint-required recon capability IDs (v1.5.0)
+required = {
+ 'recon.scope-intake','recon.subdomain-discovery','recon.dns-mapping','recon.email-harvesting','recon.whois-intelligence','recon.certificate-intel','recon.asn-mapping','recon.live-host-probe','recon.port-discovery','recon.service-fingerprint','recon.tech-fingerprint','recon.waf-cdn-detect','recon.content-discovery','recon.url-harvesting','recon.parameter-discovery','recon.js-analysis','recon.screenshot','recon.takeover','recon.cloud-storage','recon.git-exposure','recon.api-discovery','recon.vhost','recon.snmp-smb-ldap','recon.osint-people','recon.attack-surface-graph','recon.report'
+}
+missing_ids = sorted(required - seen_ids)
+if missing_ids:
+    print('MISSING REQUIRED RECON CAPABILITIES:', missing_ids); sys.exit(1)
 print('recon catalog check OK')

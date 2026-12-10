@@ -388,10 +388,10 @@ depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:asn.json']
 [[capability]]
-id = 'recon.cloud-exposure'
+id = 'recon.cloud-storage'
 schema = 3
 phase = 'recon'
-label = 'CLOUD EXPOSURE'
+label = 'CLOUD STORAGE'
 summary = 'Enumerate cloud storage/bucket exposure candidates for a domain/keyword.'
 risk = 'R1'
 noise = 'low'
@@ -500,10 +500,10 @@ depth = 'passive'
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:tech.json']
 [[capability]]
-id = 'recon.web-crawling'
+id = 'recon.url-harvesting'
 schema = 3
 phase = 'recon'
-label = 'WEB CRAWLING'
+label = 'URL HARVESTING'
 summary = 'Crawl live target to harvest URLs and endpoints.'
 risk = 'R1'
 noise = 'medium'
@@ -650,10 +650,10 @@ depth = 'active'
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:network.txt']
 [[capability]]
-id = 'recon.osint-gathering'
+id = 'recon.osint-people'
 schema = 3
 phase = 'recon'
-label = 'OSINT GATHERING'
+label = 'OSINT PEOPLE'
 summary = 'Collect passive OSINT mentions and source pivots for a domain.'
 risk = 'R0'
 noise = 'low'
@@ -837,10 +837,10 @@ depth = 'active'
 requires_artifacts = []
 provides = ['artifact:banner.txt']
 [[capability]]
-id = 'recon.js-recon'
+id = 'recon.js-analysis'
 schema = 3
 phase = 'recon'
-label = 'JS RECON'
+label = 'JS ANALYSIS'
 summary = 'Collect JS URLs, fetch scripts, and extract endpoints/secrets candidates'
 risk = 'R0'
 noise = 'low'
@@ -886,10 +886,10 @@ depth = 'active'
 requires_artifacts = ['artifact:js_urls.txt']
 provides = ['artifact:js_endpoints.txt']
 [[capability]]
-id = 'recon.takeover-hunting'
+id = 'recon.takeover'
 schema = 3
 phase = 'recon'
-label = 'TAKEOVER HUNTING'
+label = 'TAKEOVER'
 summary = 'Detect dangling CNAMEs and probable subdomain takeover candidates with evidence'
 risk = 'R0'
 noise = 'silent'
@@ -997,6 +997,195 @@ success_regex = 'domain'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:darkweb.json']
+
+[[capability]]
+id = 'recon.port-discovery'
+schema = 3
+phase = 'recon'
+label = 'PORT DISCOVERY'
+summary = 'Discover open TCP/UDP ports for in-scope hosts and emit ports.json'
+risk = 'R2'
+noise = 'medium'
+mitre = ['T1046']
+platforms = ['linux']
+privileges = ['none']
+network = true
+requires = []
+provides = ['artifact:ports.json','asset:service']
+parser = 'lines'
+probe = []
+timeout = 1800
+retry = 1
+concurrency = 1
+cache_ttl = 3600
+artifacts = ['json']
+reversible = false
+cleanup = ''
+chains = []
+opsec_safe = false
+native = true
+shell_escape = false
+inputs = [
+  { key = 'target', type = 'text', required = true, help = 'IP, CIDR, or host' },
+]
+requires_artifacts = ['artifact:scope.txt']
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Port Scan'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_port-discovery; t='{target}'; out={artifacts}/recon_port-discovery/ports.json; : > {artifacts}/recon_port-discovery/raw.txt; if command -v naabu >/dev/null 2>&1; then naabu -host \"$t\" -top-ports 1000 -silent -json -o {artifacts}/recon_port-discovery/naabu.json 2>/dev/null || true; cat {artifacts}/recon_port-discovery/naabu.json >> {artifacts}/recon_port-discovery/raw.txt 2>/dev/null || true; elif command -v nmap >/dev/null 2>&1; then nmap -Pn --top-ports 1000 -oG {artifacts}/recon_port-discovery/nmap.gnmap \"$t\" >/dev/null 2>&1 || true; cat {artifacts}/recon_port-discovery/nmap.gnmap >> {artifacts}/recon_port-discovery/raw.txt 2>/dev/null || true; fi; python3 -c \"import json,os,re\nraw='{artifacts}/recon_port-discovery/raw.txt'\nrows=[]\nif os.path.exists(raw):\n  for line in open(raw):\n    line=line.strip()\n    if not line: continue\n    try:\n      j=json.loads(line); ip=j.get('ip') or j.get('host') or '$t'; port=j.get('port')\n      if port: rows.append({'host':ip,'port':int(port),'proto':'tcp','source':'naabu'})\n      continue\n    except Exception: pass\n    m=re.search(r'Host: (\\S+).*Ports: (.+)', line)\n    if m:\n      host=m.group(1)\n      for p in m.group(2).split(','):\n        pm=re.match(r'\\s*(\\d+)/open', p)\n        if pm: rows.append({'host':host,'port':int(pm.group(1)),'proto':'tcp','source':'nmap'})\nopen('$out','w').write(json.dumps({'target':'$t','ports':rows}, indent=2))\nprint(len(rows))\" | tee {artifacts}/recon_port-discovery/count.txt >/dev/null; cp \"$out\" {artifacts}/ports.json; cat \"$out\""
+args = []
+output = 'lines'
+network = true
+timeout_class = 'long'
+out_file = '{artifacts}/ports.json'
+post = []
+success_regex = 'ports'
+failure_regex = '(?i)(permission denied|command not found|fatal)'
+provides = ['artifact:ports.json','asset:service']
+
+[[capability]]
+id = 'recon.service-fingerprint'
+schema = 3
+phase = 'recon'
+label = 'SERVICE FINGERPRINT'
+summary = 'Fingerprint services/versions on discovered ports and emit services.json'
+risk = 'R2'
+noise = 'medium'
+mitre = ['T1046','T1592']
+platforms = ['linux']
+privileges = ['none']
+network = true
+requires = []
+provides = ['artifact:services.json']
+parser = 'lines'
+probe = []
+timeout = 3600
+retry = 1
+concurrency = 1
+cache_ttl = 3600
+artifacts = ['json']
+reversible = false
+cleanup = ''
+chains = []
+opsec_safe = false
+native = true
+shell_escape = false
+inputs = [
+  { key = 'target', type = 'text', required = true, help = 'IP or host' },
+  { key = 'ports', type = 'text', required = false, default = '80,443', help = 'Comma-separated ports' },
+]
+requires_artifacts = ['artifact:ports.json']
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Service Fingerprint'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_service-fingerprint; t='{target}'; ports='{ports}'; out={artifacts}/services.json; if command -v nmap >/dev/null 2>&1; then nmap -Pn -sV -sC -p \"$ports\" -oX {artifacts}/recon_service-fingerprint/nmap.xml \"$t\" >/dev/null 2>&1 || true; fi; python3 -c \"import json,os,re\nxml='{artifacts}/recon_service-fingerprint/nmap.xml'\nsvcs=[]\nif os.path.exists(xml):\n  t=open(xml).read()\n  for m in re.finditer(r'portid=\\\"(\\d+)\\\"[^>]*protocol=\\\"(\\w+)\\\".*?<state state=\\\"open\\\".*?(?:<service([^>]*)/>)?', t, re.S):\n    attrs=m.group(3) or ''\n    name=re.search(r'name=\\\"([^\\\"]*)\\\"', attrs); prod=re.search(r'product=\\\"([^\\\"]*)\\\"', attrs); ver=re.search(r'version=\\\"([^\\\"]*)\\\"', attrs)\n    svcs.append({'port':int(m.group(1)),'proto':m.group(2),'service':name.group(1) if name else '','product':prod.group(1) if prod else '','version':ver.group(1) if ver else ''})\nopen('$out','w').write(json.dumps({'target':'$t','services':svcs}, indent=2))\nprint(len(svcs))\" | tee {artifacts}/recon_service-fingerprint/count.txt >/dev/null; cat \"$out\""
+args = []
+output = 'lines'
+network = true
+timeout_class = 'long'
+out_file = '{artifacts}/services.json'
+post = []
+success_regex = 'services'
+failure_regex = '(?i)(fatal|permission denied)'
+provides = ['artifact:services.json']
+
+[[capability]]
+id = 'recon.git-exposure'
+schema = 3
+phase = 'recon'
+label = 'GIT EXPOSURE'
+summary = 'Probe for exposed .git and dump/index secrets into evidence artifacts'
+risk = 'R1'
+noise = 'low'
+mitre = ['T1213']
+platforms = ['linux']
+privileges = ['none']
+network = true
+requires = []
+provides = ['artifact:git_exposure.json']
+parser = 'lines'
+probe = []
+timeout = 900
+retry = 1
+concurrency = 1
+cache_ttl = 3600
+artifacts = ['json','text']
+reversible = false
+cleanup = ''
+chains = []
+opsec_safe = false
+native = true
+shell_escape = false
+inputs = [
+  { key = 'url', type = 'url', required = true, help = 'Base URL' },
+]
+requires_artifacts = ['artifact:live.txt']
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Git Exposure Probe'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_git-exposure; base='{url}'; out={artifacts}/git_exposure.json; : > {artifacts}/recon_git-exposure/probe.txt; for p in .git/HEAD .git/config; do code=$(curl -s -o {artifacts}/recon_git-exposure/$(echo $p|tr '/' '_') -w '%{http_code}' --max-time 20 \"$base/$p\" 2>/dev/null || echo 000); echo \"$p $code\" >> {artifacts}/recon_git-exposure/probe.txt; done; python3 -c \"import json,os\nrows=[]\nfor line in open('{artifacts}/recon_git-exposure/probe.txt'):\n  line=line.strip()\n  if not line: continue\n  p,c=line.split()[:2]; rows.append({'path':p,'status':int(c) if c.isdigit() else 0,'exposed':c=='200'})\nexp=any(r['exposed'] for r in rows)\nopen('$out','w').write(json.dumps({'url':'$base','exposed':exp,'checks':rows}, indent=2))\nprint('exposed' if exp else 'clean')\" | tee {artifacts}/recon_git-exposure/status.txt >/dev/null; cat \"$out\""
+args = []
+output = 'lines'
+network = true
+timeout_class = 'normal'
+out_file = '{artifacts}/git_exposure.json'
+post = []
+success_regex = 'url'
+failure_regex = '(?i)(fatal)'
+provides = ['artifact:git_exposure.json']
+
+[[capability]]
+id = 'recon.snmp-smb-ldap'
+schema = 3
+phase = 'recon'
+label = 'SNMP SMB LDAP'
+summary = 'Enumerate SNMP/SMB/LDAP exposure for in-scope host'
+risk = 'R2'
+noise = 'medium'
+mitre = ['T1046','T1135']
+platforms = ['linux']
+privileges = ['none']
+network = true
+requires = []
+provides = ['artifact:netenum.json']
+parser = 'lines'
+probe = []
+timeout = 900
+retry = 1
+concurrency = 1
+cache_ttl = 1800
+artifacts = ['json']
+reversible = false
+cleanup = ''
+chains = []
+opsec_safe = false
+native = true
+shell_escape = false
+inputs = [
+  { key = 'ip', type = 'ip', required = true, help = 'Target IP' },
+]
+requires_artifacts = []
+[[capability.provider]]
+binary = 'bash'
+[[capability.provider.operation]]
+name = 'Network Enum'
+runner = 'script'
+script = "mkdir -p {artifacts}/recon_snmp-smb-ldap; ip='{ip}'; out={artifacts}/netenum.json; : > {artifacts}/recon_snmp-smb-ldap/snmp.txt; : > {artifacts}/recon_snmp-smb-ldap/smb.txt; : > {artifacts}/recon_snmp-smb-ldap/ldap.txt; if command -v snmpwalk >/dev/null 2>&1; then snmpwalk -v2c -c public \"$ip\" 2>/dev/null | head -n 120 > {artifacts}/recon_snmp-smb-ldap/snmp.txt || true; fi; if command -v smbclient >/dev/null 2>&1; then smbclient -N -L //$ip 2>/dev/null | head -n 120 > {artifacts}/recon_snmp-smb-ldap/smb.txt || true; fi; if command -v ldapsearch >/dev/null 2>&1; then ldapsearch -x -H ldap://$ip -s base -b '' 2>/dev/null | head -n 120 > {artifacts}/recon_snmp-smb-ldap/ldap.txt || true; fi; python3 -c \"import json,os\ndef lines(p):\n  return [l.strip() for l in open(p).read().splitlines() if l.strip()][:80] if os.path.exists(p) else []\no={'ip':'$ip','snmp':lines('{artifacts}/recon_snmp-smb-ldap/snmp.txt'),'smb':lines('{artifacts}/recon_snmp-smb-ldap/smb.txt'),'ldap':lines('{artifacts}/recon_snmp-smb-ldap/ldap.txt')}\nopen('$out','w').write(json.dumps(o, indent=2))\nprint(sum(len(o[k]) for k in ('snmp','smb','ldap')))\" | tee {artifacts}/recon_snmp-smb-ldap/count.txt >/dev/null; cat \"$out\""
+args = []
+output = 'lines'
+network = true
+timeout_class = 'normal'
+out_file = '{artifacts}/netenum.json'
+post = []
+success_regex = 'ip'
+failure_regex = '(?i)(fatal)'
+provides = ['artifact:netenum.json']
 [[capability]]
 id = 'recon.attack-surface-graph'
 schema = 3
@@ -1276,7 +1465,7 @@ depth = 'active'
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:api.json']
 [[capability]]
-id = 'recon.vhost-discovery'
+id = 'recon.vhost'
 schema = 3
 phase = 'recon'
 label = 'VHOST DISCOVERY'
@@ -1312,7 +1501,7 @@ depth = 'active'
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:vhosts.json']
 [[capability]]
-id = 'recon.screenshot-capture'
+id = 'recon.screenshot'
 schema = 3
 phase = 'recon'
 label = 'SCREENSHOT CAPTURE'
