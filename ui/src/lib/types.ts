@@ -1,10 +1,11 @@
 export type PhaseSummary = { id: string; name: string; capability_count: number };
 export type CapabilitySummary = { id: string; phase: string; label: string; summary: string; risk: string; noise: string; binaries?: string[] };
 export type InputSpec = { key: string; type: string; required: boolean; default: string; help: string };
-export type OperationSpec = { index: number; name: string; binary: string; args: string[]; output: string; timeout: number; inputs?: InputSpec[] };
+export type OperationSpec = { index: number; name: string; binary: string; args: string[]; output: string; timeout: number; inputs?: InputSpec[]; runner?: string; out_file?: string; timeout_class?: string; depth?: string; requires_artifacts?: string[]; provides?: string[]; success_regex?: string; post?: string[] };
 export type CapabilityDetail = CapabilitySummary & {
   mitre: string[]; platforms: string[]; privileges: string[]; network: boolean;
   parser: string; timeout: number; opsec_safe: boolean; inputs: InputSpec[]; operations: OperationSpec[];
+  schema?: number; requires_artifacts?: string[]; provides?: string[];
 };
 export type ParsedAsset = { kind: string; key: string; attrs: Record<string, unknown> };
 export type ParsedFinding = { title: string; detail: string; severity: string; confidence: number; mitre: string[] };

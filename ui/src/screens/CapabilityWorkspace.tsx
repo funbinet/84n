@@ -341,6 +341,17 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
       </section>
 
       <section className="panel seg">
+        <div className="seg-title">ARTIFACT / GATE CONTRACT</div>
+        <div className="seg-divider" />
+        <div className="exec-detail">
+          <div className="muted">Capability requires: {JSON.stringify((cap as any)?.requires_artifacts || [])} | provides: {JSON.stringify((cap as any)?.provides || [])}</div>
+          <div className="muted" style={{marginTop:6}}>Operation requires: {JSON.stringify((op as any)?.requires_artifacts || [])} | provides: {JSON.stringify((op as any)?.provides || [])}</div>
+          <div className="muted" style={{marginTop:6}}>Runner: {(op as any)?.runner || 'argv'} | Depth: {(op as any)?.depth || 'n/a'} | Out file: {(op as any)?.out_file || 'n/a'}</div>
+          <div className="muted" style={{marginTop:6}}>Planner blocks missing required artifacts with a named error (see error above when planning/running).</div>
+        </div>
+      </section>
+
+      <section className="panel seg">
         <div className="seg-title">CAPABILITY RUN HISTORY</div>
         <div className="seg-divider" />
         {history.length === 0 ? <p className="muted"></p> : (
