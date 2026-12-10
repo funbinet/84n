@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../lib/api";
 import type { CapabilityDetail, InputSpec, OperationSpec, RunEvent, RunResult } from "../lib/types";
-import { PlayIcon, CopyIcon } from "../components/Icons";
+import { PlayIcon, CopyIcon, RefreshIcon, ResumeIcon, StopIcon } from "../components/Icons";
 
 type Props = { capabilityId: string; onOpenRun?: (runId: string) => void };
 
@@ -160,8 +160,25 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
     return Object.keys(errs).length === 0;
   }
 
+  async function stopCurrentRun() {
+    if (!runId) return;
+    try {
+      await api.stopRun(runId);
+      // optimistic UI; server/WS/poll reconciles
+      setFailureReason("Run cancelled by user");
+      setStatus("CANCELLED");
+      setStage("failed");
+      setRunning(false);
+      stopPolling();
+      await refreshRun(runId, true);
+      loadHistory(capabilityId);
+    } catch (e: any) {
+      setError(e.message || String(e));
+    }
+  }
+
   async function execute() {
-    if (!cap || !op || running) return;
+    if (!cap || !op) return; // allow concurrent runs (each gets its own run id)
     if (!validate()) return;
     stopPolling();
     setRunning(true); setError(""); setResult(null); setStatus("RUNNING"); setStage("prepare"); setFailureReason(""); setLiveOutput(""); setCommandPreview(""); lastStageIdxRef.current = 0;
@@ -288,8 +305,11 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
             })}
           </div>
           <div className="actions">
-            <button className="btn primary icon-action execute-btn" onClick={execute} disabled={running || !!Object.values(fieldErrors).some(Boolean)} title={running ? "RUNNING" : "EXECUTE"} aria-label={running ? "RUNNING" : "EXECUTE"}>
+            <button className="btn primary icon-action execute-btn" onClick={execute} disabled={!!Object.values(fieldErrors).some(Boolean)} title="EXECUTE" aria-label="EXECUTE">
               <PlayIcon size={18} />
+            </button>
+            <button className={`btn icon-action stop-btn ${running ? "active" : ""}`} onClick={stopCurrentRun} disabled={!running || !runId} title={running ? "STOP RUN" : "NO RUNNING EXECUTION"} aria-label="STOP RUN">
+              <StopIcon size={18} />
             </button>
           </div>
           {error && <p className="error">{error}</p>}
@@ -339,28 +359,25 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
       </section>
 
       <section className="panel seg">
-        <div className="seg-title">PROOF / ARTIFACTS</div>
-        <div className="seg-divider" />
-        <div className="exec-detail">
-          <div className="muted">Proof: {(result as any)?.proof_status || "n/a"}{(result as any)?.proof_line ? ` — ${(result as any).proof_line}` : ""}</div>
-          <pre className="pre" style={{marginTop:8}}>{JSON.stringify((result as any)?.artifacts || {}, null, 2)}</pre>
-          <div style={{display:'flex',gap:8,marginTop:8}}>
-            <button className="btn btnGhost" disabled={!result?.run_id} onClick={async()=>{ if(!result?.run_id) return; try{ const p=await api.runProof(result.run_id); alert(JSON.stringify(p,null,2)); } catch(e:any){ alert(e.message||String(e)); } }}>REFRESH PROOF</button>
-            <button className="btn btnGhost" disabled={!result?.run_id} onClick={async()=>{ if(!result?.run_id) return; try{ const r=await api.resumeRun(result.run_id); setRunId(r.run_id); setRunning(true); } catch(e:any){ alert(e.message||String(e)); } }}>RESUME</button>
-          </div>
+        <div className="seg-title-row">
+          <button className="btn icon-action" disabled={!result?.run_id} title="REFRESH ARTIFACTS" aria-label="REFRESH ARTIFACTS" onClick={async()=>{ if(!result?.run_id) return; try{ await refreshRun(result.run_id, true); } catch(e:any){ setError(e.message||String(e)); } }}>
+            <RefreshIcon size={18} />
+          </button>
+          <div className="seg-title">ARTIFACTS</div>
+          <button className="btn icon-action" disabled={!result?.run_id} title="RESUME RUN" aria-label="RESUME RUN" onClick={async()=>{ if(!result?.run_id) return; try{ const r=await api.resumeRun(result.run_id); setRunId(r.run_id); setRunning(true); setStatus("RUNNING"); setStage("prepare"); startPolling(r.run_id); subscribe(r.run_id, false); loadHistory(capabilityId); } catch(e:any){ setError(e.message||String(e)); } }}>
+            <ResumeIcon size={18} />
+          </button>
         </div>
-      </section>
-
-      <section className="panel seg">
-        <div className="seg-title">ARTIFACT / GATE CONTRACT</div>
         <div className="seg-divider" />
         <div className="exec-detail">
-          <div className="muted">Capability requires: {JSON.stringify((cap as any)?.requires_artifacts || [])} | provides: {JSON.stringify((cap as any)?.provides || [])}</div>
-          <div className="muted" style={{marginTop:6}}>Operation requires: {JSON.stringify((op as any)?.requires_artifacts || [])} | provides: {JSON.stringify((op as any)?.provides || [])}</div>
-          <div className="muted" style={{marginTop:6}}>Runner: {(op as any)?.runner || 'argv'} | Depth: {(op as any)?.depth || 'n/a'} | Timeout: {(op as any)?.timeout_class || 'n/a'} | Out file: {(op as any)?.out_file || 'n/a'}</div>
-          <div className="muted" style={{marginTop:6}}>Planner blocks missing required artifacts with a named error (see error above when planning/running).</div>
-          {error ? <div className="bad" style={{marginTop:8}}>Why can't this plan/run: {error}</div> : <div className="muted" style={{marginTop:8}}>Gate status: ready to plan (inputs/artifacts validated at plan time).</div>}
-          <div style={{marginTop:8}}><button className="btn btnGhost" onClick={async()=>{ try{ const a=await api.artifacts(); alert(JSON.stringify(a,null,2)); } catch(e:any){ alert(e.message||String(e)); } }}>LIST ARTIFACTS</button></div>
+          {(() => {
+            const arts: any = (result as any)?.artifacts || {};
+            const paths = [arts.out_file, arts.stdout, arts.stderr, arts.parsed_json, arts.processed_txt, arts.processed_json, arts.proof_txt, arts.script_path]
+              .filter((p: any) => typeof p === "string" && p.trim().length > 0);
+            if (paths.length === 0) return <div className="muted">No artifacts yet.</div>;
+            return <div className="artifact-list">{paths.map((p: string) => <div key={p} className="artifact-path mono">{p}</div>)}</div>;
+          })()}
+          {error ? <div className="bad" style={{marginTop:8}}>{error}</div> : null}
         </div>
       </section>
 

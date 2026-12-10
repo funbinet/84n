@@ -33,6 +33,7 @@ export const api = {
   exportRun: (id: string, format: string) => `/api/v1/runs/${encodeURIComponent(id)}/export?format=${encodeURIComponent(format)}`,
   runProof: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/proof`),
   resumeRun: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/resume`, { method: "POST" }),
+  stopRun: (id: string) => request<any>(`/api/v1/runs/${encodeURIComponent(id)}/stop`, { method: "POST" }),
   artifacts: () => request<any>("/api/v1/artifacts"),
   saveReport: (runId: string, scope = "all") => request<any>(`/api/v1/runs/${encodeURIComponent(runId)}/save-report`, { method: "POST", body: JSON.stringify({ scope }) }),
   reports: () => request<any[]>("/api/v1/reports"),

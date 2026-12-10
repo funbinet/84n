@@ -91,3 +91,7 @@ export function iconForCapability(id: string, label: string) {
   const offset = h % 5;
   return CAP_POOL[(bias + offset) % CAP_POOL.length];
 }
+
+export const RefreshIcon = (p: P) => <S {...p}><path d="M21 12a9 9 0 1 1-2.64-6.36"/><polyline points="21 3 21 9 15 9"/></S>;
+export const ResumeIcon = (p: P) => <S {...p}><polygon points="5 3 19 12 5 21 5 3"/></S>;
+export const StopIcon = (p: P) => <S {...p}><rect x="6" y="6" width="12" height="12" rx="1"/></S>;
