@@ -61,6 +61,8 @@ network = true
 timeout_class = 'short'
 out_file = '{artifacts}/wildcard_ips.txt'
 post = ['sort_unique']
+success_regex = '.*'
+failure_regex = '(?i)(error|failed|timed out)'
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:wildcard_ips.txt']
 [[capability.provider.operation]]
@@ -73,6 +75,8 @@ network = false
 timeout_class = 'short'
 out_file = '{artifacts}/resolvers.txt'
 post = ['sort_unique']
+success_regex = '.+'
+failure_regex = '(?i)(permission denied|no such file)'
 provides = ['artifact:resolvers.txt']
 
 [[capability]]
