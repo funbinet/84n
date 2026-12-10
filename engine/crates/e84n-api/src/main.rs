@@ -102,6 +102,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/runs/{id}/export", get(export_run))
         .route("/runs/{id}/proof", get(get_run_proof))
         .route("/runs/{id}/resume", post(resume_run))
+        .route("/runs/{id}/stop", post(stop_run))
         .route("/artifacts", get(list_artifacts))
         .route("/runs/{id}/save-report", post(save_report))
         .route("/reports", get(list_reports))
@@ -268,6 +269,14 @@ async fn resume_run(Path(id): Path<String>, State(state): State<AppState>) -> im
     match state.jobs.start_run(cap, op, inputs).await {
         Ok(run_id) => (StatusCode::ACCEPTED, Json(json!({"run_id": run_id, "status":"queued", "resumed_from": id}))).into_response(),
         Err(e) => err(StatusCode::BAD_REQUEST, "RESUME_ERROR", &e),
+    }
+}
+
+async fn stop_run(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
+    match state.jobs.cancel_run(&id).await {
+        Ok(true) => (StatusCode::OK, Json(json!({"ok": true, "run_id": id, "status": "cancelled"}))).into_response(),
+        Ok(false) => (StatusCode::OK, Json(json!({"ok": false, "run_id": id, "status": "not-running"}))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "STOP_ERROR", &e),
     }
 }
 

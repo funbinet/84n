@@ -14,6 +14,7 @@ struct JobManagerInner {
     storage: Arc<Storage>,
     channels: RwLock<HashMap<String, broadcast::Sender<RunEvent>>>,
     results: RwLock<HashMap<String, RunResult>>,
+    cancel: RwLock<HashMap<String, tokio::sync::oneshot::Sender<()>>>,
 }
 
 impl JobManager {
@@ -24,6 +25,7 @@ impl JobManager {
                 storage,
                 channels: RwLock::new(HashMap::new()),
                 results: RwLock::new(HashMap::new()),
+                cancel: RwLock::new(HashMap::new()),
             }),
         }
     }
@@ -118,6 +120,33 @@ impl JobManager {
         Ok(runs)
     }
 
+    pub async fn cancel_run(&self, run_id: &str) -> Result<bool, String> {
+        if let Some(tx) = self.inner.cancel.write().await.remove(run_id) {
+            let _ = tx.send(());
+            // optimistic in-memory status so UI updates instantly
+            let mut results = self.inner.results.write().await;
+            if let Some(r) = results.get_mut(run_id) {
+                r.status = "cancelled".to_string();
+                r.stage = "failed".to_string();
+                r.failure_reason = "Run cancelled by user".to_string();
+                r.finished_at = chrono::Utc::now().to_rfc3339();
+                let snap = r.clone();
+                drop(results);
+                let _ = self.inner.storage.insert_run(&snap);
+            }
+            return Ok(true);
+        }
+        // if running but no handle (stale), mark cancelled in db
+        if let Ok(Some(run)) = self.inner.storage.get_run(run_id) {
+            let status = run.get("status").and_then(|v| v.as_str()).unwrap_or("");
+            if status == "running" {
+                let _ = self.inner.storage.mark_stale_running(run_id, "Run cancelled by user.");
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     pub async fn start_run(&self, capability_id: String, operation_index: usize, inputs: std::collections::BTreeMap<String, String>) -> Result<String, String> {
         let cap = self.inner.catalog.capability(&capability_id).ok_or_else(|| "capability not found".to_string())?;
         let plan = dispatch::plan_operation(cap, operation_index, &inputs).map_err(|e| e.to_string())?;
@@ -125,6 +154,8 @@ impl JobManager {
         let (tx, _rx) = broadcast::channel::<RunEvent>(256);
         let temp_id = format!("run_{}", uuid::Uuid::new_v4().simple());
         self.inner.channels.write().await.insert(temp_id.clone(), tx.clone());
+        let (cancel_tx, cancel_rx) = tokio::sync::oneshot::channel::<()>();
+        self.inner.cancel.write().await.insert(temp_id.clone(), cancel_tx);
 
         let now = chrono::Utc::now().to_rfc3339();
         let running = e84n_core::model::RunResult {
@@ -197,7 +228,8 @@ impl JobManager {
             });
 
             let cred_env = mgr.inner.storage.credential_env_for_provider(&plan.provider).unwrap_or_default();
-            let run_outcome = runner::run_plan_with_events(&plan, Some(event_tx), Some(run_id.clone()), cred_env).await;
+            let run_outcome = runner::run_plan_with_events_cancel(&plan, Some(event_tx), Some(run_id.clone()), cred_env, Some(cancel_rx)).await;
+            mgr.inner.cancel.write().await.remove(&run_id);
             tracing::info!("run {} finished: {}", run_id, match &run_outcome { Ok(r) => format!("ok status={}", r.status), Err(e) => format!("err {e}") });
             match run_outcome {
                 Ok(result) => {

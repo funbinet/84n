@@ -24,6 +24,16 @@ pub async fn run_plan_with_events(
     run_id_override: Option<String>,
     env: std::collections::BTreeMap<String, String>,
 ) -> Result<RunResult> {
+    run_plan_with_events_cancel(plan, events, run_id_override, env, None).await
+}
+
+pub async fn run_plan_with_events_cancel(
+    plan: &ExecutionPlan,
+    events: Option<mpsc::UnboundedSender<RunEvent>>,
+    run_id_override: Option<String>,
+    env: std::collections::BTreeMap<String, String>,
+    mut cancel_rx: Option<tokio::sync::oneshot::Receiver<()>>,
+) -> Result<RunResult> {
     let run_id = run_id_override.unwrap_or_else(|| format!("run_{}", Uuid::new_v4().simple()));
     let started = Utc::now();
     let start_instant = Instant::now();
@@ -114,6 +124,13 @@ pub async fn run_plan_with_events(
     cmd.stdout(Stdio::piped());
     cmd.stderr(Stdio::piped());
     cmd.kill_on_drop(true);
+    // Run in its own process group so stop/timeout can kill the whole tree
+    // (grandchildren like `sleep` would otherwise keep pipes open after kill).
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        cmd.process_group(0);
+    }
 
     let mut child = cmd.spawn().map_err(|e| {
         let msg = format!("Failed to start command: {e}");
@@ -153,13 +170,24 @@ pub async fn run_plan_with_events(
     });
 
     let timeout = std::time::Duration::from_secs(plan.timeout_secs.max(1));
-    let wait_result = tokio::time::timeout(timeout, child.wait()).await;
-    let (exit_code, status_override) = match wait_result {
-        Ok(Ok(status)) => (status.code().unwrap_or(-1), None),
-        Ok(Err(e)) => (-1, Some(format!("provider-error:{e}"))),
-        Err(_) => {
-            let _ = child.kill().await;
-            (124, Some("timeout".to_string()))
+    let deadline = tokio::time::sleep(timeout);
+    tokio::pin!(deadline);
+    let (exit_code, status_override) = loop {
+        tokio::select! {
+            _ = &mut deadline => {
+                kill_process_tree(&mut child).await;
+                break (124, Some("timeout".to_string()));
+            }
+            _ = async { if let Some(rx) = cancel_rx.as_mut() { rx.await.ok(); } else { std::future::pending::<()>().await; } }, if cancel_rx.is_some() => {
+                kill_process_tree(&mut child).await;
+                break (130, Some("cancelled".to_string()));
+            }
+            status = child.wait() => {
+                match status {
+                    Ok(s) => break (s.code().unwrap_or(-1), None),
+                    Err(e) => break (-1, Some(format!("provider-error:{e}"))),
+                }
+            }
         }
     };
 
@@ -177,8 +205,8 @@ pub async fn run_plan_with_events(
     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "capture".to_string(), message: "Saving raw output".to_string() });
     let _ = store.write_raw(&stdout, &stderr);
 
-    let status = status_override.unwrap_or_else(|| classify_exit(exit_code, &stdout, &stderr).to_string());
-    let status = if status.starts_with("provider-error:") { "provider-error".to_string() } else { status };
+    let mut status = status_override.unwrap_or_else(|| classify_exit(exit_code, &stdout, &stderr).to_string());
+    if status.starts_with("provider-error:") { status = "provider-error".to_string(); }
 
     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "harvest".to_string(), message: "Parsing and generating output".to_string() });
     // Post-process output lines (schema 3) + scope enforcement on emitted host-like lines
@@ -232,13 +260,13 @@ pub async fn run_plan_with_events(
 
     let finished = Utc::now();
     let duration_ms = start_instant.elapsed().as_millis() as u64;
-    let failure_reason = failure_reason_for(&status, exit_code, &stderr, &stdout);
-    let stage = if is_success_status(&status) { "complete" } else { "failed" };
+    let stage = if status == "failed" || status == "provider-error" || status == "timeout" || status == "not-found" || status == "usage" || status == "cancelled" { "failed" } else { "complete" };
+    let failure_reason = if status == "cancelled" { "Run cancelled by user".to_string() } else { failure_reason_for(&status, exit_code, &stderr, &stdout) };
 
     let meaningful = harvest::has_meaningful_output(&stdout, &parsed);
     // proof evaluation
-    let (proof_status, proof_line) = evaluate_proof(plan, &stdout, &status, meaningful);
-    let proof_line = if proof_line.is_empty() { out_file_empty_reason.clone().unwrap_or_default() } else { proof_line };
+    let (proof_status, proof_line0) = evaluate_proof(plan, &stdout, &status, meaningful);
+    let proof_line = if proof_line0.is_empty() { out_file_empty_reason.clone().unwrap_or_default() } else { proof_line0 };
     let argv_hash = simple_sha256(&command_preview_exec);
     let stdout_hash = simple_sha256(&stdout);
     let proof_text = format!("status: {}\nmatched: {}\ncommand: {}\nts: {}\nstdout_sha256: {}\nargv_sha256: {}\n", proof_status, proof_line, command_preview_exec, finished.to_rfc3339(), stdout_hash, argv_hash);
@@ -390,15 +418,6 @@ fn enforce_scope_lines(lines: Vec<String>, scope: &[String]) -> Vec<String> {
     }).collect()
 }
 
-fn simple_sha256(s: &str) -> String {
-    // lightweight non-crypto hash fallback for manifest/proof traceability in constrained env
-    use std::collections::hash_map::DefaultHasher;
-    use std::hash::{Hash, Hasher};
-    let mut h = DefaultHasher::new();
-    s.hash(&mut h);
-    format!("fnv-like-{:016x}", h.finish())
-}
-
 fn failure_reason_for(status: &str, exit_code: i32, stderr: &str, stdout: &str) -> String {
     if is_success_status(status) { return String::new(); }
     let line = stderr.lines().find(|l| !l.trim().is_empty())
@@ -420,9 +439,19 @@ fn failure_reason_for(status: &str, exit_code: i32, stderr: &str, stdout: &str) 
                 format!("Command failed during execution. {}", line).trim().to_string()
             }
         }
-        _ => format!("Command failed ({status}, exit {exit_code}). {}", line).trim().to_string(),
+        _ => format!("Command failed during execution. {}", line).trim().to_string(),
     }
 }
+
+fn simple_sha256(s: &str) -> String {
+    // lightweight non-crypto hash fallback for manifest/proof traceability in constrained env
+    use std::collections::hash_map::DefaultHasher;
+    use std::hash::{Hash, Hasher};
+    let mut h = DefaultHasher::new();
+    s.hash(&mut h);
+    format!("fnv-like-{:016x}", h.finish())
+}
+
 
 fn resolve_script_binary(name: &str) -> Option<std::path::PathBuf> {
     let is_script = name.ends_with(".py") || name.ends_with(".sh") || name.ends_with(".rb") || name.ends_with(".pl");
@@ -446,6 +475,22 @@ fn resolve_binary(name: &str) -> String {
 }
 fn cap_string(s: &str, max: usize) -> String {
     if s.len() > max { s[..max].to_string() } else { s.to_string() }
+}
+
+async fn kill_process_tree(child: &mut tokio::process::Child) {
+    // Kill the entire process group first (child was started with process_group(0)
+    // on unix), so grandchildren cannot outlive the kill and hold pipes open.
+    #[cfg(unix)]
+    {
+        if let Some(pid) = child.id() {
+            let _ = std::process::Command::new("kill")
+                .args(["-9", &format!("-{}", pid)])
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .status();
+        }
+    }
+    let _ = child.kill().await;
 }
 
 fn emit(events: &Option<mpsc::UnboundedSender<RunEvent>>, event: RunEvent) {
@@ -502,6 +547,36 @@ mod tests {
         assert_eq!(result.parse_stats.assets, 1);
         assert_eq!(result.stage, "complete");
     }
+    #[tokio::test]
+    async fn cancel_stops_running_script() {
+        let tmp = std::env::temp_dir().join(format!("84n-cancel-{}", uuid::Uuid::new_v4().simple()));
+        std::fs::create_dir_all(&tmp).unwrap();
+        std::env::set_var("E84N_DATA_DIR", &tmp);
+        let cap = CapabilityDetail {
+            id: "recon.cancel-test".into(), phase: "recon".into(), label: "CANCEL".into(),
+            summary: "".into(), risk: "R0".into(), noise: "silent".into(),
+            mitre: vec![], platforms: vec![], privileges: vec![], network: false,
+            parser: "lines".into(), timeout: 60, opsec_safe: true,
+            schema: 3, requires_artifacts: vec![], provides: vec![],
+            inputs: vec![InputSpec { key: "target".into(), input_type: "text".into(), required: true, default: "".into(), help: "".into() }],
+            operations: vec![OperationSpec { index: 0, name: "Sleep".into(), binary: "bash".into(), args: vec![], output: "lines".into(), network: false, probe: false, stage: 1, timeout: 60, inputs: vec![], runner: "script".into(), script: "echo started; sleep 30".into(), out_file: String::new(), post: vec![], post_inputs: vec![], success_regex: ".+".into(), failure_regex: String::new(), timeout_class: "normal".into(), idempotent: true, depth: "passive".into(), requires_artifacts: vec![], provides: vec![], artifact_schema: String::new(), noise: "silent".into() }],
+        };
+        let mut inputs = BTreeMap::new();
+        inputs.insert("target".into(), "EXAMPLE.COM".into());
+        let plan = dispatch::plan_operation(&cap, 0, &inputs).unwrap();
+        let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+        let started = std::time::Instant::now();
+        let handle = tokio::spawn(async move { run_plan_with_events_cancel(&plan, None, None, std::collections::BTreeMap::new(), Some(rx)).await });
+        tokio::time::sleep(std::time::Duration::from_millis(400)).await;
+        tx.send(()).unwrap();
+        let result = handle.await.unwrap().unwrap();
+        assert_eq!(result.status, "cancelled");
+        assert_eq!(result.stage, "failed");
+        assert!(result.failure_reason.contains("cancelled"));
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "cancel must stop quickly, took {:?}", started.elapsed());
+        let _ = std::fs::remove_dir_all(&tmp);
+    }
+
     #[tokio::test]
     async fn script_mode_writes_out_file_and_proof() {
         let tmp = std::env::temp_dir().join(format!("84n-test-{}", uuid::Uuid::new_v4().simple()));
