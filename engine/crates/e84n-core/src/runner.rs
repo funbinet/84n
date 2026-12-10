@@ -239,7 +239,9 @@ pub async fn run_plan_with_events(
     // proof evaluation
     let (proof_status, proof_line) = evaluate_proof(plan, &stdout, &status, meaningful);
     let proof_line = if proof_line.is_empty() { out_file_empty_reason.clone().unwrap_or_default() } else { proof_line };
-    let proof_text = format!("status: {}\nmatched: {}\ncommand: {}\nts: {}\nstdout_sha256: {}\n", proof_status, proof_line, command_preview_exec, finished.to_rfc3339(), simple_sha256(&stdout));
+    let argv_hash = simple_sha256(&command_preview_exec);
+    let stdout_hash = simple_sha256(&stdout);
+    let proof_text = format!("status: {}\nmatched: {}\ncommand: {}\nts: {}\nstdout_sha256: {}\nargv_sha256: {}\n", proof_status, proof_line, command_preview_exec, finished.to_rfc3339(), stdout_hash, argv_hash);
     let _ = store.write_proof(&proof_text);
 
     let mut artifacts = artifacts;
@@ -260,6 +262,8 @@ pub async fn run_plan_with_events(
         "exit_code": exit_code,
         "duration_ms": duration_ms,
         "command_preview": command_preview_exec,
+        "argv_sha256": argv_hash,
+        "stdout_sha256": stdout_hash,
         "inputs": plan.resolved_inputs,
         "parsed": parsed,
         "parse_stats": parse_stats,
