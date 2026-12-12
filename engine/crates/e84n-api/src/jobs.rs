@@ -10,7 +10,8 @@ pub struct JobManager {
 }
 
 struct JobManagerInner {
-    catalog: Arc<Catalog>,
+    catalog_path: std::path::PathBuf,
+    catalog: std::sync::RwLock<Arc<Catalog>>,
     storage: Arc<Storage>,
     channels: RwLock<HashMap<String, broadcast::Sender<RunEvent>>>,
     results: RwLock<HashMap<String, RunResult>>,
@@ -18,15 +19,34 @@ struct JobManagerInner {
 }
 
 impl JobManager {
-    pub fn new(catalog: Arc<Catalog>, storage: Arc<Storage>) -> Self {
+    pub fn new(catalog_path: std::path::PathBuf, catalog: Arc<Catalog>, storage: Arc<Storage>) -> Self {
         Self {
             inner: Arc::new(JobManagerInner {
-                catalog,
+                catalog_path,
+                catalog: std::sync::RwLock::new(catalog),
                 storage,
                 channels: RwLock::new(HashMap::new()),
                 results: RwLock::new(HashMap::new()),
                 cancel: RwLock::new(HashMap::new()),
             }),
+        }
+    }
+
+    fn catalog(&self) -> Arc<Catalog> {
+        self.inner.catalog.read().unwrap().clone()
+    }
+
+    fn reload_catalog(&self) -> Arc<Catalog> {
+        match Catalog::load_from_file(&self.inner.catalog_path) {
+            Ok(cat) => {
+                let cat = Arc::new(cat);
+                *self.inner.catalog.write().unwrap() = cat.clone();
+                cat
+            }
+            Err(e) => {
+                tracing::warn!("catalog reload failed (using cached): {}", e);
+                self.catalog()
+            }
         }
     }
 
@@ -148,7 +168,8 @@ impl JobManager {
     }
 
     pub async fn start_run(&self, capability_id: String, operation_index: usize, inputs: std::collections::BTreeMap<String, String>) -> Result<String, String> {
-        let cap = self.inner.catalog.capability(&capability_id).ok_or_else(|| "capability not found".to_string())?;
+        let catalog = self.reload_catalog();
+        let cap = catalog.capability(&capability_id).ok_or_else(|| "capability not found".to_string())?;
         let plan = dispatch::plan_operation(cap, operation_index, &inputs).map_err(|e| e.to_string())?;
 
         let (tx, _rx) = broadcast::channel::<RunEvent>(256);

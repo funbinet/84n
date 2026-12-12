@@ -8,6 +8,16 @@ import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
 import { RunDetail } from "../screens/RunDetail";
 import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, iconForCapability, EyeIcon } from "../components/Icons";
+import { TerminalPopup } from "../components/TerminalPopup";
+
+function TerminalIcon({ size = 18 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <polyline points="4 17 10 11 4 5" />
+      <line x1="12" y1="19" x2="20" y2="19" />
+    </svg>
+  );
+}
 
 type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs" | "run";
 type RunOrigin = { type: "jobs" } | { type: "capability"; capabilityId: string } | null;
@@ -45,6 +55,7 @@ export function App() {
   });
   const [gearOpen, setGearOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [terminalOpen, setTerminalOpen] = useState(false);
   const [search, setSearch] = useState("");
   const [settings, setSettings] = useState<any>({ theme_mode: "dark", autosave_reports: false, report_dir: "" });
   const [showSudo, setShowSudo] = useState(false);
@@ -145,6 +156,9 @@ export function App() {
         </div>
 
         <div className="header-actions" ref={gearRef}>
+          <button className={`icon-btn ${terminalOpen ? "active" : ""}`} onClick={() => setTerminalOpen((v) => !v)} aria-label="TERMINAL" title="TERMINAL">
+            <TerminalIcon size={18} />
+          </button>
           <button className={`icon-btn ${gearOpen ? "active" : ""}`} onClick={() => setGearOpen((v) => !v)} aria-label="SETTINGS" title="SETTINGS">
             <GearIcon size={18} />
           </button>
@@ -223,6 +237,8 @@ export function App() {
         </div>
       )}
 
+      <TerminalPopup open={terminalOpen} onClose={() => setTerminalOpen(false)} />
+
       <div className="shell">
         {!collapsed && <div className="sidebar-overlay" onClick={() => setCollapsed(true)} />}
         <aside className="sidebar">
@@ -265,7 +281,11 @@ export function App() {
 
         <main className="main">
           {screen === "dashboard" && <Dashboard onOpenCapability={openCapability} />}
-          {screen === "capability" && selectedCap && <CapabilityWorkspace capabilityId={selectedCap} onOpenRun={(id) => { setSelectedRunId(id); setRunOrigin({ type: "capability", capabilityId: selectedCap }); setScreen("run"); }} />}
+          {selectedCap && (
+            <div style={{ display: screen === "capability" ? "block" : "none" }}>
+              <CapabilityWorkspace capabilityId={selectedCap} onOpenRun={(id) => { setSelectedRunId(id); setRunOrigin({ type: "capability", capabilityId: selectedCap }); setScreen("run"); }} />
+            </div>
+          )}
           {screen === "capability" && !selectedCap && <div className="panel"><p className="muted">SELECT A CAPABILITY FROM THE SIDEBAR.</p></div>}
           {screen === "reports" && <Reports />}
           {screen === "providers" && <Providers />}

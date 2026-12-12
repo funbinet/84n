@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "e84n-api"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "axum",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "e84n-core"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -261,7 +261,7 @@ dependencies = [
 
 [[package]]
 name = "e84n-storage"
-version = "0.1.0"
+version = "0.6.0"
 dependencies = [
  "anyhow",
  "chrono",

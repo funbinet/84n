@@ -20,9 +20,21 @@ use futures_util::{SinkExt, StreamExt};
 
 #[derive(Clone)]
 struct AppState {
-    catalog: Arc<Catalog>,
+    catalog_path: PathBuf,
+    catalog: Arc<std::sync::RwLock<Arc<Catalog>>>,
     storage: Arc<Storage>,
     jobs: JobManager,
+}
+
+impl AppState {
+    fn catalog(&self) -> Arc<Catalog> {
+        self.catalog.read().unwrap().clone()
+    }
+    fn reload_catalog(&self) -> anyhow::Result<Arc<Catalog>> {
+        let cat = Arc::new(Catalog::load_from_file(&self.catalog_path)?);
+        *self.catalog.write().unwrap() = cat.clone();
+        Ok(cat)
+    }
 }
 
 #[derive(Debug, Deserialize)]
@@ -54,8 +66,9 @@ async fn main() -> anyhow::Result<()> {
     let catalog_path = resolve_catalog_path();
     let catalog = Arc::new(Catalog::load_from_file(&catalog_path)?);
     let storage = Arc::new(Storage::open(&db_path)?);
-    let jobs = JobManager::new(catalog.clone(), storage.clone());
+    let jobs = JobManager::new(catalog_path.clone(), catalog.clone(), storage.clone());
     tracing::info!("loaded catalog: {} capabilities", catalog.capabilities().len());
+    let catalog = Arc::new(std::sync::RwLock::new(catalog));
 
     // host mode: ensure local dirs and unpack bundled wordlists if needed
     let wl_dir = std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| format!("{}/wordlists", data_dir));
@@ -81,7 +94,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let state = AppState { catalog, storage, jobs };
+    let state = AppState { catalog_path: catalog_path.clone(), catalog, storage, jobs };
 
     let api = Router::new()
         .route("/system/info", get(system_info))
@@ -115,7 +128,8 @@ async fn main() -> anyhow::Result<()> {
         .route("/credentials", get(list_credentials).put(upsert_credential))
         .route("/wordlists", get(get_wordlists))
         .route("/chains", post(run_chain))
-        .route("/ws/runs/{id}", get(ws_run));
+        .route("/ws/runs/{id}", get(ws_run))
+        .route("/ws/terminal", get(ws_terminal));
 
     let ui_dir = resolve_ui_dir();
     let index = ui_dir.join("index.html");
@@ -140,38 +154,42 @@ async fn main() -> anyhow::Result<()> {
 async fn healthz() -> impl IntoResponse { Json(json!({"status":"ok"})) }
 
 async fn readyz(State(state): State<AppState>) -> impl IntoResponse {
-    if state.catalog.capabilities().is_empty() {
+    if state.catalog().capabilities().is_empty() {
         (StatusCode::SERVICE_UNAVAILABLE, Json(json!({"status":"not_ready"})))
     } else {
-        (StatusCode::OK, Json(json!({"status":"ready","capabilities": state.catalog.capabilities().len()})))
+        (StatusCode::OK, Json(json!({"status":"ready","capabilities": state.catalog().capabilities().len()})))
     }
 }
 
-async fn system_info(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.system_info()) }
+async fn system_info(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog().system_info()) }
 async fn system_host(State(state): State<AppState>) -> impl IntoResponse {
     let os = state.storage.get_setting_raw("host_os").ok().flatten().and_then(|v| v.as_str().map(|s| s.to_string()));
     Json(providers::host_info_with_override(os.as_deref()))
 }
-async fn phase_availability(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phase_availability()) }
-async fn phases(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.phases()) }
-async fn capabilities(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog.capabilities()) }
+async fn phase_availability(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog().phase_availability()) }
+async fn phases(State(state): State<AppState>) -> impl IntoResponse { Json(state.catalog().phases()) }
+async fn capabilities(State(state): State<AppState>) -> impl IntoResponse { let _ = state.reload_catalog(); Json(state.catalog().capabilities()) }
 
 async fn capability_detail(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
-    match state.catalog.capability(&id) {
+    let _ = state.reload_catalog();
+    match state.catalog().capability(&id) {
         Some(cap) => (StatusCode::OK, Json(json!(cap))).into_response(),
         None => err(StatusCode::NOT_FOUND, "NOT_FOUND", "capability not found"),
     }
 }
 
 async fn capability_operations(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
-    match state.catalog.capability(&id) {
+    let _ = state.reload_catalog();
+    match state.catalog().capability(&id) {
         Some(cap) => (StatusCode::OK, Json(json!(cap.operations))).into_response(),
         None => err(StatusCode::NOT_FOUND, "NOT_FOUND", "capability not found"),
     }
 }
 
 async fn plan_run(State(state): State<AppState>, Json(req): Json<PlanRequest>) -> impl IntoResponse {
-    let Some(cap) = state.catalog.capability(&req.capability_id) else {
+    let _ = state.reload_catalog();
+    let cat = state.catalog();
+    let Some(cap) = cat.capability(&req.capability_id) else {
         return err(StatusCode::NOT_FOUND, "NOT_FOUND", "capability not found");
     };
     match dispatch::plan_operation(cap, req.operation_index, &req.inputs) {
@@ -312,9 +330,10 @@ struct ChainStep {
 
 async fn run_chain(State(state): State<AppState>, Json(req): Json<ChainRequest>) -> impl IntoResponse {
     let mut started = Vec::new();
+    let cat = state.reload_catalog().unwrap_or_else(|_| state.catalog());
     for step in req.steps {
         // plan first to enforce artifact gates
-        let Some(cap) = state.catalog.capability(&step.capability_id) else {
+        let Some(cap) = cat.capability(&step.capability_id) else {
             return err(StatusCode::NOT_FOUND, "NOT_FOUND", &format!("capability not found: {}", step.capability_id));
         };
         if let Err(e) = dispatch::plan_operation(cap, step.operation_index, &step.inputs) {
@@ -542,8 +561,16 @@ async fn delete_report(Path(id): Path<String>, State(state): State<AppState>) ->
 async fn get_report_content(Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
     let report = match state.storage.get_report(&id) { Ok(Some(r)) => r, Ok(None) => return err(StatusCode::NOT_FOUND,"NOT_FOUND","report not found"), Err(e)=> return err(StatusCode::INTERNAL_SERVER_ERROR,"DB_ERROR",&e.to_string()) };
     let dir = report.get("dir_path").and_then(|v| v.as_str()).unwrap_or("");
-    let path = std::path::PathBuf::from(dir).join("report.json");
-    let content = std::fs::read_to_string(&path).unwrap_or_else(|_| "{}".to_string());
+    let dirp = std::path::PathBuf::from(dir);
+    let processed = dirp.join("output.processed.txt");
+    let meta = dirp.join("report.json");
+    let (path, content) = if processed.exists() {
+        (processed.clone(), std::fs::read_to_string(&processed).unwrap_or_default())
+    } else if meta.exists() {
+        (meta.clone(), std::fs::read_to_string(&meta).unwrap_or_else(|_| "{}".to_string()))
+    } else {
+        (meta.clone(), "{}".to_string())
+    };
     (StatusCode::OK, Json(json!({"id":id,"content":content,"path":path.to_string_lossy()}))).into_response()
 }
 
@@ -553,9 +580,11 @@ struct PutReportContent { content: String }
 async fn put_report_content(Path(id): Path<String>, State(state): State<AppState>, Json(body): Json<PutReportContent>) -> impl IntoResponse {
     let report = match state.storage.get_report(&id) { Ok(Some(r)) => r, Ok(None) => return err(StatusCode::NOT_FOUND,"NOT_FOUND","report not found"), Err(e)=> return err(StatusCode::INTERNAL_SERVER_ERROR,"DB_ERROR",&e.to_string()) };
     let dir = report.get("dir_path").and_then(|v| v.as_str()).unwrap_or("");
-    let path = std::path::PathBuf::from(dir).join("report.json");
+    let dirp = std::path::PathBuf::from(dir);
+    let processed = dirp.join("output.processed.txt");
+    let path = if processed.exists() { processed } else { dirp.join("report.json") };
     if let Err(e) = std::fs::write(&path, &body.content) { return err(StatusCode::INTERNAL_SERVER_ERROR,"FS_ERROR",&e.to_string()); }
-    (StatusCode::OK, Json(json!({"ok":true}))).into_response()
+    (StatusCode::OK, Json(json!({"ok":true,"path":path.to_string_lossy()}))).into_response()
 }
 
 async fn get_settings(State(state): State<AppState>) -> impl IntoResponse {
@@ -576,8 +605,9 @@ async fn patch_settings(State(state): State<AppState>, Json(body): Json<serde_js
 
 async fn get_providers(State(state): State<AppState>) -> impl IntoResponse {
     let mut bins = std::collections::BTreeSet::new();
-    for c in state.catalog.capabilities() {
-        if let Some(detail) = state.catalog.capability(&c.id) {
+    let cat = state.catalog();
+    for c in cat.capabilities() {
+        if let Some(detail) = cat.capability(&c.id) {
             for op in &detail.operations { bins.insert(op.binary.clone()); }
         }
     }
@@ -587,8 +617,9 @@ async fn get_providers(State(state): State<AppState>) -> impl IntoResponse {
 
 async fn probe_providers(State(state): State<AppState>) -> impl IntoResponse {
     let mut bins = std::collections::BTreeSet::new();
-    for c in state.catalog.capabilities() {
-        if let Some(detail) = state.catalog.capability(&c.id) {
+    let cat = state.catalog();
+    for c in cat.capabilities() {
+        if let Some(detail) = cat.capability(&c.id) {
             for op in &detail.operations { bins.insert(op.binary.clone()); }
         }
     }
@@ -638,6 +669,136 @@ async fn get_wordlists() -> impl IntoResponse { Json(json!([])) }
 
 async fn ws_run(ws: WebSocketUpgrade, Path(id): Path<String>, State(state): State<AppState>) -> impl IntoResponse {
     ws.on_upgrade(move |socket| handle_ws(socket, id, state))
+}
+
+async fn ws_terminal(ws: WebSocketUpgrade) -> impl IntoResponse {
+    ws.on_upgrade(handle_terminal_ws)
+}
+
+async fn handle_terminal_ws(socket: WebSocket) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    use tokio::process::Command;
+
+    let cwd = std::env::var("E84N_TERMINAL_CWD").unwrap_or_else(|_| {
+        let p = std::path::PathBuf::from("terminal");
+        if p.exists() { p.to_string_lossy().to_string() } else { std::env::var("PWD").unwrap_or_else(|_| ".".to_string()) }
+    });
+
+    // Prefer original user context when server runs under sudo.
+    let sudo_user = std::env::var("SUDO_USER").ok().filter(|s| !s.trim().is_empty());
+    let home = if let Some(ref u) = sudo_user {
+        std::env::var("SUDO_HOME").ok().filter(|s| !s.trim().is_empty())
+            .or_else(|| Some(format!("/home/{}", u)))
+            .unwrap_or_else(|| std::env::var("HOME").unwrap_or_else(|_| "/root".to_string()))
+    } else {
+        std::env::var("HOME").unwrap_or_else(|_| "/root".to_string())
+    };
+    let shell = std::env::var("SHELL").unwrap_or_else(|_| "/bin/bash".to_string());
+    let rcfile = std::path::PathBuf::from(&home).join(".bashrc");
+    let shell_cmd = if shell.ends_with("bash") && rcfile.exists() {
+        format!("exec {} --rcfile {} -i", shell, rcfile.to_string_lossy())
+    } else {
+        format!("exec {} -i", shell)
+    };
+
+    // Prefer util-linux `script` for a stable PTY over piped stdio.
+    let mut cmd = if which::which("script").is_ok() {
+        let mut c = Command::new("script");
+        c.arg("-qfc").arg(&shell_cmd);
+        c.arg("/dev/null");
+        c
+    } else {
+        let mut c = Command::new("python3");
+        c.arg("-c").arg(
+            "import os,pty,sys; os.chdir(sys.argv[1]); os.environ.setdefault('TERM','xterm-256color'); os.environ.setdefault('COLORTERM','truecolor'); pty.spawn(['bash','--rcfile', sys.argv[3], '-i']) if sys.argv[3] else pty.spawn([sys.argv[2], '-i'])"
+        );
+        c.arg(&cwd);
+        c.arg(&shell);
+        c.arg(if rcfile.exists() { rcfile.to_string_lossy().to_string() } else { String::new() });
+        c
+    };
+    cmd.current_dir(&cwd);
+    cmd.env("TERM", "xterm-256color");
+    cmd.env("COLORTERM", "truecolor");
+    cmd.env("HOME", &home);
+    if let Some(ref u) = sudo_user { cmd.env("USER", u); cmd.env("LOGNAME", u); }
+    cmd.stdin(std::process::Stdio::piped());
+    cmd.stdout(std::process::Stdio::piped());
+    cmd.stderr(std::process::Stdio::piped());
+    cmd.kill_on_drop(true);
+
+    let mut child = match cmd.spawn() {
+        Ok(c) => c,
+        Err(e) => {
+            let (mut sender, _) = socket.split();
+            let _ = sender.send(Message::Text(format!("terminal start failed: {}\r\n", e).into())).await;
+            return;
+        }
+    };
+
+    let mut stdin = match child.stdin.take() { Some(v) => v, None => return };
+    let mut stdout = match child.stdout.take() { Some(v) => v, None => return };
+    let mut stderr = match child.stderr.take() { Some(v) => v, None => return };
+
+    let (mut ws_sender, mut ws_receiver) = socket.split();
+    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
+
+    let tx_out = tx.clone();
+    let out_task = tokio::spawn(async move {
+        let mut buf = [0u8; 8192];
+        loop {
+            match stdout.read(&mut buf).await {
+                Ok(0) => break,
+                Ok(n) => { let _ = tx_out.send(String::from_utf8_lossy(&buf[..n]).to_string()); }
+                Err(_) => break,
+            }
+        }
+    });
+
+    let tx_err = tx.clone();
+    let err_task = tokio::spawn(async move {
+        let mut buf = [0u8; 4096];
+        loop {
+            match stderr.read(&mut buf).await {
+                Ok(0) => break,
+                Ok(n) => { let _ = tx_err.send(String::from_utf8_lossy(&buf[..n]).to_string()); }
+                Err(_) => break,
+            }
+        }
+    });
+    drop(tx);
+
+    let send_task = tokio::spawn(async move {
+        while let Some(text) = rx.recv().await {
+            if ws_sender.send(Message::Text(text.into())).await.is_err() { break; }
+        }
+    });
+
+    let in_task = tokio::spawn(async move {
+        while let Some(Ok(msg)) = ws_receiver.next().await {
+            match msg {
+                Message::Text(t) => {
+                    if stdin.write_all(t.as_bytes()).await.is_err() { break; }
+                    let _ = stdin.flush().await;
+                }
+                Message::Binary(b) => {
+                    if stdin.write_all(&b).await.is_err() { break; }
+                    let _ = stdin.flush().await;
+                }
+                Message::Close(_) => break,
+                _ => {}
+            }
+        }
+    });
+
+    tokio::select! {
+        _ = child.wait() => {},
+        _ = send_task => {},
+        _ = in_task => {},
+    }
+    let _ = child.kill().await;
+    let _ = out_task.await;
+    let _ = err_task.await;
 }
 
 async fn handle_ws(socket: WebSocket, run_id: String, state: AppState) {

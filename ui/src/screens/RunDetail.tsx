@@ -76,9 +76,9 @@ export function RunDetail({ runId, onBack }: { runId: string; onBack: () => void
           <div className="stat"><span className="label">STAGE</span><span>{String(run.stage || "").toUpperCase()}</span></div>
           <div className="stat"><span className="label">EXIT</span><span>{run.exit_code ?? ""}</span></div>
           <div className="stat"><span className="label">DURATION</span><span>{run.duration_ms ?? ""} MS</span></div>
-          <div className="stat"><span className="label">CAPABILITY</span><span className="mono">{run.capability_id || ""}</span></div>
-          <div className="stat"><span className="label">OPERATION</span><span>{run.operation_name || ""}</span></div>
-          <div className="stat"><span className="label">PROVIDER</span><span>{run.provider || ""}</span></div>
+          <div className="stat"><span className="label">CAPABILITY</span><span className="stat-value">{String(run.capability_id||"").replace(/^recon\./,"").toUpperCase() || ""}</span></div>
+          <div className="stat"><span className="label">OPERATION</span><span className="stat-value">{run.operation_name || ""}</span></div>
+          <div className="stat"><span className="label">PROVIDER</span><span className="stat-value">{String(run.provider||"").replace(/^recon\//,"").replace(/\.(sh|py)$/,"")}</span></div>
         </div>
         {run.failure_reason ? <div className="exec-failure" style={{marginTop:12}}>{run.failure_reason}</div> : null}
       </section>

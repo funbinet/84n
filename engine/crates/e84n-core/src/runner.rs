@@ -87,31 +87,52 @@ pub async fn run_plan_with_events_cancel(
     }
 
     let (binary_path, argv_vec, command_preview_exec) = if plan.runner == "script" {
-        let script_body = format!("#!/usr/bin/env bash\nset -euo pipefail\n{}\n", plan.script);
-        store.write_script(&script_body).map_err(|e| E84nError::ExecutionFailed(e.to_string()))?;
-        let sp = store.script_path();
-        // make executable
-        #[cfg(unix)] {
-            use std::os::unix::fs::PermissionsExt;
-            let _ = std::fs::set_permissions(&sp, std::fs::Permissions::from_mode(0o755));
+        if plan.script.trim().is_empty() {
+            let resolved = resolve_binary(&plan.binary);
+            if let Some(p) = resolve_script_binary(&plan.binary).or_else(|| resolve_script_binary(&resolved)) {
+                script_path_written = Some(p.to_string_lossy().to_string());
+                if plan.binary.ends_with(".py") || p.extension().and_then(|s| s.to_str()) == Some("py") {
+                    let av: Vec<String> = std::iter::once(p.to_string_lossy().to_string()).chain(plan.argv.clone()).collect();
+                    (PathBuf::from("python3"), av, format!("python3 {} {}", p.display(), plan.argv.join(" ")))
+                } else {
+                    let av: Vec<String> = std::iter::once(p.to_string_lossy().to_string()).chain(plan.argv.clone()).collect();
+                    (PathBuf::from("bash"), av, format!("bash {} {}", p.display(), plan.argv.join(" ")))
+                }
+            } else {
+                return Err(E84nError::ExecutionFailed(format!("Script runner has empty script and unresolved binary: {}", plan.binary)));
+            }
+        } else {
+            let script_body = format!("#!/usr/bin/env bash\nset -euo pipefail\n{}\n", plan.script);
+            store.write_script(&script_body).map_err(|e| E84nError::ExecutionFailed(e.to_string()))?;
+            let sp = store.script_path();
+            // make executable
+            #[cfg(unix)] {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&sp, std::fs::Permissions::from_mode(0o755));
+            }
+            script_path_written = Some(sp.to_string_lossy().to_string());
+            (PathBuf::from("bash"), vec!["-euo".to_string(), "pipefail".to_string(), sp.to_string_lossy().to_string()], format!("bash -euo pipefail {}", sp.display()))
         }
-        script_path_written = Some(sp.to_string_lossy().to_string());
-        (PathBuf::from("bash"), vec!["-euo".to_string(), "pipefail".to_string(), sp.to_string_lossy().to_string()], format!("bash -euo pipefail {}", sp.display()))
     } else {
         let resolved = resolve_binary(&plan.binary);
-        let binary_path = if let Some(p) = resolve_script_binary(&plan.binary).or_else(|| resolve_script_binary(&resolved)) {
-            p
+        let (binary_path, argv_vec, command_preview_exec) = if let Some(p) = resolve_script_binary(&plan.binary).or_else(|| resolve_script_binary(&resolved)) {
+            if plan.binary.ends_with(".py") {
+                (PathBuf::from("python3"), std::iter::once(p.to_string_lossy().to_string()).chain(plan.argv.clone()).collect(), format!("python3 {} {}", p.display(), plan.argv.join(" ")))
+            } else {
+                (PathBuf::from("bash"), std::iter::once(p.to_string_lossy().to_string()).chain(plan.argv.clone()).collect(), format!("bash {} {}", p.display(), plan.argv.join(" ")))
+            }
         } else {
-            match which::which(&plan.binary).or_else(|_| which::which(&resolved)) {
+            let bp = match which::which(&plan.binary).or_else(|_| which::which(&resolved)) {
                 Ok(p) => p,
                 Err(_) => {
                     let msg = format!("Provider missing: {}", plan.binary);
                     emit(&events, RunEvent::Stage { run_id: run_id.clone(), stage: "failed".to_string(), message: msg.clone() });
                     return Err(E84nError::ProviderMissing(plan.binary.clone()));
                 }
-            }
+            };
+            (bp, plan.argv.clone(), plan.command_preview.clone())
         };
-        (binary_path, plan.argv.clone(), plan.command_preview.clone())
+        (binary_path, argv_vec, command_preview_exec)
     };
     tracing::debug!("run {} binary resolved: {}", run_id, binary_path.display());
 
@@ -119,6 +140,14 @@ pub async fn run_plan_with_events_cancel(
 
     let mut cmd = Command::new(&binary_path);
     cmd.args(&argv_vec);
+    let mut env = env;
+    let artifacts_root = crate::artifact::artifacts_root();
+    env.entry("ARTIFACTS_DIR".to_string()).or_insert(artifacts_root.to_string_lossy().to_string());
+    env.entry("E84N_RUN_DIR".to_string()).or_insert(artifacts.run_dir.clone());
+    env.entry("E84N_CAPABILITY_ID".to_string()).or_insert(plan.capability_id.clone());
+    if let Some(target) = plan.resolved_inputs.get("domain").or_else(|| plan.resolved_inputs.get("target")).or_else(|| plan.resolved_inputs.get("url")).or_else(|| plan.resolved_inputs.get("ip")).or_else(|| plan.resolved_inputs.get("host")) {
+        env.entry("TARGET".to_string()).or_insert(target.clone());
+    }
     cmd.envs(&env);
     cmd.current_dir(&artifacts.run_dir);
     cmd.stdout(Stdio::piped());
@@ -128,7 +157,6 @@ pub async fn run_plan_with_events_cancel(
     // (grandchildren like `sleep` would otherwise keep pipes open after kill).
     #[cfg(unix)]
     {
-        use std::os::unix::process::CommandExt;
         cmd.process_group(0);
     }
 
@@ -228,10 +256,37 @@ pub async fn run_plan_with_events_cancel(
         processed_lines = enforce_scope_lines(processed_lines, &scope_lines);
     }
     // Banner/noise stripping before parse/proof on line output
-    processed_lines = processed_lines.into_iter().filter(|l| !is_banner_noise_line(l)).collect();
+    let mut processed_lines: Vec<String> = processed_lines
+        .into_iter()
+        .filter(|l| !is_banner_noise_line(l))
+        .filter(|l| !is_provider_status_line(l))
+        .collect();
+    // dedupe while preserving order
+    {
+        let mut seen = std::collections::BTreeSet::<String>::new();
+        processed_lines.retain(|l| { let k=l.trim().to_string(); if k.is_empty() { return false; } seen.insert(k.to_lowercase()) });
+    }
     let processed_stdout = processed_lines.join("\n");
     let parse_target = if !processed_stdout.trim().is_empty() { processed_stdout.as_str() } else { stdout.as_str() };
-    let parsed = normalize::normalize(parser::parse(&plan.parser, parse_target));
+    let mut parsed = normalize::normalize(parser::parse(&plan.parser, parse_target));
+    // Fallback extraction for common recon artifacts when parser yields nothing structured.
+    if parsed.assets.is_empty() && parsed.findings.is_empty() {
+        parsed = normalize::normalize(fallback_extract(parse_target));
+    }
+    // Reconcile status with actual harvested results before proof/stats.
+    if status == "ok" && !parsed.findings.is_empty() {
+        status = "findings-present".to_string();
+    }
+    let meaningful_now = harvest::has_meaningful_output(&processed_stdout, &parsed) || harvest::has_meaningful_output(&stdout, &parsed);
+    if status == "findings-present" && parsed.findings.is_empty() && parsed.assets.is_empty() {
+        let err = format!("{}\n{}", stdout, stderr).to_lowercase();
+        let hard = ["command not found", "permission denied", "no such option", "unknown flag", "unrecognized option", "invalid option", "fatal", "panic", "segmentation fault"]
+            .iter().any(|k| err.contains(k));
+        status = if hard { "provider-error".to_string() } else { "failed".to_string() };
+    }
+    if (status == "ok" || status == "findings-present") && !meaningful_now {
+        status = "failed".to_string();
+    }
     let parse_stats = ParseStats {
         assets: parsed.assets.len(),
         findings: parsed.findings.len(),
@@ -242,7 +297,11 @@ pub async fn run_plan_with_events_cancel(
     if !plan.out_file.trim().is_empty() {
         let of = if std::path::Path::new(&plan.out_file).is_absolute() { PathBuf::from(&plan.out_file) } else { std::path::PathBuf::from(&artifacts.run_dir).join(&plan.out_file) };
         if let Some(parent) = of.parent() { let _ = std::fs::create_dir_all(parent); }
-        let content = if !processed_stdout.trim().is_empty() { processed_stdout.clone() } else { stdout.clone() };
+        // Prefer the action-produced artifact file when it exists (scripts own clean evidence format).
+        let existing = std::fs::read_to_string(&of).ok().filter(|s| !s.trim().is_empty() && !s.starts_with("empty_reason:"));
+        let content = existing.unwrap_or_else(|| {
+            if !processed_stdout.trim().is_empty() { processed_stdout.clone() } else { stdout.clone() }
+        });
         if content.trim().is_empty() {
             let reason = format!("empty output (no meaningful lines). status={} exit_code={}", status, exit_code);
             let _ = std::fs::write(&of, format!("empty_reason: {}\n", reason).as_bytes());
@@ -250,18 +309,29 @@ pub async fn run_plan_with_events_cancel(
         } else {
             let _ = std::fs::write(&of, content.as_bytes());
         }
-        // also publish to artifacts root by filename for contract lookup
-        let root = crate::artifact::artifacts_root();
-        let _ = std::fs::create_dir_all(&root);
-        if let Some(name) = of.file_name() {
-            let _ = std::fs::write(root.join(name), &std::fs::read(&of).unwrap_or_default());
+        // preserve segmented raw evidence alongside run artifacts when present
+        let raw_sidecar = PathBuf::from(format!("{}.raw", of.to_string_lossy()));
+        if raw_sidecar.exists() {
+            let _ = std::fs::copy(&raw_sidecar, std::path::PathBuf::from(&artifacts.run_dir).join("action.raw.txt"));
+        }
+        let _ = std::fs::copy(&of, std::path::PathBuf::from(&artifacts.run_dir).join("action.clean.txt"));
+        // publish to artifacts root only when content is meaningful (done later after status reconciliation via a second pass not needed; we gate on non-empty reason here)
+        if out_file_empty_reason.is_none() {
+            let root = crate::artifact::artifacts_root();
+            let _ = std::fs::create_dir_all(&root);
+            if let Some(name) = of.file_name() {
+                let _ = std::fs::write(root.join(name), &std::fs::read(&of).unwrap_or_default());
+            }
         }
     }
 
     let finished = Utc::now();
     let duration_ms = start_instant.elapsed().as_millis() as u64;
     let stage = if status == "failed" || status == "provider-error" || status == "timeout" || status == "not-found" || status == "usage" || status == "cancelled" { "failed" } else { "complete" };
-    let failure_reason = if status == "cancelled" { "Run cancelled by user".to_string() } else { failure_reason_for(&status, exit_code, &stderr, &stdout) };
+    let mut failure_reason = if status == "cancelled" { "Run cancelled by user".to_string() } else { failure_reason_for(&status, exit_code, &stderr, &stdout) };
+    if failure_reason.trim().is_empty() && stage == "failed" {
+        failure_reason = "No meaningful output produced".to_string();
+    }
 
     let meaningful = harvest::has_meaningful_output(&stdout, &parsed);
     // proof evaluation
@@ -283,7 +353,17 @@ pub async fn run_plan_with_events_cancel(
         artifacts.out_file = of2.to_string_lossy().to_string();
     }
 
-    let processed_txt = harvest::build_processed_text(&plan.capability_id, &plan.operation_name, &plan.provider, &command_preview_exec, &status, exit_code, duration_ms, &failure_reason, &stdout, &stderr, &parsed);
+    // do not expose/publish action output artifacts for failed runs
+    if stage == "failed" && !plan.out_file.trim().is_empty() {
+        let of = if std::path::Path::new(&plan.out_file).is_absolute() { PathBuf::from(&plan.out_file) } else { std::path::PathBuf::from(&artifacts.run_dir).join(&plan.out_file) };
+        if let Some(name) = of.file_name() {
+            let _ = std::fs::remove_file(crate::artifact::artifacts_root().join(name));
+        }
+        // keep run-dir raw evidence, but clear out_file reference from result
+        artifacts.out_file.clear();
+    }
+
+    let processed_txt = harvest::build_processed_text(&plan.capability_id, &plan.operation_name, &plan.provider, &command_preview_exec, &status, exit_code, duration_ms, &failure_reason, &processed_stdout, &stderr, &parsed);
     let processed_json = serde_json::json!({
         "run_id": run_id,
         "status": status,
@@ -443,6 +523,133 @@ fn failure_reason_for(status: &str, exit_code: i32, stderr: &str, stdout: &str) 
     }
 }
 
+
+fn is_provider_status_line(line: &str) -> bool {
+    let t = line.trim();
+    if !(t.starts_with('[') && t.contains(']')) { return false; }
+    t.contains("] running:") || t.ends_with("] OK") || t.contains("] FAILED") || t.contains("] SKIP") || t.contains("] provider-error")
+}
+
+fn fallback_extract(raw: &str) -> crate::model::ParseOutcome {
+    let mut out = crate::model::ParseOutcome::default();
+    let mut seen: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+    let url_re = regex::Regex::new(r#"https?://[A-Za-z0-9._~:/?#\[\]@!$&'()*+,;=%-]+"#).ok();
+    let host_port_re = regex::Regex::new(r"\b([a-zA-Z0-9.-]+\.[a-zA-Z]{2,}|\d{1,3}(?:\.\d{1,3}){3}):(\d{2,5})\b").ok();
+    let email_re = regex::Regex::new(r"(?i)\b[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}\b").ok();
+    let ip_re = regex::Regex::new(r"\b\d{1,3}(?:\.\d{1,3}){3}\b").ok();
+    let domain_re = regex::Regex::new(r"(?i)\b(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}\b").ok();
+    let secret_re = regex::Regex::new(r"(?i)(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z\-_]{35}|ghp_[A-Za-z0-9]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|-----BEGIN (?:RSA|EC|OPENSSH) PRIVATE KEY-----)").ok();
+    let kv_pass_re = regex::Regex::new(r"(?i)(pass(word)?|pwd|secret|token|api[_-]?key)\s*[:=]\s*([^\s,;]+)").ok();
+    for line in raw.lines() {
+        let t = line.trim();
+        if t.is_empty() || is_provider_status_line(t) || is_banner_noise_line(t) { continue; }
+        let lower = t.to_lowercase();
+
+        if let Some(re) = &url_re {
+            for m in re.find_iter(t) {
+                let u = m.as_str().trim_end_matches([')', ']', '"', '\'', ',']).to_string();
+                let key = format!("url:{}", u.to_lowercase());
+                if !seen.insert(key) { continue; }
+                let mut attrs: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
+                let no_scheme = u.replace("https://", "").replace("http://", "");
+                let host = no_scheme.split('/').next().unwrap_or("").split(':').next().unwrap_or("").to_string();
+                if !host.is_empty() { attrs.insert("host".into(), serde_json::Value::String(host)); }
+                let scheme = if u.starts_with("https://") { "https" } else { "http" };
+                attrs.insert("scheme".into(), serde_json::Value::String(scheme.to_string()));
+                attrs.insert("source".into(), serde_json::Value::String("fallback".into()));
+                out.assets.push(crate::model::ParsedAsset { kind: "url".to_string(), key: u, attrs });
+            }
+        }
+        if let Some(re) = &host_port_re {
+            for cap in re.captures_iter(t) {
+                let host = cap.get(1).map(|m| m.as_str()).unwrap_or("").to_string();
+                let port = cap.get(2).map(|m| m.as_str()).unwrap_or("").to_string();
+                if host.is_empty() || port.is_empty() { continue; }
+                let v = format!("{}:{}", host, port);
+                let key = format!("port:{}", v.to_lowercase());
+                if !seen.insert(key) { continue; }
+                let mut attrs: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
+                attrs.insert("host".into(), serde_json::Value::String(host));
+                attrs.insert("port".into(), serde_json::Value::String(port));
+                attrs.insert("source".into(), serde_json::Value::String("fallback".into()));
+                out.assets.push(crate::model::ParsedAsset { kind: "port".to_string(), key: v, attrs });
+            }
+        }
+        if let Some(re) = &email_re {
+            for m in re.find_iter(t) {
+                let v = m.as_str().to_string();
+                let key = format!("email:{}", v.to_lowercase());
+                if !seen.insert(key) { continue; }
+                let mut attrs: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
+                attrs.insert("source".into(), serde_json::Value::String("fallback".into()));
+                out.assets.push(crate::model::ParsedAsset { kind: "email".to_string(), key: v, attrs });
+            }
+        }
+        if let Some(re) = &ip_re {
+            for m in re.find_iter(t) {
+                let v = m.as_str().to_string();
+                let key = format!("ip:{}", v.to_lowercase());
+                if !seen.insert(key) { continue; }
+                let mut attrs: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
+                attrs.insert("source".into(), serde_json::Value::String("fallback".into()));
+                out.assets.push(crate::model::ParsedAsset { kind: "ip".to_string(), key: v, attrs });
+            }
+        }
+        if let Some(re) = &domain_re {
+            if !lower.contains("://") && !lower.contains('/') {
+                for m in re.find_iter(t) {
+                    let d = m.as_str().to_lowercase();
+                    if d.chars().all(|c| c.is_ascii_digit() || c == '.') { continue; }
+                    let key = format!("subdomain:{}", d);
+                    if !seen.insert(key) { continue; }
+                    let mut attrs: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
+                    attrs.insert("source".into(), serde_json::Value::String("fallback".into()));
+                    out.assets.push(crate::model::ParsedAsset { kind: "subdomain".to_string(), key: d, attrs });
+                }
+            }
+        }
+        if let Some(re) = &secret_re {
+            for cap in re.captures_iter(t) {
+                let s = cap.get(1).map(|m| m.as_str()).unwrap_or("secret").to_string();
+                let mut attrs: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
+                attrs.insert("matched".into(), serde_json::Value::String(s));
+                attrs.insert("line".into(), serde_json::Value::String(t.chars().take(300).collect()));
+                out.findings.push(crate::model::ParsedFinding {
+                    title: "Potential secret".to_string(),
+                    severity: "high".to_string(),
+                    confidence: 0.8,
+                    detail: t.chars().take(300).collect(),
+                    mitre: vec![],
+                    category: "secret".to_string(),
+                    references: vec![],
+                    evidence: t.chars().take(300).collect(),
+                    asset_ref: String::new(),
+                    attrs,
+                });
+            }
+        }
+        if let Some(re) = &kv_pass_re {
+            if re.is_match(t) {
+                let mut attrs: std::collections::BTreeMap<String, serde_json::Value> = std::collections::BTreeMap::new();
+                attrs.insert("line".into(), serde_json::Value::String(t.chars().take(300).collect()));
+                out.findings.push(crate::model::ParsedFinding {
+                    title: "Potential credential material".to_string(),
+                    severity: "high".to_string(),
+                    confidence: 0.75,
+                    detail: t.chars().take(300).collect(),
+                    mitre: vec![],
+                    category: "credential".to_string(),
+                    references: vec![],
+                    evidence: t.chars().take(300).collect(),
+                    asset_ref: String::new(),
+                    attrs,
+                });
+            }
+        }
+    }
+    out
+}
+
 fn simple_sha256(s: &str) -> String {
     // lightweight non-crypto hash fallback for manifest/proof traceability in constrained env
     use std::collections::hash_map::DefaultHasher;
@@ -454,16 +661,22 @@ fn simple_sha256(s: &str) -> String {
 
 
 fn resolve_script_binary(name: &str) -> Option<std::path::PathBuf> {
-    let is_script = name.ends_with(".py") || name.ends_with(".sh") || name.ends_with(".rb") || name.ends_with(".pl");
+    let is_script = name.ends_with(".py") || name.ends_with(".sh") || name.ends_with(".rb") || name.ends_with(".pl") || name.contains('/');
     if !is_script { return None; }
     let candidates = [
         std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string()),
-        "./scripts".to_string(), "scripts".to_string(), "/app/scripts".to_string(),
+        "../scripts".to_string(),
+        "./scripts".to_string(),
+        "scripts".to_string(),
+        "/app/scripts".to_string(),
     ];
     for base in candidates {
         let p = std::path::PathBuf::from(&base).join(name);
         if p.exists() { return Some(std::fs::canonicalize(&p).unwrap_or(p)); }
     }
+    // also try as absolute/relative path directly
+    let p = std::path::PathBuf::from(name);
+    if p.exists() { return Some(std::fs::canonicalize(&p).unwrap_or(p)); }
     None
 }
 
@@ -504,7 +717,7 @@ fn classify_exit(code: i32, stdout: &str, stderr: &str) -> &'static str {
         0 => "ok",
         1 => {
             let err = format!("{}\n{}", stdout, stderr).to_lowercase();
-            let looks_error = ["[ftl]", "could not run", "fatal", "panic", "no templates provided", "template", "permission denied", "not found", "invalid", "error:", "err:", "no such option", "unknown flag", "unrecognized"]
+            let looks_error = ["[ftl]", "could not run", "fatal", "panic", "no templates provided", "permission denied", "invalid", "error:", "err:", "no such option", "unknown flag", "unrecognized option", "command not found"]
                 .iter().any(|k| err.contains(k));
             let has_output = !stdout.trim().is_empty();
             if looks_error && !has_output { "provider-error" } else { "findings-present" }

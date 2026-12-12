@@ -38,12 +38,12 @@ inputs = [
 ]
 requires_artifacts = []
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/scope_intake.sh'
 [[capability.provider.operation]]
 name = 'Normalize Scope'
 runner = 'script'
-script = "t=$(echo '{target}' | tr '[:upper:]' '[:lower:]' | sed 's#https\\?://##;s#/.*##;s#:.*##'); mkdir -p {artifacts}; printf '%s\\n' \"$t\" | tee {artifacts}/scope.txt"
-args = []
+script = ''
+args = ['normalize_scope', '{target}']
 output = 'lines'
 network = false
 timeout_class = 'short'
@@ -54,8 +54,8 @@ provides = ['artifact:scope.txt']
 [[capability.provider.operation]]
 name = 'Wildcard Baseline'
 runner = 'script'
-script = "domain=$(head -n1 {artifacts}/scope.txt); : > {artifacts}/wildcard_ips.txt; for i in 1 2 3; do dig +short A rand${i}${RANDOM}.${domain} 2>/dev/null || true; done | sort -u > {artifacts}/wildcard_ips.txt; cat {artifacts}/wildcard_ips.txt"
-args = []
+script = ''
+args = ['wildcard_baseline']
 output = 'lines'
 network = true
 timeout_class = 'short'
@@ -68,8 +68,8 @@ provides = ['artifact:wildcard_ips.txt']
 [[capability.provider.operation]]
 name = 'Resolver Pool'
 runner = 'script'
-script = "(awk '/^nameserver/{print $2}' /etc/resolv.conf 2>/dev/null; echo 1.1.1.1; echo 8.8.8.8; echo 9.9.9.9) | sort -u > {artifacts}/resolvers.txt; cat {artifacts}/resolvers.txt"
-args = []
+script = ''
+args = ['resolver_pool']
 output = 'lines'
 network = false
 timeout_class = 'short'
@@ -84,7 +84,7 @@ id = 'recon.subdomain-discovery'
 schema = 3
 phase = 'recon'
 label = 'SUBDOMAIN DISCOVERY'
-summary = 'Staged passive, active, and confirmed subdomain enumeration with provenance and scope filtering'
+summary = 'Passive, active, recursive, brute-force, permutation, CT/historical and resolution subdomain enumeration'
 risk = 'R1'
 noise = 'low'
 mitre = ['T1595', 'T1590']
@@ -92,7 +92,7 @@ platforms = ['linux', 'android', 'windows']
 privileges = ['none']
 network = true
 requires = []
-provides = ['artifact:subs_raw.txt','artifact:subs.txt','asset:domain']
+provides = ['artifact:subs.txt','asset:domain']
 parser = 'lines'
 probe = []
 timeout = 1800
@@ -112,43 +112,106 @@ inputs = [
 requires_artifacts = ['artifact:scope.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/subdomain_discovery.sh'
+
 [[capability.provider.operation]]
-name = 'Passive Sources'
+name = 'Passive Enumeration'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_subdomain-discovery; out={artifacts}/recon_subdomain-discovery/passive.txt; : > \"$out\"; (subfinder -d {domain} -all -silent 2>/dev/null || true) >> \"$out\"; (assetfinder --subs-only {domain} 2>/dev/null || true) >> \"$out\"; (curl -s --max-time 30 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | python3 -c \"import sys,json\\ntry:\\n d=json.load(sys.stdin)\\n print('\\n'.join(sorted(set(x.get('name_value','') for x in d))))\\nexcept Exception: pass\" || true) >> \"$out\"; sed 's/\\*\\.//g' \"$out\" | tr ',' '\\n' | tr '[:upper:]' '[:lower:]' | sed '/^$/d' | sort -u | tee {artifacts}/subs_raw.txt"
-args = []
+script = ''
+args = ['passive_enum', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/subs_raw.txt'
+out_file = '{artifacts}/recon_subdomain-discovery/passive_enum.txt'
 timeout_class = 'normal'
 post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
 success_regex = '.+'
 depth = 'passive'
-provides = ['artifact:subs_raw.txt']
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:subs_passive.txt','asset:domain']
 
 [[capability.provider.operation]]
-name = 'Active Brute'
+name = 'Active Enumeration'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_subdomain-discovery; domain='{domain}'; resolvers='{artifacts}/resolvers.txt'; out={artifacts}/recon_subdomain-discovery/brute.txt; : > \"$out\"; if command -v dnsx >/dev/null 2>&1; then dnsx -d \"$domain\" -w {wl:dns/subdomains-5000.txt} -silent 2>/dev/null >> \"$out\" || true; fi; if command -v puredns >/dev/null 2>&1 && [ -f \"$resolvers\" ]; then puredns bruteforce {wl:dns/subdomains-5000.txt} \"$domain\" -r \"$resolvers\" --write {artifacts}/recon_subdomain-discovery/puredns.txt 2>/dev/null || true; cat {artifacts}/recon_subdomain-discovery/puredns.txt >> \"$out\" 2>/dev/null || true; fi; cat \"$out\" | tr '[:upper:]' '[:lower:]' | sed '/^$/d' | sort -u | tee {artifacts}/recon_subdomain-discovery/brute_clean.txt"
-args = []
+script = ''
+args = ['active_enum', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_subdomain-discovery/brute_clean.txt'
+out_file = '{artifacts}/recon_subdomain-discovery/active_enum.txt'
+timeout_class = 'normal'
+post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:subs_active.txt','asset:domain']
+
+[[capability.provider.operation]]
+name = 'Recursive Enumeration'
+runner = 'script'
+script = ''
+args = ['recursive_enum', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_subdomain-discovery/recursive_enum.txt'
 timeout_class = 'long'
 post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
 success_regex = '.+'
 depth = 'active'
 requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:subs_recursive.txt','asset:domain']
 
 [[capability.provider.operation]]
-name = 'Confirm and Merge'
+name = 'Brute Force'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_subdomain-discovery; raw={artifacts}/subs_raw.txt; brute={artifacts}/recon_subdomain-discovery/brute_clean.txt; merged={artifacts}/recon_subdomain-discovery/merged.txt; : > \"$merged\"; [ -f \"$raw\" ] && cat \"$raw\" >> \"$merged\"; [ -f \"$brute\" ] && cat \"$brute\" >> \"$merged\"; if command -v dnsx >/dev/null 2>&1; then cat \"$merged\" | sed 's/\\t.*//' | sort -u | dnsx -silent -a -resp 2>/dev/null | awk '{print $1}' | tr '[:upper:]' '[:lower:]' | sort -u > {artifacts}/subs.txt || true; fi; if [ ! -s {artifacts}/subs.txt ]; then cat \"$merged\" | sed 's/\\t.*//' | sort -u > {artifacts}/subs.txt; fi; cat {artifacts}/subs.txt"
-args = []
+script = ''
+args = ['brute_force', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/subs.txt'
+out_file = '{artifacts}/recon_subdomain-discovery/brute_force.txt'
+timeout_class = 'long'
+post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:subs_brute.txt','asset:domain']
+
+[[capability.provider.operation]]
+name = 'Permutation'
+runner = 'script'
+script = ''
+args = ['permutation', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_subdomain-discovery/permutation.txt'
+timeout_class = 'long'
+post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt','artifact:subs.txt']
+provides = ['artifact:subs_permutation.txt','asset:domain']
+
+[[capability.provider.operation]]
+name = 'CT Historical'
+runner = 'script'
+script = ''
+args = ['ct_historical', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_subdomain-discovery/ct_historical.txt'
+timeout_class = 'normal'
+post = ['lowercase','sort_unique','drop_out_of_scope','tag_provenance']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:subs_ct.txt','asset:domain']
+
+[[capability.provider.operation]]
+name = 'Resolution'
+runner = 'script'
+script = ''
+args = ['resolution', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_subdomain-discovery/resolution.txt'
 timeout_class = 'normal'
 post = ['lowercase','sort_unique','drop_out_of_scope']
 success_regex = '.+'
@@ -161,7 +224,7 @@ id = 'recon.dns-mapping'
 schema = 3
 phase = 'recon'
 label = 'DNS MAPPING'
-summary = 'Collect DNS records, zone-transfer attempt, and structured DNS JSON for in-scope domain'
+summary = 'Collect DNS records, mail auth records, zone transfer attempts, SOA/NS and authoritative traces'
 risk = 'R0'
 noise = 'silent'
 mitre = ['T1590']
@@ -169,13 +232,13 @@ platforms = ['linux', 'android', 'windows']
 privileges = ['none']
 network = true
 requires = []
-provides = ['artifact:dns.json','artifact:dns.txt']
+provides = ['artifact:dns_records.txt','asset:domain']
 parser = 'lines'
 probe = []
 timeout = 900
 retry = 1
 concurrency = 4
-cache_ttl = 1800
+cache_ttl = 900
 artifacts = ['text']
 reversible = false
 cleanup = ''
@@ -183,66 +246,95 @@ chains = []
 opsec_safe = true
 native = true
 shell_escape = false
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-  { key = 'nameserver', type = 'text', required = false, default = '1.1.1.1', help = 'Resolver for AXFR/queries' },
-]
+inputs = [ { key = 'domain', type = 'domain', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/dns_mapping.sh'
+
 [[capability.provider.operation]]
-name = 'DNS Records'
+name = 'Record Dump'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_dns-mapping; d='{domain}'; ns='{nameserver}'; out={artifacts}/recon_dns-mapping/records.txt; : > \"$out\"; for t in A AAAA NS MX TXT SOA CAA; do echo \"## $t\" >> \"$out\"; dig +short @$ns \"$d\" $t 2>/dev/null >> \"$out\" || true; done; echo '## SPF_DMARc' >> \"$out\"; dig +short TXT \"$d\" 2>/dev/null | grep -E 'v=spf1|v=DMARC1' >> \"$out\" || true; cat \"$out\" | tee {artifacts}/dns.txt"
-args = []
+script = ''
+args = ['record_dump', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/dns.txt'
+out_file = '{artifacts}/recon_dns-mapping/record_dump.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:dns_records.txt']
+
+[[capability.provider.operation]]
+name = 'Mail Auth'
+runner = 'script'
+script = ''
+args = ['mail_auth', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_dns-mapping/mail_auth.txt'
+timeout_class = 'short'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:mx.txt']
+
+[[capability.provider.operation]]
+name = 'Zone Transfer'
+runner = 'script'
+script = ''
+args = ['zone_transfer', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_dns-mapping/zone_transfer.txt'
+timeout_class = 'normal'
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:zone_transfer.txt']
+
+[[capability.provider.operation]]
+name = 'SOA NS'
+runner = 'script'
+script = ''
+args = ['soa_ns', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_dns-mapping/soa_ns.txt'
 timeout_class = 'short'
 post = ['sort_unique']
 success_regex = '.+'
 depth = 'passive'
-provides = ['artifact:dns.txt']
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:soa_ns.txt']
 
 [[capability.provider.operation]]
-name = 'AXFR Attempt'
+name = 'Authoritative Trace'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_dns-mapping; d='{domain}'; ns='{nameserver}'; dig @$ns \"$d\" AXFR +noall +answer 2>/dev/null | tee {artifacts}/recon_dns-mapping/axfr.txt"
-args = []
+script = ''
+args = ['authoritative_trace', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_dns-mapping/axfr.txt'
-timeout_class = 'short'
+out_file = '{artifacts}/recon_dns-mapping/authoritative_trace.txt'
+timeout_class = 'normal'
 post = ['sort_unique']
 success_regex = '.+'
 depth = 'active'
 requires_artifacts = ['artifact:scope.txt']
-
-[[capability.provider.operation]]
-name = 'Structured DNS JSON'
-runner = 'script'
-script = "mkdir -p {artifacts}/recon_dns-mapping; d='{domain}'; if command -v dnsx >/dev/null 2>&1; then printf '%s\\n' \"$d\" | dnsx -silent -a -aaaa -cname -mx -ns -txt -soa -cname -resp -json -o {artifacts}/dns.json 2>/dev/null || true; fi; if [ ! -s {artifacts}/dns.json ]; then python3 -c \"import json; print(json.dumps({'domain':'$d','records':open('{artifacts}/dns.txt').read().splitlines() if __import__('os').path.exists('{artifacts}/dns.txt') else []}))\" > {artifacts}/dns.json; fi; cat {artifacts}/dns.json"
-args = []
-output = 'json'
-network = true
-out_file = '{artifacts}/dns.json'
-timeout_class = 'normal'
-post = []
-success_regex = 'domain|dns|A|MX|NS'
-depth = 'confirm'
-requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:dns.json']
-
+provides = ['artifact:dns_trace.txt']
 [[capability]]
 id = 'recon.email-harvesting'
 schema = 3
 phase = 'recon'
 label = 'EMAIL HARVESTING'
-summary = 'Harvest emails/usernames from public sources with provenance and dedupe.'
+summary = 'Harvest emails and people hints from public sources using multiple providers'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1589']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
@@ -257,19 +349,50 @@ requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:emails.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/email_harvesting.py'
+
 [[capability.provider.operation]]
-name = 'Harvest Emails'
+name = 'Source Harvest'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_email; out={artifacts}/emails.txt; : > $out; if command -v theHarvester >/dev/null 2>&1; then theHarvester -d {domain} -b all -l {limit} 2>/dev/null | grep -Eo '[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\\\.[A-Za-z]{2,}' >> $out || true; fi; curl -s --max-time 30 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | grep -Eo '[A-Za-z0-9._%+-]+@{domain}' >> $out || true; sort -u $out -o $out; cat $out"
-args = []
+script = ''
+args = ['source_harvest', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/emails.txt'
-timeout_class = 'long'
-post = ['sort_unique']
+out_file = '{artifacts}/recon_email-harvesting/source_harvest.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
 success_regex = '.+'
 depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:emails.txt']
+
+[[capability.provider.operation]]
+name = 'All Source Harvest'
+runner = 'script'
+script = ''
+args = ['all_source', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_email-harvesting/all_source.txt'
+timeout_class = 'long'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:emails.txt']
+
+[[capability.provider.operation]]
+name = 'Targeted Harvest'
+runner = 'script'
+script = ''
+args = ['targeted', '{domain}', '{limit}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_email-harvesting/targeted.txt'
+timeout_class = 'long'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'active'
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:emails.txt']
 [[capability]]
@@ -277,7 +400,7 @@ id = 'recon.whois-intelligence'
 schema = 3
 phase = 'recon'
 label = 'WHOIS INTELLIGENCE'
-summary = 'Collect WHOIS/RDAP ownership and registration evidence.'
+summary = 'Collect WHOIS/RDAP ownership and reverse-whois intelligence'
 risk = 'R1'
 noise = 'low'
 mitre = ['T1595']
@@ -287,34 +410,63 @@ network = true
 parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-]
+inputs = [ { key = 'domain', type = 'domain', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:whois.txt','artifact:rdap.json']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/whois_intel.sh'
+
 [[capability.provider.operation]]
-name = 'WHOIS Lookup'
+name = 'Registrant Lookup'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_whois; whois {domain} 2>/dev/null | tee {artifacts}/whois.txt >/dev/null || true; curl -sL --max-time 30 https://rdap.org/domain/{domain} 2>/dev/null > {artifacts}/rdap.json || true; echo 'whois_ok'; cat {artifacts}/whois.txt | sed -n '1,120p'"
-args = []
+script = ''
+args = ['registrant_lookup', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/whois.txt'
+out_file = '{artifacts}/recon_whois-intelligence/registrant_lookup.txt'
 timeout_class = 'short'
 post = ['sort_unique']
 success_regex = '.+'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:whois.txt','artifact:rdap.json']
+provides = ['artifact:whois.txt']
+
+[[capability.provider.operation]]
+name = 'RDAP Lookup'
+runner = 'script'
+script = ''
+args = ['rdap_lookup', '{domain}']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_whois-intelligence/rdap_lookup.json'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:rdap.json']
+
+[[capability.provider.operation]]
+name = 'Reverse WHOIS'
+runner = 'script'
+script = ''
+args = ['reverse_whois', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_whois-intelligence/reverse_whois.txt'
+timeout_class = 'normal'
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:reverse_whois.txt']
 [[capability]]
 id = 'recon.certificate-intel'
 schema = 3
 phase = 'recon'
 label = 'CERTIFICATE INTEL'
-summary = 'Collect certificate SANs and TLS metadata for the target.'
+summary = 'Collect certificate SANs, metadata and expiry/audit evidence'
 risk = 'R1'
 noise = 'low'
 mitre = ['T1595']
@@ -324,941 +476,1236 @@ network = true
 parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-  { key = 'port', type = 'port', required = false, default = '443', help = 'TLS port' },
-]
+inputs = [ { key = 'domain', type = 'domain', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:certs.json','artifact:san.txt']
+provides = ['artifact:certs.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/cert_intel.sh'
+
 [[capability.provider.operation]]
-name = 'Certificate Intel'
+name = 'SAN Collection'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_cert; curl -s --max-time 30 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null > {artifacts}/recon_cert/crtsh.json || true; python3 -c \"import json,sys,os\\np='{artifacts}/recon_cert/crtsh.json'\\ns=set()\\nif os.path.exists(p):\\n try:\\n  d=json.load(open(p))\\n  [s.update(str(x.get('name_value','')).split('\\\\n')) for x in d]\\n except Exception: pass\\nopen('{artifacts}/san.txt','w').write('\\\\n'.join(sorted(x.strip().lower() for x in s if x.strip()))+'\\\\n' if s else '')\\nprint(len(s))\" > {artifacts}/recon_cert/san_count.txt; echo | openssl s_client -servername {domain} -connect {domain}:{port} -brief 2>/dev/null | tee {artifacts}/recon_cert/tls.txt >/dev/null || true; python3 -c \"import json,os; san=[l.strip() for l in open('{artifacts}/san.txt').read().splitlines() if l.strip()] if os.path.exists('{artifacts}/san.txt') else []; print(json.dumps({'domain':'{domain}','san_count':len(san),'san':san[:500]}))\" > {artifacts}/certs.json; cat {artifacts}/certs.json"
-args = []
-output = 'json'
+script = ''
+args = ['san_collection', '{domain}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/certs.json'
+out_file = '{artifacts}/recon_certificate-intel/san_collection.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = 'domain'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:certs.json','artifact:san.txt']
+provides = ['artifact:certs.txt','asset:domain']
+
+[[capability.provider.operation]]
+name = 'Certificate Metadata'
+runner = 'script'
+script = ''
+args = ['cert_metadata', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_certificate-intel/cert_metadata.txt'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:cert_meta.txt']
+
+[[capability.provider.operation]]
+name = 'Expiry Audit'
+runner = 'script'
+script = ''
+args = ['expiry_audit', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_certificate-intel/expiry_audit.txt'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:cert_expiry.txt']
 [[capability]]
 id = 'recon.asn-mapping'
 schema = 3
 phase = 'recon'
 label = 'ASN MAPPING'
-summary = 'Map domain/IP/org to ASN and prefix evidence.'
+summary = 'Map domains to ASN and network prefixes using multiple sources'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1590']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-  { key = 'org', type = 'text', required = false, default = '', help = 'Organization name' },
-  { key = 'cidr', type = 'cidr', required = false, default = '', help = 'CIDR prefix' },
-  { key = 'ip', type = 'ip', required = false, default = '', help = 'IP address' },
-]
+inputs = [ { key = 'domain', type = 'domain', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:asn.json']
+provides = ['artifact:asn.txt','asset:cidr']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/asn_mapping.sh'
+
 [[capability.provider.operation]]
-name = 'ASN Map'
+name = 'ASN Lookup'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_asn; d='{domain}'; ip='{ip}'; org='{org}'; cidr='{cidr}'; : > {artifacts}/recon_asn/asn.txt; if command -v asnmap >/dev/null 2>&1; then asnmap -d \"$d\" -silent 2>/dev/null >> {artifacts}/recon_asn/asn.txt || true; fi; [ -n \"$ip\" ] && whois \"$ip\" 2>/dev/null | grep -Ei 'origin|AS|CIDR|OrgName|netname' >> {artifacts}/recon_asn/asn.txt || true; [ -n \"$cidr\" ] && whois \"$cidr\" 2>/dev/null | grep -Ei 'origin|AS|CIDR|OrgName|netname' >> {artifacts}/recon_asn/asn.txt || true; [ -n \"$org\" ] && echo \"org=$org\" >> {artifacts}/recon_asn/asn.txt; sort -u {artifacts}/recon_asn/asn.txt -o {artifacts}/recon_asn/asn.txt; python3 -c \"import json,os; lines=[l.strip() for l in open('{artifacts}/recon_asn/asn.txt').read().splitlines() if l.strip()] if os.path.exists('{artifacts}/recon_asn/asn.txt') else []; print(json.dumps({'domain':'$d','entries':lines}))\" > {artifacts}/asn.json; cat {artifacts}/asn.json"
-args = []
-output = 'json'
+script = ''
+args = ['asn_lookup', '{domain}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/asn.json'
+out_file = '{artifacts}/recon_asn-mapping/asn_lookup.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = 'domain'
+post = ['sort_unique','extract_cidr','extract_asn']
+success_regex = '.+'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:asn.json']
+provides = ['artifact:asn.txt']
+
+[[capability.provider.operation]]
+name = 'Prefix Mapping'
+runner = 'script'
+script = ''
+args = ['prefix_mapping', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_asn-mapping/prefix_mapping.txt'
+timeout_class = 'normal'
+post = ['sort_unique','extract_cidr']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:prefixes.txt','asset:cidr']
 [[capability]]
 id = 'recon.cloud-storage'
 schema = 3
 phase = 'recon'
 label = 'CLOUD STORAGE'
-summary = 'Enumerate cloud storage/bucket exposure candidates for a domain/keyword.'
+summary = 'Discover exposed cloud buckets and audit permissions'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1530']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
-timeout = 1800
+parser = 'lines'
+timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-  { key = 'keyword', type = 'text', required = false, default = '', help = 'Optional keyword' },
-]
+inputs = [ { key = 'target', type = 'text', required = true, help = 'domain or bucket keyword' } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:buckets.json']
+provides = ['artifact:cloud_buckets.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/cloud_storage.sh'
+
 [[capability.provider.operation]]
-name = 'Cloud Exposure Enum'
+name = 'Bucket Enum'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_cloud; kw='{keyword}'; [ -z \"$kw\" ] && kw=$(echo {domain} | cut -d. -f1); out={artifacts}/buckets.json; : > {artifacts}/recon_cloud/cloud_enum.txt; if command -v cloud_enum >/dev/null 2>&1; then cloud_enum -k \"$kw\" -qs 2>/dev/null | tee {artifacts}/recon_cloud/cloud_enum.txt >/dev/null || true; fi; python3 -c \"import json,os; p='{artifacts}/recon_cloud/cloud_enum.txt'; lines=[l.strip() for l in open(p).read().splitlines() if l.strip()] if os.path.exists(p) else []; print(json.dumps({'keyword':'$kw','hits':lines[:500],'count':len(lines)}))\" > $out; cat $out"
-args = []
-output = 'json'
+script = ''
+args = ['bucket_enum', '{target}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/buckets.json'
-timeout_class = 'long'
+out_file = '{artifacts}/recon_cloud-storage/bucket_enum.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:cloud_buckets.txt']
+
+[[capability.provider.operation]]
+name = 'Permission Audit'
+runner = 'script'
+script = ''
+args = ['permission_audit', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_cloud-storage/permission_audit.txt'
+timeout_class = 'normal'
 post = ['sort_unique']
-success_regex = 'keyword'
+success_regex = '.*'
 depth = 'active'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:buckets.json']
+provides = ['artifact:cloud_permissions.txt']
 [[capability]]
 id = 'recon.username-discovery'
 schema = 3
 phase = 'recon'
 label = 'USERNAME DISCOVERY'
-summary = 'Discover username presence across public sources for a target handle.'
-risk = 'R0'
+summary = 'Enumerate usernames across platforms and correlate profiles'
+risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1589']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
-timeout = 1800
+parser = 'lines'
+timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'username', type = 'text', required = true },
-]
+inputs = [ { key = 'username', type = 'text', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:usernames.json']
+provides = ['artifact:usernames.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/username_discovery.sh'
+
 [[capability.provider.operation]]
-name = 'Username Discovery'
+name = 'Username Enum'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_username; u='{username}'; out={artifacts}/usernames.json; : > {artifacts}/recon_username/mentions.txt; if command -v sherlock >/dev/null 2>&1; then sherlock \"$u\" --print-found --no-color 2>/dev/null | tee -a {artifacts}/recon_username/mentions.txt >/dev/null || true; fi; python3 -c \"import json,os; p='{artifacts}/recon_username/mentions.txt'; lines=[l.strip() for l in open(p).read().splitlines() if l.strip()] if os.path.exists(p) else []; print(json.dumps({'username':'$u','hits':lines[:500],'count':len(lines)}))\" > $out; cat $out"
-args = []
-output = 'json'
+script = ''
+args = ['username_enum', '{username}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/usernames.json'
-timeout_class = 'long'
-post = ['sort_unique']
-success_regex = 'username'
+out_file = '{artifacts}/recon_username-discovery/username_enum.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:usernames.json']
+provides = ['artifact:usernames.txt']
+
+[[capability.provider.operation]]
+name = 'Profile Correlation'
+runner = 'script'
+script = ''
+args = ['profile_correlation', '{username}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_username-discovery/profile_correlation.txt'
+timeout_class = 'normal'
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:profiles.txt']
 [[capability]]
 id = 'recon.tech-fingerprint'
 schema = 3
 phase = 'recon'
 label = 'TECH FINGERPRINT'
-summary = 'Fingerprint web technologies, headers, and TLS hints for a URL.'
+summary = 'Fingerprint web technologies and WAFs using multiple providers'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1592']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
+parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'url', type = 'url', required = true },
-]
-requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:tech.json']
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:tech.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/tech_fingerprint.sh'
+
 [[capability.provider.operation]]
-name = 'Tech Fingerprint'
+name = 'Fingerprint'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_tech; url='{url}'; hdr={artifacts}/recon_tech/headers.txt; : > $hdr; curl -sSI --max-time 20 \"$url\" 2>/dev/null | tee $hdr >/dev/null || true; body={artifacts}/recon_tech/body.html; curl -sL --max-time 20 \"$url\" 2>/dev/null | head -c 200000 > $body || true; what={artifacts}/recon_tech/whatweb.json; if command -v whatweb >/dev/null 2>&1; then whatweb -a 3 --log-json=$what \"$url\" 2>/dev/null || true; fi; python3 -c \"import json,os,re; hdr=open('$hdr').read() if os.path.exists('$hdr') else ''; body=open('$body',errors='ignore').read() if os.path.exists('$body') else ''; tech=[];\\nfor k in ['server','x-powered-by','x-aspnet-version','x-generator']:\\n m=re.search(r'(?im)^'+k+':\\s*(.+)$',hdr); \\n if m: tech.append({k:m.group(1).strip()})\\nprint(json.dumps({'url':'$url','headers':hdr.splitlines()[:80],'tech':tech,'whatweb_exists':os.path.exists('$what')}))\" > {artifacts}/tech.json; cat {artifacts}/tech.json"
-args = []
-output = 'json'
+script = ''
+args = ['fingerprint', '{url}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/tech.json'
+out_file = '{artifacts}/recon_tech-fingerprint/fingerprint.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = 'url'
-depth = 'passive'
-requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:tech.json']
+post = ['sort_unique','extract_tech','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:tech.txt']
+
+[[capability.provider.operation]]
+name = 'WAF Detect'
+runner = 'script'
+script = ''
+args = ['waf_detect', '{url}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_tech-fingerprint/waf_detect.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:waf_detect.txt']
 [[capability]]
 id = 'recon.url-harvesting'
 schema = 3
 phase = 'recon'
 label = 'URL HARVESTING'
-summary = 'Crawl live target to harvest URLs and endpoints.'
+summary = 'Crawl and harvest URLs/endpoints from live targets and historical sources'
 risk = 'R1'
-noise = 'medium'
+noise = 'low'
 mitre = ['T1595']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
-timeout = 1800
+timeout = 1200
 opsec_safe = true
-inputs = [
-  { key = 'url', type = 'url', required = true },
-  { key = 'depth', type = 'text', required = false, default = '2', help = 'crawl depth' },
-]
-requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:urls.txt']
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:urls.txt','asset:url']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/url_harvesting.sh'
+
 [[capability.provider.operation]]
 name = 'Crawl URLs'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_crawl; out={artifacts}/urls.txt; : > $out; if command -v katana >/dev/null 2>&1; then katana -u {url} -d {depth} -silent 2>/dev/null >> $out || true; fi; if command -v gau >/dev/null 2>&1; then printf '{url}\\n' | gau --threads 5 2>/dev/null >> $out || true; fi; curl -sL --max-time 20 {url} 2>/dev/null | grep -Eo 'https?://[^\"'\\'' <>]+' >> $out || true; sort -u $out -o $out; cat $out"
-args = []
+script = ''
+args = ['crawl_urls', '{url}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/urls.txt'
-timeout_class = 'long'
-post = ['sort_unique']
+out_file = '{artifacts}/recon_url-harvesting/crawl_urls.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
 success_regex = '.+'
 depth = 'active'
-requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:urls.txt']
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:urls.txt','asset:url']
+
+[[capability.provider.operation]]
+name = 'Endpoint Extract'
+runner = 'script'
+script = ''
+args = ['endpoint_extract', '{url}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_url-harvesting/endpoint_extract.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:endpoints.txt','asset:url']
 [[capability]]
 id = 'recon.archive-mining'
 schema = 3
 phase = 'recon'
 label = 'ARCHIVE MINING'
-summary = 'Mine historical URLs from archives for target domain.'
-risk = 'R0'
+summary = 'Mine historical URLs and parameters from web archives and passive sources'
+risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1596']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
-timeout = 1800
+timeout = 1200
 opsec_safe = true
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-]
+inputs = [ { key = 'domain', type = 'domain', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:archive_urls.txt']
+provides = ['artifact:archive_urls.txt','asset:url']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/archive_mining.sh'
+
 [[capability.provider.operation]]
 name = 'Archive URLs'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_archive; out={artifacts}/archive_urls.txt; : > $out; if command -v gau >/dev/null 2>&1; then gau --subs {domain} 2>/dev/null >> $out || true; fi; if command -v waybackurls >/dev/null 2>&1; then printf '{domain}\\n' | waybackurls 2>/dev/null >> $out || true; fi; curl -s --max-time 30 'http://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=text&fl=original&collapse=urlkey' 2>/dev/null | head -n 5000 >> $out || true; sort -u $out -o $out; cat $out | head -n 1000"
-args = []
+script = ''
+args = ['archive_urls', '{domain}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/archive_urls.txt'
-timeout_class = 'long'
-post = ['sort_unique']
+out_file = '{artifacts}/recon_archive-mining/archive_urls.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
 success_regex = '.+'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:archive_urls.txt']
+provides = ['artifact:archive_urls.txt','asset:url']
+
+[[capability.provider.operation]]
+name = 'Parameter Mine'
+runner = 'script'
+script = ''
+args = ['parameter_mine', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_archive-mining/parameter_mine.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt','artifact:archive_urls.txt']
+provides = ['artifact:params.txt','asset:parameter']
 [[capability]]
 id = 'recon.metadata-extraction'
 schema = 3
 phase = 'recon'
 label = 'METADATA EXTRACTION'
-summary = 'Extract document/media metadata from a local path or downloaded artifact.'
+summary = 'Extract metadata from files/URLs and discover documents for metadata leaks'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1592']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'path', type = 'text', required = true, help = 'File or directory path' },
-]
-requires_artifacts = []
+inputs = [ { key = 'target', type = 'text', required = true, help = 'domain, URL, or local file path' } ]
+requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:metadata.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/metadata_extraction.sh'
+
 [[capability.provider.operation]]
 name = 'Extract Metadata'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_metadata; p='{path}'; out={artifacts}/metadata.txt; : > $out; if command -v exiftool >/dev/null 2>&1; then exiftool -r \"$p\" 2>/dev/null | tee $out >/dev/null || true; else echo 'exiftool not installed' > $out; fi; sed -n '1,400p' $out"
-args = []
+script = ''
+args = ['extract_metadata', '{target}']
 output = 'lines'
-network = false
-out_file = '{artifacts}/metadata.txt'
+network = true
+out_file = '{artifacts}/recon_metadata-extraction/extract_metadata.txt'
 timeout_class = 'normal'
 post = ['sort_unique']
 success_regex = '.+'
-depth = 'local'
-requires_artifacts = []
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:metadata.txt']
+
+[[capability.provider.operation]]
+name = 'Document Recon'
+runner = 'script'
+script = ''
+args = ['document_recon', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_metadata-extraction/document_recon.txt'
+timeout_class = 'long'
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:doc_metadata.txt']
 [[capability]]
 id = 'recon.network-mapping'
 schema = 3
 phase = 'recon'
 label = 'NETWORK MAPPING'
-summary = 'Discover live hosts and basic network map from CIDR/target.'
-risk = 'R0'
-noise = 'low'
-mitre = ['T1595']
+summary = 'Host discovery, port scanning and service enumeration'
+risk = 'R2'
+noise = 'medium'
+mitre = ['T1046','T1595']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
-timeout = 900
-opsec_safe = true
-inputs = [
-  { key = 'target', type = 'text', required = true },
-  { key = 'cidr', type = 'cidr', required = false, default = '' },
-]
+timeout = 1800
+opsec_safe = false
+inputs = [ { key = 'target', type = 'text', required = true, help = 'host, domain, or CIDR' } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:network.txt']
+provides = ['artifact:services.txt','asset:port']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/network_mapping.sh'
+
 [[capability.provider.operation]]
-name = 'Network Discovery'
+name = 'Host Discovery'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_network; t='{target}'; cidr='{cidr}'; out={artifacts}/network.txt; : > $out; if command -v nmap >/dev/null 2>&1; then nmap -sn ${cidr:-$t} -oG - 2>/dev/null | tee -a $out >/dev/null || true; fi; if command -v ping >/dev/null 2>&1 && [ -n \"$t\" ]; then ping -c 1 -W 1 \"$t\" 2>/dev/null | tee -a $out >/dev/null || true; fi; sort -u $out -o $out; cat $out"
-args = []
+script = ''
+args = ['host_discovery', '{target}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/network.txt'
+out_file = '{artifacts}/recon_network-mapping/host_discovery.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
+post = ['sort_unique','tag_provenance']
 success_regex = '.+'
 depth = 'active'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:network.txt']
+provides = ['artifact:hosts.txt','asset:ip']
+
+[[capability.provider.operation]]
+name = 'Port Scan'
+runner = 'script'
+script = ''
+args = ['port_scan', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_network-mapping/port_scan.txt'
+timeout_class = 'long'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ports.txt','asset:port']
+
+[[capability.provider.operation]]
+name = 'Service Enum'
+runner = 'script'
+script = ''
+args = ['service_enum', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_network-mapping/service_enum.txt'
+timeout_class = 'long'
+post = []
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:services.txt','asset:service','asset:port']
 [[capability]]
 id = 'recon.osint-people'
 schema = 3
 phase = 'recon'
 label = 'OSINT PEOPLE'
-summary = 'Collect passive OSINT mentions and source pivots for a domain.'
-risk = 'R0'
+summary = 'People/identity OSINT enumeration and profile correlation'
+risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1589']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
-timeout = 1800
+timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-]
+inputs = [ { key = 'target', type = 'text', required = true, help = 'name, username, or email' } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:osint.txt']
+provides = ['artifact:people.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/osint_people.sh'
+
 [[capability.provider.operation]]
-name = 'OSINT Collect'
+name = 'Username Enum'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_osint; d='{domain}'; out={artifacts}/osint.txt; : > $out; if command -v theHarvester >/dev/null 2>&1; then theHarvester -d \"$d\" -b all -l 100 2>/dev/null | tee -a $out >/dev/null || true; fi; if command -v subfinder >/dev/null 2>&1; then subfinder -d \"$d\" -silent 2>/dev/null | sed 's/^/subdomain: /' >> $out || true; fi; sort -u $out -o $out; sed -n '1,400p' $out"
-args = []
+script = ''
+args = ['username_enum', '{target}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/osint.txt'
-timeout_class = 'long'
-post = ['sort_unique']
-success_regex = '.+'
+out_file = '{artifacts}/recon_osint-people/username_enum.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:osint.txt']
+provides = ['artifact:people.txt']
+
+[[capability.provider.operation]]
+name = 'Profile Correlation'
+runner = 'script'
+script = ''
+args = ['profile_correlation', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_osint-people/profile_correlation.txt'
+timeout_class = 'normal'
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:profiles.txt']
 [[capability]]
 id = 'recon.infra-profiling'
 schema = 3
 phase = 'recon'
 label = 'INFRA PROFILING'
-summary = 'Profile infrastructure headers/TLS/services for a target host.'
+summary = 'Profile infrastructure exposure and services from external sources'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1596']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
+parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'target', type = 'text', required = true },
-]
+inputs = [ { key = 'target', type = 'text', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:infra.json']
+provides = ['artifact:infra.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/infra_profiling.sh'
+
 [[capability.provider.operation]]
 name = 'Infra Profile'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_infra; t='{target}'; out={artifacts}/infra.json; hdr={artifacts}/recon_infra/headers.txt; : > $hdr; curl -sSI --max-time 15 \"https://$t\" 2>/dev/null | tee $hdr >/dev/null || curl -sSI --max-time 15 \"http://$t\" 2>/dev/null | tee $hdr >/dev/null || true; python3 -c \"import json,os; h=open('$hdr').read().splitlines() if os.path.exists('$hdr') else []; print(json.dumps({'target':'$t','headers':h[:120]}))\" > $out; cat $out"
-args = []
-output = 'json'
+script = ''
+args = ['infra_profile', '{target}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/infra.json'
+out_file = '{artifacts}/recon_infra-profiling/infra_profile.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = 'target'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:infra.json']
+provides = ['artifact:infra.txt']
+
+[[capability.provider.operation]]
+name = 'Exposure Map'
+runner = 'script'
+script = ''
+args = ['exposure_map', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_infra-profiling/exposure_map.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:exposure.txt']
 [[capability]]
 id = 'recon.code-leakage'
 schema = 3
 phase = 'recon'
 label = 'CODE LEAKAGE'
-summary = 'Scan local path for leaked secrets and git exposure.'
-risk = 'R0'
+summary = 'Scan for leaked secrets and sensitive code in repos/filesystems'
+risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1552']
 platforms = ['linux','android','windows']
 privileges = ['none']
-network = true
+network = false
 parser = 'lines'
-timeout = 900
+timeout = 1200
 opsec_safe = true
-inputs = [
-  { key = 'path', type = 'text', required = true },
-]
-requires_artifacts = []
-provides = ['artifact:code_leaks.txt']
+inputs = [ { key = 'target', type = 'text', required = true, help = 'path or repo URL' } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:secrets.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/code_leakage.sh'
+
 [[capability.provider.operation]]
-name = 'Code Leak Scan'
+name = 'Secret Scan'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_code; p='{path}'; out={artifacts}/code_leaks.txt; : > $out; if command -v gitleaks >/dev/null 2>&1; then gitleaks detect -s \"$p\" --no-banner -r {artifacts}/recon_code/gitleaks.json 2>/dev/null || true; [ -f {artifacts}/recon_code/gitleaks.json ] && cat {artifacts}/recon_code/gitleaks.json >> $out; fi; if command -v trufflehog >/dev/null 2>&1; then trufflehog filesystem \"$p\" 2>/dev/null | head -n 200 >> $out || true; fi; grep -RInE 'AKIA[0-9A-Z]{16}|-----BEGIN (RSA|OPENSSH|EC) PRIVATE KEY-----|xox[baprs]-' \"$p\" 2>/dev/null | head -n 200 >> $out || true; sed -n '1,400p' $out"
-args = []
+script = ''
+args = ['secret_scan', '{target}']
 output = 'lines'
 network = false
-out_file = '{artifacts}/code_leaks.txt'
+out_file = '{artifacts}/recon_code-leakage/secret_scan.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = '.+'
-depth = 'local'
-requires_artifacts = []
-provides = ['artifact:code_leaks.txt']
+post = ['sort_unique','extract_secrets','tag_provenance']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:secrets.txt']
+
+[[capability.provider.operation]]
+name = 'Git History'
+runner = 'script'
+script = ''
+args = ['git_history', '{target}']
+output = 'lines'
+network = false
+out_file = '{artifacts}/recon_code-leakage/git_history.txt'
+timeout_class = 'long'
+post = ['sort_unique','extract_secrets','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:git_secrets.txt']
 [[capability]]
 id = 'recon.ip-intelligence'
 schema = 3
 phase = 'recon'
 label = 'IP INTELLIGENCE'
-summary = 'Collect WHOIS/geo/ASN intelligence for an IP/CIDR.'
-risk = 'R0'
+summary = 'IP reputation, geo and ASN intelligence'
+risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1590']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
-timeout = 900
+parser = 'lines'
+timeout = 600
 opsec_safe = true
-inputs = [
-  { key = 'ip', type = 'ip', required = true },
-  { key = 'cidr', type = 'cidr', required = false, default = '' },
-]
-requires_artifacts = []
-provides = ['artifact:ip_intel.json']
+inputs = [ { key = 'ip', type = 'text', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ip_intel.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/ip_intelligence.sh'
+
 [[capability.provider.operation]]
-name = 'IP Intel'
+name = 'IP Reputation'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_ip; ip='{ip}'; cidr='{cidr}'; w={artifacts}/recon_ip/whois.txt; : > $w; whois ${cidr:-$ip} 2>/dev/null | tee $w >/dev/null || true; geo=''; if command -v geoiplookup >/dev/null 2>&1; then geo=$(geoiplookup $ip 2>/dev/null | head -n1); fi; python3 -c \"import json,os; w=open('$w').read().splitlines() if os.path.exists('$w') else []; print(json.dumps({'ip':'$ip','cidr':'$cidr','geo':'''$geo''','whois':w[:120]}))\" > {artifacts}/ip_intel.json; cat {artifacts}/ip_intel.json"
-args = []
-output = 'json'
+script = ''
+args = ['ip_reputation', '{ip}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/ip_intel.json'
+out_file = '{artifacts}/recon_ip-intelligence/ip_reputation.txt'
 timeout_class = 'short'
-post = ['sort_unique']
-success_regex = 'ip'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
 depth = 'passive'
-requires_artifacts = []
-provides = ['artifact:ip_intel.json']
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ip_intel.txt']
+
+[[capability.provider.operation]]
+name = 'Geo ASN'
+runner = 'script'
+script = ''
+args = ['geo_asn', '{ip}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_ip-intelligence/geo_asn.txt'
+timeout_class = 'short'
+post = ['sort_unique','extract_cidr','extract_asn']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ip_geo_asn.txt']
 [[capability]]
 id = 'recon.banner-grabbing'
 schema = 3
 phase = 'recon'
 label = 'BANNER GRABBING'
-summary = 'Grab service banners from a target port.'
+summary = 'Grab service banners and detect versions'
 risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1046']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'target', type = 'text', required = true },
-  { key = 'port', type = 'port', required = true },
-]
-requires_artifacts = []
-provides = ['artifact:banner.txt']
+inputs = [ { key = 'target', type = 'text', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:banners.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/banner_grabbing.sh'
+
 [[capability.provider.operation]]
-name = 'Grab Banner'
+name = 'Banner Grab'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_banner; t='{target}'; p='{port}'; out={artifacts}/banner.txt; : > $out; (echo | nc -nv -w 5 $t $p 2>&1 | head -n 80) >> $out || true; curl -sSI --max-time 10 http://$t:$p 2>/dev/null | head -n 40 >> $out || true; sed -n '1,120p' $out"
-args = []
+script = ''
+args = ['banner_grab', '{target}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/banner.txt'
-timeout_class = 'short'
-post = ['sort_unique']
+out_file = '{artifacts}/recon_banner-grabbing/banner_grab.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
 success_regex = '.+'
 depth = 'active'
-requires_artifacts = []
-provides = ['artifact:banner.txt']
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:banners.txt']
+
+[[capability.provider.operation]]
+name = 'Version Detect'
+runner = 'script'
+script = ''
+args = ['version_detect', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_banner-grabbing/version_detect.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:versions.txt']
 [[capability]]
 id = 'recon.js-analysis'
 schema = 3
 phase = 'recon'
 label = 'JS ANALYSIS'
-summary = 'Collect JS URLs, fetch scripts, and extract endpoints/secrets candidates'
-risk = 'R0'
+summary = 'Harvest JS files and extract endpoints/secrets from JavaScript'
+risk = 'R1'
 noise = 'low'
 mitre = ['T1595']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
 parser = 'lines'
-timeout = 1800
+timeout = 1200
 opsec_safe = true
-inputs = [ { key = 'url', type = 'url', required = true }, { key = 'domain', type = 'domain', required = false, default = '' } ]
-requires_artifacts = ['artifact:live.txt']
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:js_urls.txt','artifact:js_endpoints.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/js_analysis.sh'
+
 [[capability.provider.operation]]
 name = 'JS URL Harvest'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_js; out={artifacts}/js_urls.txt; : > \"$out\"; if command -v katana >/dev/null 2>&1; then katana -u {url} -jc -d 2 -silent 2>/dev/null | grep -E '\\.js(\\?|$)' >> \"$out\" || true; fi; if command -v gau >/dev/null 2>&1 && [ -n '{domain}' ]; then gau --subs {domain} 2>/dev/null | grep -E '\\.js(\\?|$)' >> \"$out\" || true; fi; curl -s --max-time 20 {url} 2>/dev/null | grep -Eo 'src=[\"'\\''][^\"'\\'']+\\.js[^\"'\\'']*' | sed \"s/src=[\\\"'']//\" >> \"$out\" || true; sort -u \"$out\" -o \"$out\"; cat \"$out\""
-args = []
+script = ''
+args = ['js_url_harvest', '{url}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/js_urls.txt'
+out_file = '{artifacts}/recon_js-analysis/js_url_harvest.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = '.+'
-depth = 'passive'
-provides = ['artifact:js_urls.txt']
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:js_urls.txt','asset:url']
 
 [[capability.provider.operation]]
-name = 'JS Endpoint Extract'
+name = 'Endpoint Extract'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_js/files; urls={artifacts}/js_urls.txt; endpoints={artifacts}/js_endpoints.txt; : > \"$endpoints\"; if [ -f \"$urls\" ]; then while IFS= read -r u; do [ -z \"$u\" ] && continue; f={artifacts}/recon_js/files/$(echo \"$u\" | md5sum | cut -c1-10).js; curl -s --max-time 15 \"$u\" -o \"$f\" 2>/dev/null || true; grep -Eo '(/api/[a-zA-Z0-9_./-]+|https?://[^\"'\\'' ]+|/v[0-9]+/[a-zA-Z0-9_./-]+)' \"$f\" 2>/dev/null >> \"$endpoints\" || true; done < <(head -n 50 \"$urls\"); fi; sort -u \"$endpoints\" -o \"$endpoints\"; cat \"$endpoints\""
-args = []
+script = ''
+args = ['endpoint_extract', '{url}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/js_endpoints.txt'
-timeout_class = 'long'
-post = ['sort_unique']
-success_regex = '.+'
+out_file = '{artifacts}/recon_js-analysis/endpoint_extract.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
 depth = 'active'
-requires_artifacts = ['artifact:js_urls.txt']
-provides = ['artifact:js_endpoints.txt']
+requires_artifacts = ['artifact:scope.txt','artifact:js_urls.txt']
+provides = ['artifact:js_endpoints.txt','asset:url']
 [[capability]]
 id = 'recon.takeover'
 schema = 3
 phase = 'recon'
 label = 'TAKEOVER'
-summary = 'Detect dangling CNAMEs and probable subdomain takeover candidates with evidence'
-risk = 'R0'
-noise = 'silent'
+summary = 'Check subdomain takeover and verify dangling CNAMEs'
+risk = 'R2'
+noise = 'medium'
 mitre = ['T1584']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
-timeout = 900
-opsec_safe = true
+parser = 'lines'
+timeout = 1200
+opsec_safe = false
 inputs = [ { key = 'domain', type = 'domain', required = true } ]
-requires_artifacts = ['artifact:subs.txt']
-provides = ['artifact:takeover.json']
+requires_artifacts = ['artifact:scope.txt','artifact:subs.txt']
+provides = ['artifact:takeover.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/takeover.sh'
+
 [[capability.provider.operation]]
-name = 'CNAME and Takeover Check'
+name = 'Takeover Check'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_takeover; subs={artifacts}/subs.txt; out={artifacts}/recon_takeover/cnames.txt; : > \"$out\"; if [ -f \"$subs\" ]; then while IFS= read -r h; do [ -z \"$h\" ] && continue; c=$(dig +short CNAME \"$h\" 2>/dev/null | head -n1); if [ -n \"$c\" ]; then echo \"$h CNAME $c\" >> \"$out\"; fi; done < <(head -n 200 \"$subs\"); fi; if command -v nuclei >/dev/null 2>&1 && [ -f \"$subs\" ]; then nuclei -l \"$subs\" -t http/takeovers/ -silent -jsonl -o {artifacts}/takeover.json 2>/dev/null || true; fi; if [ ! -s {artifacts}/takeover.json ]; then python3 -c \"import json; lines=open('$out').read().splitlines() if __import__('os').path.exists('$out') else []; print(json.dumps({'candidates':[{'host':l.split()[0],'cname':l.split()[-1]} for l in lines if 'CNAME' in l]}))\" > {artifacts}/takeover.json; fi; cat {artifacts}/takeover.json"
-args = []
-output = 'json'
+script = ''
+args = ['takeover_check', '{domain}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/takeover.json'
+out_file = '{artifacts}/recon_takeover/takeover_check.txt'
 timeout_class = 'normal'
-post = []
-success_regex = 'candidates|template|host'
-depth = 'confirm'
-requires_artifacts = ['artifact:subs.txt']
-provides = ['artifact:takeover.json']
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:takeover.txt']
+
+[[capability.provider.operation]]
+name = 'CNAME Verify'
+runner = 'script'
+script = ''
+args = ['cname_verify', '{domain}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_takeover/cname_verify.txt'
+timeout_class = 'short'
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:cname.txt']
 [[capability]]
 id = 'recon.iot-exposure'
 schema = 3
 phase = 'recon'
 label = 'IOT EXPOSURE'
-summary = 'Check IoT/MQTT/service exposure indicators on target.'
-risk = 'R1'
-noise = 'low'
+summary = 'Scan for exposed IoT services and collect banners'
+risk = 'R2'
+noise = 'medium'
 mitre = ['T1595']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
-timeout = 900
-opsec_safe = true
-inputs = [
-  { key = 'target', type = 'text', required = true },
-  { key = 'broker', type = 'text', required = false, default = '' },
-  { key = 'interface', type = 'text', required = false, default = '' },
-]
-requires_artifacts = []
-provides = ['artifact:iot.json']
+parser = 'lines'
+timeout = 1200
+opsec_safe = false
+inputs = [ { key = 'target', type = 'text', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:iot.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/iot_exposure.sh'
+
 [[capability.provider.operation]]
-name = 'IoT Exposure Check'
+name = 'IOT Scan'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_iot; t='{target}'; b='{broker}'; out={artifacts}/iot.json; n={artifacts}/recon_iot/nmap.txt; : > $n; if command -v nmap >/dev/null 2>&1; then nmap -Pn -n -p 1883,5683,8883,554,8000,8080,8443 $t -oG - 2>/dev/null | tee $n >/dev/null || true; fi; python3 -c \"import json,os; lines=open('$n').read().splitlines() if os.path.exists('$n') else []; print(json.dumps({'target':'$t','broker':'$b','nmap':lines[:200]}))\" > $out; cat $out"
-args = []
-output = 'json'
+script = ''
+args = ['iot_scan', '{target}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/iot.json'
+out_file = '{artifacts}/recon_iot-exposure/iot_scan.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = 'target'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
 depth = 'active'
-requires_artifacts = []
-provides = ['artifact:iot.json']
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:iot.txt']
+
+[[capability.provider.operation]]
+name = 'Banner Enum'
+runner = 'script'
+script = ''
+args = ['banner_enum', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_iot-exposure/banner_enum.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:iot_banners.txt']
 [[capability]]
 id = 'recon.darkweb-monitoring'
 schema = 3
 phase = 'recon'
 label = 'DARKWEB MONITORING'
-summary = 'Check breach/paste-source indicators for domain/email (authorized monitoring).'
-risk = 'R0'
+summary = 'Search dark web and breach sources for target mentions'
+risk = 'R1'
 noise = 'low'
-mitre = ['T1595']
+mitre = ['T1596']
 platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-parser = 'json'
+parser = 'lines'
 timeout = 900
 opsec_safe = true
-inputs = [
-  { key = 'domain', type = 'domain', required = true },
-  { key = 'email', type = 'email', required = false, default = '' },
-]
+inputs = [ { key = 'target', type = 'text', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:darkweb.json']
+provides = ['artifact:darkweb.txt']
 
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/darkweb_monitoring.sh'
+
 [[capability.provider.operation]]
-name = 'Exposure Monitor'
+name = 'Darkweb Search'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_darkweb; d='{domain}'; e='{email}'; out={artifacts}/darkweb.json; hits={artifacts}/recon_darkweb/hits.txt; : > $hits; if command -v h8mail >/dev/null 2>&1 && [ -n \"$e\" ]; then h8mail -t \"$e\" --json {artifacts}/recon_darkweb/h8mail.json 2>/dev/null || true; [ -f {artifacts}/recon_darkweb/h8mail.json ] && cat {artifacts}/recon_darkweb/h8mail.json >> $hits; fi; python3 -c \"import json,os; h=open('$hits').read().splitlines() if os.path.exists('$hits') else []; print(json.dumps({'domain':'$d','email':'$e','evidence_count':len(h),'evidence':h[:200]}))\" > $out; cat $out"
-args = []
-output = 'json'
+script = ''
+args = ['darkweb_search', '{target}']
+output = 'lines'
 network = true
-out_file = '{artifacts}/darkweb.json'
+out_file = '{artifacts}/recon_darkweb-monitoring/darkweb_search.txt'
 timeout_class = 'normal'
-post = ['sort_unique']
-success_regex = 'domain'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
 depth = 'passive'
 requires_artifacts = ['artifact:scope.txt']
-provides = ['artifact:darkweb.json']
+provides = ['artifact:darkweb.txt']
 
+[[capability.provider.operation]]
+name = 'Credential Leak'
+runner = 'script'
+script = ''
+args = ['credential_leak', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_darkweb-monitoring/credential_leak.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:credential_leaks.txt']
 [[capability]]
 id = 'recon.port-discovery'
 schema = 3
 phase = 'recon'
 label = 'PORT DISCOVERY'
-summary = 'Discover open TCP/UDP ports for in-scope hosts and emit ports.json'
+summary = 'Fast and comprehensive port discovery with multiple scanners'
 risk = 'R2'
 noise = 'medium'
 mitre = ['T1046']
-platforms = ['linux']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['artifact:ports.json','asset:service']
 parser = 'lines'
-probe = []
 timeout = 1800
-retry = 1
-concurrency = 1
-cache_ttl = 3600
-artifacts = ['json']
-reversible = false
-cleanup = ''
-chains = []
 opsec_safe = false
-native = true
-shell_escape = false
-inputs = [
-  { key = 'target', type = 'text', required = true, help = 'IP, CIDR, or host' },
-]
+inputs = [ { key = 'target', type = 'text', required = true, help = 'host, domain, or CIDR' } ]
 requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ports.txt','asset:port']
+
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/port_discovery.sh'
+
 [[capability.provider.operation]]
-name = 'Port Scan'
+name = 'Fast Scan'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_port-discovery; t='{target}'; out={artifacts}/recon_port-discovery/ports.json; : > {artifacts}/recon_port-discovery/raw.txt; if command -v naabu >/dev/null 2>&1; then naabu -host \"$t\" -top-ports 1000 -silent -json -o {artifacts}/recon_port-discovery/naabu.json 2>/dev/null || true; cat {artifacts}/recon_port-discovery/naabu.json >> {artifacts}/recon_port-discovery/raw.txt 2>/dev/null || true; elif command -v nmap >/dev/null 2>&1; then nmap -Pn --top-ports 1000 -oG {artifacts}/recon_port-discovery/nmap.gnmap \"$t\" >/dev/null 2>&1 || true; cat {artifacts}/recon_port-discovery/nmap.gnmap >> {artifacts}/recon_port-discovery/raw.txt 2>/dev/null || true; fi; python3 -c \"import json,os,re\nraw='{artifacts}/recon_port-discovery/raw.txt'\nrows=[]\nif os.path.exists(raw):\n  for line in open(raw):\n    line=line.strip()\n    if not line: continue\n    try:\n      j=json.loads(line); ip=j.get('ip') or j.get('host') or '$t'; port=j.get('port')\n      if port: rows.append({'host':ip,'port':int(port),'proto':'tcp','source':'naabu'})\n      continue\n    except Exception: pass\n    m=re.search(r'Host: (\\S+).*Ports: (.+)', line)\n    if m:\n      host=m.group(1)\n      for p in m.group(2).split(','):\n        pm=re.match(r'\\s*(\\d+)/open', p)\n        if pm: rows.append({'host':host,'port':int(pm.group(1)),'proto':'tcp','source':'nmap'})\nopen('$out','w').write(json.dumps({'target':'$t','ports':rows}, indent=2))\nprint(len(rows))\" | tee {artifacts}/recon_port-discovery/count.txt >/dev/null; cp \"$out\" {artifacts}/ports.json; cat \"$out\""
-args = []
+script = ''
+args = ['fast_scan', '{target}']
 output = 'lines'
 network = true
-timeout_class = 'long'
-out_file = '{artifacts}/ports.json'
-post = []
-success_regex = 'ports'
-failure_regex = '(?i)(permission denied|command not found|fatal)'
-provides = ['artifact:ports.json','asset:service']
+out_file = '{artifacts}/recon_port-discovery/fast_scan.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ports.txt','asset:port']
 
+[[capability.provider.operation]]
+name = 'Comprehensive Scan'
+runner = 'script'
+script = ''
+args = ['comprehensive_scan', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_port-discovery/comprehensive_scan.txt'
+timeout_class = 'long'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ports_full.txt','asset:port']
 [[capability]]
 id = 'recon.service-fingerprint'
 schema = 3
 phase = 'recon'
 label = 'SERVICE FINGERPRINT'
-summary = 'Fingerprint services/versions on discovered ports and emit services.json'
+summary = 'Fingerprint services and versions on discovered hosts'
 risk = 'R2'
 noise = 'medium'
-mitre = ['T1046','T1592']
-platforms = ['linux']
+mitre = ['T1046']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['artifact:services.json']
 parser = 'lines'
-probe = []
-timeout = 3600
-retry = 1
-concurrency = 1
-cache_ttl = 3600
-artifacts = ['json']
-reversible = false
-cleanup = ''
-chains = []
+timeout = 1200
 opsec_safe = false
-native = true
-shell_escape = false
-inputs = [
-  { key = 'target', type = 'text', required = true, help = 'IP or host' },
-  { key = 'ports', type = 'text', required = false, default = '80,443', help = 'Comma-separated ports' },
-]
-requires_artifacts = ['artifact:ports.json']
+inputs = [ { key = 'target', type = 'text', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:service_fp.txt']
+
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/service_fingerprint.sh'
+
 [[capability.provider.operation]]
 name = 'Service Fingerprint'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_service-fingerprint; t='{target}'; ports='{ports}'; out={artifacts}/services.json; if command -v nmap >/dev/null 2>&1; then nmap -Pn -sV -sC -p \"$ports\" -oX {artifacts}/recon_service-fingerprint/nmap.xml \"$t\" >/dev/null 2>&1 || true; fi; python3 -c \"import json,os,re\nxml='{artifacts}/recon_service-fingerprint/nmap.xml'\nsvcs=[]\nif os.path.exists(xml):\n  t=open(xml).read()\n  for m in re.finditer(r'portid=\\\"(\\d+)\\\"[^>]*protocol=\\\"(\\w+)\\\".*?<state state=\\\"open\\\".*?(?:<service([^>]*)/>)?', t, re.S):\n    attrs=m.group(3) or ''\n    name=re.search(r'name=\\\"([^\\\"]*)\\\"', attrs); prod=re.search(r'product=\\\"([^\\\"]*)\\\"', attrs); ver=re.search(r'version=\\\"([^\\\"]*)\\\"', attrs)\n    svcs.append({'port':int(m.group(1)),'proto':m.group(2),'service':name.group(1) if name else '','product':prod.group(1) if prod else '','version':ver.group(1) if ver else ''})\nopen('$out','w').write(json.dumps({'target':'$t','services':svcs}, indent=2))\nprint(len(svcs))\" | tee {artifacts}/recon_service-fingerprint/count.txt >/dev/null; cat \"$out\""
-args = []
+script = ''
+args = ['service_fp', '{target}']
 output = 'lines'
 network = true
-timeout_class = 'long'
-out_file = '{artifacts}/services.json'
-post = []
-success_regex = 'services'
-failure_regex = '(?i)(fatal|permission denied)'
-provides = ['artifact:services.json']
+out_file = '{artifacts}/recon_service-fingerprint/service_fp.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.+'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:service_fp.txt','asset:service']
 
+[[capability.provider.operation]]
+name = 'Version Fingerprint'
+runner = 'script'
+script = ''
+args = ['version_fp', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_service-fingerprint/version_fp.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:version_fp.txt']
 [[capability]]
 id = 'recon.git-exposure'
 schema = 3
 phase = 'recon'
 label = 'GIT EXPOSURE'
-summary = 'Probe for exposed .git and dump/index secrets into evidence artifacts'
-risk = 'R1'
-noise = 'low'
-mitre = ['T1213']
-platforms = ['linux']
+summary = 'Detect exposed git repos and dump/scan them for leaks'
+risk = 'R2'
+noise = 'medium'
+mitre = ['T1552']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['artifact:git_exposure.json']
 parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 1
-cache_ttl = 3600
-artifacts = ['json','text']
-reversible = false
-cleanup = ''
-chains = []
+timeout = 1200
 opsec_safe = false
-native = true
-shell_escape = false
-inputs = [
-  { key = 'url', type = 'url', required = true, help = 'Base URL' },
-]
-requires_artifacts = ['artifact:live.txt']
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:git_exposure.txt']
+
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/git_exposure.sh'
+
 [[capability.provider.operation]]
-name = 'Git Exposure Probe'
+name = 'Git Leak'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_git-exposure; base='{url}'; out={artifacts}/git_exposure.json; : > {artifacts}/recon_git-exposure/probe.txt; for p in .git/HEAD .git/config; do code=$(curl -s -o {artifacts}/recon_git-exposure/$(echo $p|tr '/' '_') -w '%{http_code}' --max-time 20 \"$base/$p\" 2>/dev/null || echo 000); echo \"$p $code\" >> {artifacts}/recon_git-exposure/probe.txt; done; python3 -c \"import json,os\nrows=[]\nfor line in open('{artifacts}/recon_git-exposure/probe.txt'):\n  line=line.strip()\n  if not line: continue\n  p,c=line.split()[:2]; rows.append({'path':p,'status':int(c) if c.isdigit() else 0,'exposed':c=='200'})\nexp=any(r['exposed'] for r in rows)\nopen('$out','w').write(json.dumps({'url':'$base','exposed':exp,'checks':rows}, indent=2))\nprint('exposed' if exp else 'clean')\" | tee {artifacts}/recon_git-exposure/status.txt >/dev/null; cat \"$out\""
-args = []
+script = ''
+args = ['git_leak', '{url}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_git-exposure/git_leak.txt'
 timeout_class = 'normal'
-out_file = '{artifacts}/git_exposure.json'
-post = []
-success_regex = 'url'
-failure_regex = '(?i)(fatal)'
-provides = ['artifact:git_exposure.json']
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:git_exposure.txt']
 
+[[capability.provider.operation]]
+name = 'Repo Dump'
+runner = 'script'
+script = ''
+args = ['repo_dump', '{url}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_git-exposure/repo_dump.txt'
+timeout_class = 'long'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:git_dump.txt']
 [[capability]]
 id = 'recon.snmp-smb-ldap'
 schema = 3
 phase = 'recon'
 label = 'SNMP SMB LDAP'
-summary = 'Enumerate SNMP/SMB/LDAP exposure for in-scope host'
+summary = 'Enumerate SNMP, SMB and LDAP services'
 risk = 'R2'
 noise = 'medium'
-mitre = ['T1046','T1135']
-platforms = ['linux']
+mitre = ['T1046']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = true
-requires = []
-provides = ['artifact:netenum.json']
 parser = 'lines'
-probe = []
-timeout = 900
-retry = 1
-concurrency = 1
-cache_ttl = 1800
-artifacts = ['json']
-reversible = false
-cleanup = ''
-chains = []
+timeout = 1200
 opsec_safe = false
-native = true
-shell_escape = false
-inputs = [
-  { key = 'ip', type = 'ip', required = true, help = 'Target IP' },
-]
-requires_artifacts = []
+inputs = [ { key = 'target', type = 'text', required = true } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:snmp_smb_ldap.txt']
+
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/snmp_smb_ldap.sh'
+
 [[capability.provider.operation]]
-name = 'Network Enum'
+name = 'SNMP Enum'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_snmp-smb-ldap; ip='{ip}'; out={artifacts}/netenum.json; : > {artifacts}/recon_snmp-smb-ldap/snmp.txt; : > {artifacts}/recon_snmp-smb-ldap/smb.txt; : > {artifacts}/recon_snmp-smb-ldap/ldap.txt; if command -v snmpwalk >/dev/null 2>&1; then snmpwalk -v2c -c public \"$ip\" 2>/dev/null | head -n 120 > {artifacts}/recon_snmp-smb-ldap/snmp.txt || true; fi; if command -v smbclient >/dev/null 2>&1; then smbclient -N -L //$ip 2>/dev/null | head -n 120 > {artifacts}/recon_snmp-smb-ldap/smb.txt || true; fi; if command -v ldapsearch >/dev/null 2>&1; then ldapsearch -x -H ldap://$ip -s base -b '' 2>/dev/null | head -n 120 > {artifacts}/recon_snmp-smb-ldap/ldap.txt || true; fi; python3 -c \"import json,os\ndef lines(p):\n  return [l.strip() for l in open(p).read().splitlines() if l.strip()][:80] if os.path.exists(p) else []\no={'ip':'$ip','snmp':lines('{artifacts}/recon_snmp-smb-ldap/snmp.txt'),'smb':lines('{artifacts}/recon_snmp-smb-ldap/smb.txt'),'ldap':lines('{artifacts}/recon_snmp-smb-ldap/ldap.txt')}\nopen('$out','w').write(json.dumps(o, indent=2))\nprint(sum(len(o[k]) for k in ('snmp','smb','ldap')))\" | tee {artifacts}/recon_snmp-smb-ldap/count.txt >/dev/null; cat \"$out\""
-args = []
+script = ''
+args = ['snmp_enum', '{target}']
 output = 'lines'
 network = true
+out_file = '{artifacts}/recon_snmp-smb-ldap/snmp_enum.txt'
 timeout_class = 'normal'
-out_file = '{artifacts}/netenum.json'
-post = []
-success_regex = 'ip'
-failure_regex = '(?i)(fatal)'
-provides = ['artifact:netenum.json']
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:snmp.txt']
+
+[[capability.provider.operation]]
+name = 'SMB Enum'
+runner = 'script'
+script = ''
+args = ['smb_enum', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_snmp-smb-ldap/smb_enum.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:smb.txt']
+
+[[capability.provider.operation]]
+name = 'LDAP Enum'
+runner = 'script'
+script = ''
+args = ['ldap_enum', '{target}']
+output = 'lines'
+network = true
+out_file = '{artifacts}/recon_snmp-smb-ldap/ldap_enum.txt'
+timeout_class = 'normal'
+post = ['sort_unique','tag_provenance']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:ldap.txt']
 [[capability]]
 id = 'recon.attack-surface-graph'
 schema = 3
 phase = 'recon'
 label = 'ATTACK SURFACE GRAPH'
-summary = 'Merge recon artifacts into assets.json, graph.json, and ranked report'
+summary = 'Build a graph from discovered recon artifacts'
 risk = 'R0'
 noise = 'silent'
 mitre = ['T1595']
-platforms = ['linux']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = false
 parser = 'json'
-timeout = 120
+timeout = 300
 opsec_safe = true
-inputs = []
-requires_artifacts = []
-provides = ['artifact:assets.json','artifact:graph.json','artifact:recon-report.md']
+inputs = [ { key = 'domain', type = 'domain', required = false } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:attack_surface_graph.json']
+
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/attack_surface_graph.py'
+
 [[capability.provider.operation]]
 name = 'Build Graph'
 runner = 'script'
-script = "mkdir -p {artifacts}; python3 -c \"import json,os; art='{artifacts}'; p=os.path.join(art,'subs.txt'); subs=[l.strip() for l in open(p)] if os.path.exists(p) else []; assets=[{'host':h,'sources':['subs.txt'],'score':50,'next':['http-probe']} for h in sorted(set(subs))]; open(os.path.join(art,'assets.json'),'w').write(json.dumps({'assets':assets},indent=2)); open(os.path.join(art,'graph.json'),'w').write(json.dumps({'nodes':[{'id':a['host'],'type':'host'} for a in assets],'edges':[]},indent=2)); open(os.path.join(art,'recon-report.md'),'w').write('# Recon Report\\n\\nHosts: '+str(len(assets))+'\\n'); print(json.dumps({'hosts':len(assets)}))\""
-args = []
+script = ''
+args = ['build_graph']
 output = 'json'
 network = false
+out_file = '{artifacts}/recon_attack-surface-graph/graph.json'
 timeout_class = 'short'
-out_file = '{artifacts}/assets.json'
-post = []
-success_regex = 'hosts'
-provides = ['artifact:assets.json','artifact:graph.json','artifact:recon-report.md']
-
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:attack_surface_graph.json']
 [[capability]]
 id = 'recon.report'
 schema = 3
 phase = 'recon'
 label = 'RECON REPORT'
-summary = 'Render recon markdown report from merged assets'
+summary = 'Render a markdown recon report from collected artifacts'
 risk = 'R0'
 noise = 'silent'
 mitre = ['T1595']
-platforms = ['linux']
+platforms = ['linux','android','windows']
 privileges = ['none']
 network = false
 parser = 'lines'
-timeout = 120
+timeout = 300
 opsec_safe = true
-inputs = []
-requires_artifacts = ['artifact:assets.json']
-provides = ['artifact:recon-report.md']
+inputs = [ { key = 'domain', type = 'domain', required = false } ]
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:report.md']
+
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/report.sh'
+
 [[capability.provider.operation]]
 name = 'Render Report'
 runner = 'script'
-script = "test -f {artifacts}/assets.json && python3 -c \"import json,os; a=json.load(open('{artifacts}/assets.json')); assets=a.get('assets',[]); lines=['# 84N Recon Report','',f'Total assets: {len(assets)}','']+[f\\\"- {x.get('host',x.get('url','unknown'))} score={x.get('score','')}\\\" for x in assets[:100]]; open('{artifacts}/recon-report.md','w').write('\\n'.join(lines)+'\\n'); print('{artifacts}/recon-report.md')\""
-args = []
+script = ''
+args = ['render_report']
 output = 'lines'
 network = false
+out_file = '{artifacts}/recon_report/report.md'
 timeout_class = 'short'
-out_file = '{artifacts}/recon-report.md'
-post = []
-success_regex = 'recon-report.md'
-provides = ['artifact:recon-report.md']
-
-
+post = ['sort_unique']
+success_regex = '.+'
+depth = 'passive'
+requires_artifacts = ['artifact:scope.txt']
+provides = ['artifact:report.md']
 [[capability]]
 id = 'recon.live-host-probe'
 schema = 3
 phase = 'recon'
 label = 'LIVE HOST PROBE'
-summary = 'Probe candidate hosts for live HTTP services and emit live.json contract'
+summary = 'Probe candidate hosts for live HTTP services and emit live contracts'
 risk = 'R1'
 noise = 'low'
 mitre = ['T1595']
@@ -1271,15 +1718,15 @@ opsec_safe = true
 inputs = [ { key = 'domain', type = 'domain', required = true } ]
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:live.json','artifact:live.txt']
+
 [[capability.provider]]
-binary = 'httpx-pd'
-[[capability.provider]]
-binary = 'bash'
+binary = 'recon/live_host_probe.sh'
+
 [[capability.provider.operation]]
 name = 'Probe Live Hosts'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_live-host-probe; out={artifacts}/recon_live-host-probe/httpx.json; : > $out; if [ -f {artifacts}/subs.txt ] && command -v httpx >/dev/null 2>&1; then httpx -l {artifacts}/subs.txt -silent -nc -sc -title -td -json -o $out 2>/dev/null || true; elif [ -f {artifacts}/subs.txt ] && command -v httpx-pd >/dev/null 2>&1; then httpx-pd -l {artifacts}/subs.txt -silent -nc -sc -title -td -json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"hosts\":[]}' > $out; fi; cat $out"
-args = []
+script = ''
+args = ['probe_live', '{domain}']
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_live-host-probe/httpx.json'
@@ -1289,13 +1736,12 @@ success_regex = '.+'
 depth = 'active'
 requires_artifacts = ['artifact:scope.txt']
 provides = ['artifact:live.json','artifact:live.txt']
-[[capability.provider]]
-binary = 'bash'
+
 [[capability.provider.operation]]
 name = 'Build Live Contract'
 runner = 'script'
-script = "mkdir -p {artifacts}; if [ -f {artifacts}/recon_live-host-probe/httpx.json ]; then cp {artifacts}/recon_live-host-probe/httpx.json {artifacts}/live.json; grep -Eo 'https?://[^\" ]+' {artifacts}/recon_live-host-probe/httpx.json | sort -u > {artifacts}/live.txt || true; else echo '{\"hosts\":[]}' > {artifacts}/live.json; : > {artifacts}/live.txt; fi; wc -l < {artifacts}/live.txt | tr -d ' '"
-args = []
+script = ''
+args = ['build_contract']
 output = 'lines'
 network = false
 out_file = '{artifacts}/live.txt'
@@ -1304,7 +1750,6 @@ post = ['sort_unique']
 success_regex = '[0-9]+'
 requires_artifacts = []
 provides = ['artifact:live.txt','artifact:live.json']
-
 [[capability]]
 id = 'recon.waf-cdn-detect'
 schema = 3
@@ -1323,72 +1768,71 @@ opsec_safe = true
 inputs = [ { key = 'url', type = 'url', required = true } ]
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:waf.json','artifact:origins.txt']
+
 [[capability.provider]]
-binary = 'wafw00f'
-[[capability.provider]]
-binary = 'bash'
+binary = 'recon/waf_cdn_detect.sh'
+
 [[capability.provider.operation]]
 name = 'WAF Detect'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_waf-cdn-detect; out={artifacts}/recon_waf-cdn-detect/waf.json; : > $out; if command -v wafw00f >/dev/null 2>&1; then wafw00f -a -f json -o $out {url} 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"url\":\"{url}\",\"waf\":null}' > $out; fi; cat $out"
-args = []
+script = ''
+args = ['waf_detect', '{url}']
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_waf-cdn-detect/waf.json'
 timeout_class = 'normal'
-post = []
-success_regex = 'url|waf'
+post = ['sort_unique']
+success_regex = '.+'
 depth = 'active'
 requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:waf.json','artifact:origins.txt']
-[[capability.provider]]
-binary = 'bash'
+provides = ['artifact:waf.json']
+
 [[capability.provider.operation]]
 name = 'Origin Candidates'
 runner = 'script'
-script = "mkdir -p {artifacts}; (dig +short {url} A 2>/dev/null || true) | sed 's#https\\?://##;s#/.*##' | sort -u > {artifacts}/origins.txt; cat {artifacts}/origins.txt"
-args = []
+script = ''
+args = ['origin_candidates', '{url}']
 output = 'lines'
 network = true
 out_file = '{artifacts}/origins.txt'
 timeout_class = 'short'
 post = ['sort_unique']
-success_regex = '.+'
+success_regex = '.*'
+requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:origins.txt']
-
 [[capability]]
 id = 'recon.content-discovery'
 schema = 3
 phase = 'recon'
 label = 'CONTENT DISCOVERY'
-summary = 'Discover directories/files on live web targets with calibrated output'
+summary = 'Discover directories/files on live web targets with multiple tools'
 risk = 'R2'
 noise = 'medium'
 mitre = ['T1595']
 platforms = ['linux']
 privileges = ['none']
 network = true
-parser = 'lines'
+parser = 'json'
 timeout = 1800
 opsec_safe = true
 inputs = [ { key = 'url', type = 'url', required = true } ]
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:content.json']
+
 [[capability.provider]]
-binary = 'ffuf'
-[[capability.provider]]
-binary = 'bash'
+binary = 'recon/content_discovery.sh'
+
 [[capability.provider.operation]]
 name = 'Directory Discovery'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_content-discovery; out={artifacts}/recon_content-discovery/ffuf.json; : > $out; if command -v ffuf >/dev/null 2>&1; then ffuf -u {url}/FUZZ -w {wl:web/raft-medium-directories.txt} -mc all -fc 404 -ac -of json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"results\":[]}' > $out; fi; cat $out"
-args = []
+script = ''
+args = ['directory_discovery', '{url}']
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_content-discovery/ffuf.json'
 timeout_class = 'long'
-post = []
-success_regex = 'results|commandline'
+post = ['sort_unique']
+success_regex = '.+'
 depth = 'active'
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:content.json']
@@ -1410,21 +1854,21 @@ opsec_safe = true
 inputs = [ { key = 'url', type = 'url', required = true } ]
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:params.json']
+
 [[capability.provider]]
-binary = 'arjun'
-[[capability.provider]]
-binary = 'bash'
+binary = 'recon/parameter_discovery.sh'
+
 [[capability.provider.operation]]
 name = 'Parameter Discovery'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_parameter-discovery; out={artifacts}/recon_parameter-discovery/arjun.json; : > $out; if command -v arjun >/dev/null 2>&1; then arjun -u {url} -m GET -oJ $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"params\":[]}' > $out; fi; cat $out"
-args = []
+script = ''
+args = ['parameter_discovery', '{url}']
 output = 'json'
 network = true
 out_file = '{artifacts}/recon_parameter-discovery/arjun.json'
 timeout_class = 'long'
-post = []
-success_regex = 'params|url'
+post = ['sort_unique']
+success_regex = '.*'
 depth = 'active'
 requires_artifacts = ['artifact:live.txt']
 provides = ['artifact:params.json']
@@ -1433,44 +1877,8 @@ id = 'recon.api-discovery'
 schema = 3
 phase = 'recon'
 label = 'API DISCOVERY'
-summary = 'Discover API endpoints, specs, and GraphQL surfaces'
-risk = 'R1'
-noise = 'low'
-mitre = ['T1595']
-platforms = ['linux']
-privileges = ['none']
-network = true
-parser = 'lines'
-timeout = 900
-opsec_safe = true
-inputs = [ { key = 'url', type = 'url', required = true } ]
-requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:api.json']
-[[capability.provider]]
-binary = 'ffuf'
-[[capability.provider]]
-binary = 'bash'
-[[capability.provider.operation]]
-name = 'API Path Discovery'
-runner = 'script'
-script = "mkdir -p {artifacts}/recon_api-discovery; out={artifacts}/recon_api-discovery/ffuf.json; : > $out; if command -v ffuf >/dev/null 2>&1; then ffuf -u {url}/FUZZ -w {wl:web/api-endpoints.txt} -mc 200,401,403 -of json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"results\":[]}' > $out; fi; cat $out"
-args = []
-output = 'json'
-network = true
-out_file = '{artifacts}/recon_api-discovery/ffuf.json'
-timeout_class = 'normal'
-post = []
-success_regex = 'results|commandline'
-depth = 'active'
-requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:api.json']
-[[capability]]
-id = 'recon.vhost'
-schema = 3
-phase = 'recon'
-label = 'VHOST DISCOVERY'
-summary = 'Discover virtual hosts by Host-header fuzzing'
-risk = 'R1'
+summary = 'Discover API endpoints and specs on live targets'
+risk = 'R2'
 noise = 'medium'
 mitre = ['T1595']
 platforms = ['linux']
@@ -1479,68 +1887,99 @@ network = true
 parser = 'json'
 timeout = 1800
 opsec_safe = true
-inputs = [ { key = 'url', type = 'url', required = true }, { key = 'domain', type = 'domain', required = true } ]
+inputs = [ { key = 'url', type = 'url', required = true } ]
 requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:vhosts.json']
+provides = ['artifact:api.json']
+
 [[capability.provider]]
-binary = 'ffuf'
+binary = 'recon/api_discovery.sh'
+
+[[capability.provider.operation]]
+name = 'API Path Discovery'
+runner = 'script'
+script = ''
+args = ['api_path_discovery', '{url}']
+output = 'json'
+network = true
+out_file = '{artifacts}/recon_api-discovery/api.json'
+timeout_class = 'long'
+post = ['sort_unique']
+success_regex = '.*'
+depth = 'active'
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:api.json']
+[[capability]]
+id = 'recon.vhost'
+schema = 3
+phase = 'recon'
+label = 'VHOST DISCOVERY'
+summary = 'Discover virtual hosts on target web infrastructure'
+risk = 'R2'
+noise = 'medium'
+mitre = ['T1595']
+platforms = ['linux']
+privileges = ['none']
+network = true
+parser = 'json'
+timeout = 1800
+opsec_safe = true
+inputs = [ { key = 'url', type = 'url', required = true } ]
+requires_artifacts = ['artifact:live.txt']
+provides = ['artifact:vhost.json']
+
 [[capability.provider]]
-binary = 'bash'
+binary = 'recon/vhost_discovery.sh'
+
 [[capability.provider.operation]]
 name = 'VHost Fuzz'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_vhost-discovery; out={artifacts}/recon_vhost-discovery/vhosts.json; : > $out; if command -v ffuf >/dev/null 2>&1; then ffuf -u {url} -H 'Host: FUZZ.{domain}' -w {wl:dns/subdomains-5000.txt} -mc all -ac -of json -o $out 2>/dev/null || true; fi; if [ ! -s $out ]; then echo '{\"results\":[]}' > $out; fi; cat $out"
-args = []
+script = ''
+args = ['vhost_fuzz', '{url}']
 output = 'json'
 network = true
-out_file = '{artifacts}/recon_vhost-discovery/vhosts.json'
+out_file = '{artifacts}/recon_vhost/vhost.json'
 timeout_class = 'long'
-post = []
-success_regex = 'results|commandline'
+post = ['sort_unique']
+success_regex = '.*'
 depth = 'active'
 requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:vhosts.json']
+provides = ['artifact:vhost.json']
 [[capability]]
 id = 'recon.screenshot'
 schema = 3
 phase = 'recon'
 label = 'SCREENSHOT CAPTURE'
-summary = 'Capture screenshots of live hosts for visual triage'
-risk = 'R0'
+summary = 'Capture screenshots of live web targets'
+risk = 'R1'
 noise = 'low'
 mitre = ['T1595']
 platforms = ['linux']
 privileges = ['none']
 network = true
 parser = 'lines'
-timeout = 1800
+timeout = 1200
 opsec_safe = true
-inputs = [ { key = 'url', type = 'url', required = false, default = '' } ]
+inputs = [ { key = 'url', type = 'url', required = true } ]
 requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:screenshots']
+provides = ['artifact:screenshots.txt']
+
 [[capability.provider]]
-binary = 'gowitness'
-[[capability.provider]]
-binary = 'bash'
+binary = 'recon/screenshot_capture.sh'
+
 [[capability.provider.operation]]
-name = 'Screenshot Live Hosts'
+name = 'Screenshot Live'
 runner = 'script'
-script = "mkdir -p {artifacts}/recon_screenshot-capture {artifacts}/screenshots; out={artifacts}/recon_screenshot-capture/gowitness.txt; : > $out; if [ -f {artifacts}/live.txt ] && command -v gowitness >/dev/null 2>&1; then gowitness scan file -f {artifacts}/live.txt --screenshot-path {artifacts}/screenshots --write-db 2>/dev/null | tee $out >/dev/null || true; else echo 'gowitness or live.txt missing' > $out; fi; cat $out"
-args = []
+script = ''
+args = ['screenshot_live', '{url}']
 output = 'lines'
 network = true
-out_file = '{artifacts}/recon_screenshot-capture/gowitness.txt'
-timeout_class = 'long'
+out_file = '{artifacts}/recon_screenshot/screenshots.txt'
+timeout_class = 'normal'
 post = ['sort_unique']
-success_regex = '.+'
+success_regex = '.*'
 depth = 'active'
 requires_artifacts = ['artifact:live.txt']
-provides = ['artifact:screenshots']
-
-# ==========================================================================
-# PHASE 2 - ATTACK SURFACE
-# ==========================================================================
-
+provides = ['artifact:screenshots.txt']
 [[capability]]
 id = 'surface.port-discovery'
 schema = 2

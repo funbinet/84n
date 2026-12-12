@@ -44,8 +44,8 @@ mod tests {
         let out = ParseOutcome {
             assets: vec![],
             findings: vec![
-                ParsedFinding { title:"x".into(), detail:"d".into(), severity:"info".into(), confidence:0.5, mitre:vec![], attrs:Default::default() },
-                ParsedFinding { title:"x".into(), detail:"d".into(), severity:"info".into(), confidence:0.5, mitre:vec![], attrs:Default::default() },
+                ParsedFinding { title:"x".into(), detail:"d".into(), severity:"info".into(), confidence:0.5, mitre:vec![], category:"vuln".into(), references:vec![], evidence:"d".into(), asset_ref:"x".into(), attrs:Default::default() },
+                ParsedFinding { title:"x".into(), detail:"d".into(), severity:"info".into(), confidence:0.5, mitre:vec![], category:"vuln".into(), references:vec![], evidence:"d".into(), asset_ref:"x".into(), attrs:Default::default() },
             ],
             unparsed_count: 0,
         };

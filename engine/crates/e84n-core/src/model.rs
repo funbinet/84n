@@ -181,6 +181,14 @@ pub struct ParsedFinding {
     #[serde(default)]
     pub mitre: Vec<String>,
     #[serde(default)]
+    pub category: String,
+    #[serde(default)]
+    pub references: Vec<String>,
+    #[serde(default)]
+    pub evidence: String,
+    #[serde(default)]
+    pub asset_ref: String,
+    #[serde(default)]
     pub attrs: BTreeMap<String, serde_json::Value>,
 }
 
@@ -246,6 +254,13 @@ pub struct RunResult {
     #[serde(default)]
     pub proof_line: String,
 }
+
+pub const SEVERITIES: &[&str] = &["critical", "high", "medium", "low", "info"];
+pub const FINDING_CATEGORIES: &[&str] = &[
+    "exposure", "misconfig", "vuln", "info_leak", "takeover", 
+    "credential_leak", "wildcard_dns", "expired_cert", "weak_cipher", 
+    "open_port", "default_cred", "debug_endpoint"
+];
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct ParseStats {

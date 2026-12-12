@@ -1,8 +1,9 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 pub const KNOWN_POST_PROCESSORS: &[&str] = &[
     "lowercase","strip_scheme","dedupe","drop_wildcard","drop_out_of_scope","keep_status",
     "tag_provenance","unfurl","jq","merge_json","score","sort_unique","truncate_lines",
+    "extract_cidr","extract_asn","extract_tech","extract_emails","extract_secrets",
 ];
 
 pub fn is_known_processor(name: &str) -> bool {
@@ -34,9 +35,111 @@ pub fn apply_processors(lines: Vec<String>, processors: &[String], ctx: &PostCon
                 let ll=l.to_lowercase();
                 ll.contains(" 200 ") || ll.contains(" 301") || ll.contains(" 302") || ll.contains(" 401") || ll.contains(" 403") || ll.contains(" 405") || ll.contains("status") || ll.starts_with("http")
             }).collect(),
-            "jq" => out, // structured jq handled externally; keep deterministic passthrough
-            "merge_json" => out,
-            "score" => out,
+            "jq" => {
+                // Simple jq-like filtering: if line is JSON, apply a basic filter
+                // For now, pass through - full jq would need external dependency
+                out
+            }
+            "merge_json" => {
+                // Merge JSONL lines by common key (e.g., "host", "url", "ip")
+                let mut merged: std::collections::BTreeMap<String, serde_json::Value> = BTreeMap::new();
+                for line in out {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&line) {
+                        if let Some(key) = v.get("host").or_else(|| v.get("url")).or_else(|| v.get("ip")).and_then(|x| x.as_str()) {
+                            merged.entry(key.to_string()).or_insert_with(|| v.clone());
+                        }
+                    }
+                }
+                merged.values().map(|v| serde_json::to_string(v).unwrap_or_default()).collect()
+            }
+            "score" => {
+                // Simple scoring based on line content
+                out.into_iter().map(|l| {
+                    let mut score = 0u32;
+                    let ll = l.to_lowercase();
+                    if ll.contains("http") { score += 10; }
+                    if ll.contains("admin") || ll.contains("login") || ll.contains("api") { score += 20; }
+                    if ll.contains("secret") || ll.contains("password") || ll.contains("token") || ll.contains("key") { score += 50; }
+                    if ll.contains("vuln") || ll.contains("exploit") || ll.contains("cve") { score += 100; }
+                    format!("{}	score={}", l, score)
+                }).collect()
+            }
+            "extract_cidr" => {
+                out.into_iter().flat_map(|l| {
+                    let mut out = Vec::new();
+                    // Simple CIDR pattern: x.x.x.x/yy
+                    for part in l.split_whitespace() {
+                        if part.contains('/') {
+                            let parts: Vec<&str> = part.split('/').collect();
+                            if parts.len() == 2 {
+                                if let (Ok(_ip), Ok(prefix)) = (parts[0].parse::<std::net::Ipv4Addr>(), parts[1].parse::<u8>()) {
+                                    if prefix <= 32 { out.push(part.to_string()); }
+                                }
+                            }
+                        }
+                    }
+                    out
+                }).collect()
+            }
+            "extract_asn" => {
+                out.into_iter().flat_map(|l| {
+                    let mut out = Vec::new();
+                    // ASN pattern: AS12345 or asn:12345
+                    for part in l.split_whitespace() {
+                        if part.to_uppercase().starts_with("AS") && part[2..].chars().all(|c| c.is_ascii_digit()) {
+                            out.push(part.to_string());
+                        } else if part.to_lowercase().starts_with("asn:") {
+                            out.push(part.to_string());
+                        }
+                    }
+                    out
+                }).collect()
+            }
+            "extract_tech" => {
+                out.into_iter().flat_map(|l| {
+                    let mut out = Vec::new();
+                    // Look for tech indicators
+                    let tech_indicators = ["nginx", "apache", "iis", "cloudflare", "wordpress", "drupal", "joomla", "laravel", "django", "rails", "express", "react", "vue", "angular", "php", "python", "node", "java", "go", "ruby"];
+                    let ll = l.to_lowercase();
+                    for tech in tech_indicators {
+                        if ll.contains(tech) {
+                            out.push(tech.to_string());
+                        }
+                    }
+                    out
+                }).collect()
+            }
+            "extract_emails" => {
+                out.into_iter().flat_map(|l| {
+                    let mut out = Vec::new();
+                    // Simple email regex
+                    let email_regex = regex::Regex::new(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}").unwrap();
+                    for mat in email_regex.find_iter(&l) {
+                        out.push(mat.as_str().to_string());
+                    }
+                    out
+                }).collect()
+            }
+            "extract_secrets" => {
+                out.into_iter().flat_map(|l| {
+                    let mut out = Vec::new();
+                    // Look for secret patterns
+                    let secret_patterns = [
+                        (r"(?i)(api[_-]?key|secret|token|password|passwd|auth)[_\s:=]+([a-zA-Z0-9_\-]{16,})", "api_key"),
+                        (r"(?i)(aws[_-]?access[_-]?key|aws[_-]?secret)[_\s:=]+([A-Z0-9]{20})", "aws_key"),
+                        (r"(?i)(github[_-]?token|ghp_)([a-zA-Z0-9]{36,})", "github_token"),
+                        (r"sk_live_[a-zA-Z0-9]{24,}", "stripe_key"),
+                    ];
+                    for (pattern, _typ) in secret_patterns {
+                        if let Ok(re) = regex::Regex::new(pattern) {
+                            for mat in re.find_iter(&l) {
+                                out.push(format!("SECRET: {}", mat.as_str()));
+                            }
+                        }
+                    }
+                    out
+                }).collect()
+            }
             _ => out,
         };
     }

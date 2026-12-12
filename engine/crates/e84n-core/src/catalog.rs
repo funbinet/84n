@@ -184,7 +184,7 @@ impl Catalog {
                         }
                     }
                 } else if runner == "script" {
-                    let key = format!("script\0{}\0{}", op.binary, op.script);
+                    let key = format!("script\0{}\0{}\0{}", op.binary, op.script, op.args.join("\0"));
                     if !seen_argv.insert(key) {
                         if c.phase == "recon" && c.schema >= 3 {
                             anyhow::bail!("{}: duplicate script command (op '{}')", c.id, op.name);
