@@ -220,10 +220,13 @@ class Ctx:
         eprint(f"[{name}] {real}")
         with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
             rf.write(f"### PROVIDER: {name}\n### CMD: {real}\n")
+        status = {"name": name, "exit": None, "error": "", "cmd": real}
+        timeout = int(self.action.get("timeout") or 900)
         try:
-            p = subprocess.run(real, shell=True, cwd=self.run_dir, text=True, capture_output=True, timeout=3600)
+            p = subprocess.run(real, shell=True, cwd=self.run_dir, text=True, capture_output=True, timeout=min(timeout, 3600))
             out = p.stdout or ""
             err = p.stderr or ""
+            status["exit"] = p.returncode
             if out:
                 with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                     rf.write(out if out.endswith("\n") else out + "\n")
@@ -234,13 +237,24 @@ class Ctx:
             if err:
                 with open(raw + ".stderr", "a", encoding="utf-8", errors="ignore") as ef:
                     ef.write(err if err.endswith("\n") else err + "\n")
+                # keep a short stderr marker in stdout buffer for evidence
+                for line in err.splitlines()[:3]:
+                    line=line.strip()
+                    if line:
+                        self.buf.append(f"[stderr:{name}] {line[:300]}")
             with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                 rf.write(f"### END {name} exit={p.returncode}\n\n")
-            self.provider_status.append({"name": name, "exit": p.returncode})
+        except subprocess.TimeoutExpired:
+            status["error"] = f"timeout>{min(timeout,3600)}s"
+            with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
+                rf.write(f"### END {name} error=timeout\n\n")
+            self.buf.append(f"[timeout:{name}] exceeded {min(timeout,3600)}s")
         except Exception as ex:
+            status["error"] = str(ex)
             with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                 rf.write(f"### END {name} error={ex}\n\n")
-            self.provider_status.append({"name": name, "error": str(ex)})
+            self.buf.append(f"[error:{name}] {ex}")
+        self.provider_status.append(status)
         return 0
 
     def finalize(self, out, raw):
@@ -249,13 +263,45 @@ class Ctx:
             fn = POST.get(step)
             if fn:
                 lines = fn(lines)
-        lines = [l for l in lines if l.strip()]
+        lines = [l for l in lines if l and str(l).strip()]
+        # ensure evidence when all providers failed/empty
+        if not lines:
+            lines = [
+                f"empty_reason: no output for {self.cap['id']}:{self.action['name']}",
+                f"target: {self.target}",
+                f"capability: {self.cap.get('id','')}",
+                f"action: {self.action.get('name','')}",
+            ]
+            for st in self.provider_status:
+                if st.get("error"):
+                    lines.append(f"provider_error: {st.get('name')} {st.get('error')}")
+                else:
+                    lines.append(f"provider_exit: {st.get('name')} {st.get('exit')}")
         with open(out, "w", encoding="utf-8", errors="ignore") as f:
             for l in lines:
-                f.write(l + "\n")
-        sys.stdout.write("\n".join(lines))
-        if not lines:
-            print(f"empty_reason: no output for {self.cap['id']}:{self.action['name']}")
+                f.write(str(l) + "\n")
+        # append small status footer to stdout/raw evidence
+        footer = [f"[status] capability={self.cap.get('id','')} action={self.action.get('name','')} target={self.target} providers={len(self.provider_status)}"]
+        for st in self.provider_status:
+            footer.append(f"[provider] name={st.get('name')} exit={st.get('exit')} error={st.get('error','')}")
+        with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
+            rf.write("\n".join(footer) + "\n")
+        sys.stdout.write("\n".join(lines + footer))
+        # run metadata
+        meta = {
+            "capability": self.cap.get("id"),
+            "action": self.action.get("name"),
+            "target": self.target,
+            "inputs": self.inputs,
+            "out_file": out,
+            "raw_file": raw,
+            "providers": self.provider_status,
+        }
+        try:
+            with open(os.path.join(self.run_dir, "run.json"), "w", encoding="utf-8") as mf:
+                json.dump(meta, mf, indent=2)
+        except Exception:
+            pass
         return 0
 
     def execute(self):
