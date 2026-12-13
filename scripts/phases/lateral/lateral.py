@@ -2626,10 +2626,29 @@ def run_op(ctx, capdef, opdef):
 def _normalize_manifest(m):
     for c in m.get('capabilities', []):
         c['label'] = ' '.join(str(c.get('label','')).upper().split())
+        norm_inputs=[]
+        for inp in c.get('inputs', []) or []:
+            if isinstance(inp,str):
+                norm_inputs.append({"key":inp,"type":"text","required":False,"default":"","help":inp})
+            elif isinstance(inp,dict):
+                if "key" not in inp and "name" in inp:
+                    inp["key"]=inp.pop("name")
+                norm_inputs.append(inp)
+        c['inputs']=norm_inputs
         for o in c.get('operations', []):
             o['name'] = ' '.join(str(o.get('name','')).upper().split())
             if 'label' in o:
                 o['label'] = ' '.join(str(o.get('label','')).upper().split())
+            nin=[]
+            for inp in o.get('inputs', []) or []:
+                if isinstance(inp,str):
+                    nin.append({"key":inp,"type":"text","required":False,"default":"","help":inp})
+                elif isinstance(inp,dict):
+                    if "key" not in inp and "name" in inp:
+                        inp["key"]=inp.pop("name")
+                    nin.append(inp)
+            if nin:
+                o['inputs']=nin
     return m
 
 def build_manifest():
@@ -2638,19 +2657,26 @@ def build_manifest():
     for c in CAPS:
         ops = []
         for o in c["operations"]:
-            inputs = o["inputs"] or [i["key"] for i in c["inputs"]]
+            input_keys = o["inputs"] or [i["key"] for i in c["inputs"]]
             args = ["--run", "--capability", c["id"], "--action", o["name"], "--target", "{target}"]
-            for key in inputs:
+            for key in input_keys:
                 if key == "target":
                     continue
                 args += ["--" + key, "{%s}" % key]
+            op_inputs = []
+            for key in input_keys:
+                spec = next((i for i in c.get("inputs",[]) if i.get("key")==key), None)
+                if spec:
+                    op_inputs.append(spec)
+                else:
+                    op_inputs.append({"key": key, "type": "text", "required": False, "default": "", "help": key})
             entry = {
                 "name": o["name"],
                 "label": o["label"],
                 "timeout": o["timeout"],
                 "parser": o["parser"],
                 "out_file": o["out_file"],
-                "inputs": inputs,
+                "inputs": op_inputs,
                 "runner": RUNNER,
                 "binary": BINARY,
                 "args": args,
