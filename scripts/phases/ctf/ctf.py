@@ -28,7 +28,7 @@ UA = "84N-CTF/6.0"
 MAX_FLAG = 240
 MAX_DEPTH = 6
 DEFAULT_FORMAT = "flag"
-SELF = 'export LC_ALL=C;umask 077;J="$DIR/jar.txt";C="curl -sk -m 12 --connect-timeout 5 ${PROXY:+-x $PROXY} -b $J -c $J -A 84N-CTF/6.0";post(){ curl -sk -m 15 --connect-timeout 5 ${PROXY:+-x $PROXY} -b "$J" -c "$J" -A 84N-CTF/6.0 -X POST "$@"; };csrf(){ curl -sk -m 10 -b "$J" -c "$J" "$1" | grep -Eoi "name=.(csrf|token|authenticity)[^>]*value=.[^\\"'"'"'>]*" | head -1 | sed "s/.*value=.//"; };have(){ command -v "$1" >/dev/null 2>&1;};'
+SELF = 'export LC_ALL=C;umask 077;PX=""; if [ -n "$PROXY" ]; then PX="-x $PROXY"; fi;J="$DIR/jar.txt";C="curl -sk -m 12 --connect-timeout 5 $PX -b $J -c $J -A 84N-CTF/6.0";post(){ curl -sk -m 15 --connect-timeout 5 $PX -b "$J" -c "$J" -A 84N-CTF/6.0 -X POST "$@"; };csrf(){ curl -sk -m 10 -b "$J" -c "$J" "$1" | grep -Eoi "name=.(csrf|token|authenticity)[^>]*value=.[^\\"'"'"'>]*" | head -1 | sed "s/.*value=.//"; };have(){ command -v "$1" >/dev/null 2>&1;};'
 
 KINDS = ("web", "host", "tcp", "file", "text", "dir", "archive", "image", "audio", "video", "pcap",
          "binary", "repo", "apk", "ipa", "firmware", "contract", "cloud", "domain", "unknown")

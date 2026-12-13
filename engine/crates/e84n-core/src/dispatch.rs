@@ -167,9 +167,30 @@ fn resolve_wordlist_token(value: &str) -> Result<String> {
 }
 
 fn extract_unresolved(s: &str) -> Option<String> {
-    let start = s.find('{')?;
-    let end = s[start..].find('}')? + start;
-    Some(s[start..=end].to_string())
+    let bytes = s.as_bytes();
+    let mut i = 0usize;
+    while i < bytes.len() {
+        if bytes[i] == b'{' {
+            // ignore shell expansions like ${VAR...} (dollar before brace)
+            if i > 0 && bytes[i-1] == b'$' {
+                i += 1;
+                continue;
+            }
+            if let Some(rel) = s[i..].find('}') {
+                let end = i + rel;
+                let token = &s[i+1..end];
+                let is_simple = !token.is_empty() && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.' || c == ':');
+                if is_simple {
+                    return Some(s[i..=end].to_string());
+                }
+                // skip non-placeholder brace blocks (shell expansions/json/etc)
+                i = end + 1;
+                continue;
+            }
+        }
+        i += 1;
+    }
+    None
 }
 
 fn build_preview(binary: &str, argv: &[String]) -> String {
