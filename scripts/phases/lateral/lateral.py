@@ -2623,6 +2623,15 @@ def run_op(ctx, capdef, opdef):
     return 0
 
 
+def _normalize_manifest(m):
+    for c in m.get('capabilities', []):
+        c['label'] = ' '.join(str(c.get('label','')).upper().split())
+        for o in c.get('operations', []):
+            o['name'] = ' '.join(str(o.get('name','')).upper().split())
+            if 'label' in o:
+                o['label'] = ' '.join(str(o.get('label','')).upper().split())
+    return m
+
 def build_manifest():
     providers = {}
     caps = []
@@ -2734,7 +2743,7 @@ def find_op(capdef, name):
 def main():
     args = parse_argv(sys.argv[1:])
     if "manifest" in args:
-        print(json.dumps(build_manifest(), indent=2))
+        print(json.dumps(_normalize_manifest(build_manifest()), indent=2))
         return 0
     if "run" not in args:
         print("usage: lateral.py --manifest | --run --capability <id> --action <name> --target <value>")
