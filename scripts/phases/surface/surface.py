@@ -55,7 +55,7 @@ CAPS = []
 
 
 def A(name, out, steps, post=None, timeout="normal"):
-    return {"name": name, "out": out, "steps": steps, "post": post, "timeout": timeout}
+    return {"name": " ".join(str(name).upper().split()), "out": out, "steps": steps, "post": post, "timeout": timeout}
 
 
 def cap(cid, title, family, inputs, providers, actions, discover=None):
@@ -852,6 +852,8 @@ def manifest():
             primary = inp_keys[0] if inp_keys else "target"
             args = ["--run", "--capability", c["id"], "--action", a["name"], "--target", "{" + primary + "}"]
             for k in inp_keys:
+                if k == primary:
+                    continue
                 args += ["--" + k, "{" + k + "}"]
             ops.append({
                 "name": a["name"],
@@ -878,11 +880,13 @@ def manifest():
                 "artifact_schema": "",
                 "noise": "medium",
             })
+        title = str(c.get("title", c["id"]))
+        label = " ".join(title.upper().split()[:3])
         caps.append({
             "id": c["id"],
             "phase": "surface",
-            "label": c.get("title", c["id"]),
-            "summary": c.get("title", c["id"]),
+            "label": label,
+            "summary": title,
             "risk": "R1",
             "noise": "medium",
             "mitre": [],
