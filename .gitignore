@@ -45,3 +45,6 @@ engine/crates/*/data/
 # Local AI/runtime data
 .opencode/
 /engine/data/
+
+# Local terminal state
+/terminal/
