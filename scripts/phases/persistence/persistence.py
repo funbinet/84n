@@ -12041,6 +12041,15 @@ def run_op(ctx, capdef, opdef):
     print("\n[out_file] %s" % out); print("[sha256] %s" % digest); print("[findings] %s" % len(lines))
     if failures: print("[provider_failures] %s" % ",".join(failures))
     return 0 if (lines or not failures) else 2
+def _normalize_manifest(m):
+    for c in m.get('capabilities', []):
+        c['label'] = ' '.join(str(c.get('label','')).upper().split())
+        for o in c.get('operations', []):
+            o['name'] = ' '.join(str(o.get('name','')).upper().split())
+            if 'label' in o:
+                o['label'] = ' '.join(str(o.get('label','')).upper().split())
+    return m
+
 def manifest(): return MANIFEST
 def parse_argv(argv):
     out={}; i=0
@@ -12069,7 +12078,7 @@ def find_op(capdef,name):
     raise SystemExit("unknown action: %s for %s" % (name, capdef["id"]))
 def main():
     args=parse_argv(sys.argv[1:])
-    if "manifest" in args: print(json.dumps(manifest(), indent=2)); return 0
+    if "manifest" in args: print(json.dumps(_normalize_manifest(manifest()), indent=2)); return 0
     if "run" not in args: print("usage: persistence.py --manifest | --run --capability <id> --action <name> --target <value>"); return 1
     cap_id=args.get("capability"); action=args.get("action"); target=args.get("target","")
     if not cap_id or not action: raise SystemExit("--run requires --capability and --action")
