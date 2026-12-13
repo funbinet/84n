@@ -107,11 +107,11 @@ def cl(pat):
     return ("clean", "grep -Ei '%s' {tmp} 2>/dev/null | sort -u > {out} || true" % p)
 
 
-def cap(cid, label, summary, risk, noise, inputs, ops, mitre=None, provides=None, network=True):
+def cap(cid, label, summary, risk, noise, inputs, ops, mitre=None, provides=None, network=True, timeout=900):
     CAPS.append({
         "id": cid,
         "phase": "credentials",
-        "label": label,
+        "label": " ".join(str(label).upper().split()),
         "summary": summary,
         "risk": risk,
         "noise": noise,
@@ -120,7 +120,7 @@ def cap(cid, label, summary, risk, noise, inputs, ops, mitre=None, provides=None
         "privileges": ["none"],
         "network": network,
         "parser": "lines",
-        "timeout": 900,
+        "timeout": int(timeout),
         "opsec_safe": noise in ("silent", "low"),
         "schema": 3,
         "requires_artifacts": [],
@@ -132,6 +132,7 @@ def cap(cid, label, summary, risk, noise, inputs, ops, mitre=None, provides=None
 
 def op(name, out, steps, inputs=None, hint="", timeout_class="normal",
        noise="medium", success="", network=True, artifact=None):
+    name = " ".join(str(name).upper().split())
     return {
         "name": name,
         "label": name,
