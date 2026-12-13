@@ -182,7 +182,11 @@ class Ctx:
     def get(self, k, d=""):
         if self.inputs.get(k):
             return str(self.inputs[k])
-        return os.environ.get(k.upper(), d)
+        for name in (k, k.upper(), f"E84N_INPUT_{k.upper()}"):
+            v = os.environ.get(name)
+            if v:
+                return str(v)
+        return d
 
     def out_path(self, name):
         p = name.replace("{artifacts}", self.run_dir)
@@ -270,6 +274,8 @@ class Ctx:
 
 
 def A(name, label, out, cmds, inputs=None, post=None, discover=None, timeout=900, tc="normal", noise="low", depth="", parser="lines", success=".+", failure="", provides=None, requires=None, idempotent=True, network=True):
+    name = " ".join(str(name).upper().split())
+    label = " ".join(str(label).upper().split())
     return {
         "name": name,
         "label": label,
@@ -359,6 +365,33 @@ ACTIONS_SCOPE_INTAKE = [
         ("subfinder", "subfinder -d '{domain}' -silent 2>/dev/null | head -200 || true"),
         ("amass", "amass enum -passive -d '{domain}' -silent 2>/dev/null | head -100 || true"),
     ], post=["lowercase", "extract_hosts", "sort_unique"], timeout=600, depth="passive"),
+    A("Scope Validate", "Scope Validate", "{artifacts}/scope_validate.txt", [
+        ("dns", "dig +short A '{target}' 2>/dev/null | head -20 || true"),
+        ("mx", "dig +short MX '{target}' 2>/dev/null | head -20 || true"),
+        ("ns", "dig +short NS '{target}' 2>/dev/null | head -20 || true"),
+        ("whois", "whois '{target}' 2>/dev/null | grep -Ei 'domain name|registrar|creation date|status' | head -20 || true"),
+    ], post=["dedupe"], timeout=180, tc="short", depth="passive"),
+    A("Scope Consolidate", "Scope Consolidate", "{artifacts}/scope_consolidated.txt", [
+        ("merge", "find {artifacts} -maxdepth 1 -type f -name 'scope*' -exec cat {} + 2>/dev/null | head -500 || true"),
+        ("hosts", "find {artifacts} -maxdepth 1 -type f -name 'scope*' -exec cat {} + 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.[a-zA-Z]{2,})' | sort -u | head -200 || true"),
+        ("ips", "find {artifacts} -maxdepth 1 -type f -name 'scope*' -exec cat {} + 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}' | sort -u | head -200 || true"),
+    ], post=["dedupe"], timeout=120, tc="short", depth="confirm"),
+    A("Root Variants", "Root Variants", "{artifacts}/scope_variants.txt", [
+        ("apex", "printf '%s\\n' '{domain}' 'www.{domain}'"),
+        ("tld", "whois '{domain}' 2>/dev/null | grep -Ei 'domain name|nserver' | head -20 || true"),
+        ("ct", "curl -s --max-time 20 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | grep -Eo '\"common_name\":\"[^\"]+' | head -60 || true"),
+    ], post=["lowercase", "extract_hosts", "sort_unique"], timeout=180, tc="short", depth="passive"),
+    A("Scope Summary", "Scope Summary", "{artifacts}/scope_summary.txt", [
+        ("target", "printf 'target: %s\\n' '{target}'"),
+        ("domain", "printf 'domain: %s\\n' '{domain}'"),
+        ("resolved", "dig +short A '{target}' 2>/dev/null | head -10 || true"),
+        ("files", "find {artifacts} -maxdepth 1 -type f -name 'scope*' 2>/dev/null | sort | head -40 || true"),
+    ], post=["dedupe"], timeout=120, tc="short", depth="confirm"),
+    A("Scope Reverse DNS", "Scope Reverse DNS", "{artifacts}/scope_reverse.txt", [
+        ("ip", "dig +short A '{target}' 2>/dev/null | head -5 || true"),
+        ("ptr", "ip=$(dig +short A '{target}' 2>/dev/null | head -1); [ -n \"$ip\" ] && dig +short -x \"$ip\" 2>/dev/null | head -10 || true"),
+        ("range", "ip=$(dig +short A '{target}' 2>/dev/null | head -1); [ -n \"$ip\" ] && whois \"$ip\" 2>/dev/null | grep -Ei 'netrange|cidr|inetnum' | head -10 || true"),
+    ], post=["dedupe"], timeout=180, tc="short", depth="passive"),
 ]
 
 CAP_RECON_SUBDOMAIN_DISCOVERY = {"id": "recon.subdomain-discovery", "phase": "recon", "label": "SUBDOMAIN DISCOVERY", "summary": "Passive, active, recursive, brute, permutation, CT and resolution enumeration", "risk": "R1", "noise": "medium", "mitre": ["T1595", "T1590"], "platforms": ["linux"], "privileges": ["none"], "network": True, "parser": "lines", "timeout": 1800, "opsec_safe": True, "schema": 3, "requires_artifacts": ["artifact:scope.txt"], "provides": ["artifact:subs.txt"], "inputs": IN_DOMAIN}
@@ -1251,6 +1284,12 @@ ACTIONS_SERVICE_FINGERPRINT = [
         ("cert", "cat {targets} 2>/dev/null | head -3 | while read p; do echo | openssl s_client -connect \"{target}:$p\" 2>/dev/null | openssl x509 -noout -subject -issuer 2>/dev/null; done"),
         ("versions", "cat {targets} 2>/dev/null | head -3 | while read p; do nmap -Pn -p \"$p\" --script ssl-enum-ciphers '{target}' 2>/dev/null | grep -E 'TLSv|SSLv' | head -10; done"),
     ], post=["dedupe"], timeout=600, depth="active"),
+    A("HTTP Fingerprint", "HTTP Fingerprint", "{artifacts}/svc/http.txt", [
+        ("http", "curl -sI --max-time 10 'http://{target}' 2>/dev/null | head -20 || true"),
+        ("https", "curl -skI --max-time 10 'https://{target}' 2>/dev/null | head -20 || true"),
+        ("whatweb", "whatweb --no-errors -a 1 'http://{target}' 2>/dev/null | head -10 || true"),
+        ("httpx", "printf '%s\\n' 'http://{target}' 'https://{target}' | httpx -silent -status-code -title -tech-detect 2>/dev/null | head -10 || true"),
+    ], post=["dedupe"], timeout=300, depth="active"),
 ]
 
 CAP_RECON_BANNER_GRABBING = {"id": "recon.banner-grabbing", "phase": "recon", "label": "BANNER GRABBING", "summary": "Grab service banners, protocol greetings and versions", "risk": "R1", "noise": "low", "mitre": ["T1046"], "platforms": ["linux"], "privileges": ["none"], "network": True, "parser": "lines", "timeout": 900, "opsec_safe": True, "schema": 3, "requires_artifacts": ["artifact:scope.txt"], "provides": ["artifact:banners.txt"], "inputs": IN_TARGET}
@@ -2318,6 +2357,33 @@ def find_action(acts, name):
     return None
 
 
+def _provider_bins():
+    bins = set()
+    junk = {"", "a", "for", "do", "done", "if", "then", "fi", "echo", "cat", "printf", "test", "true", "false", "read", "while"}
+    for _, acts in CAPABILITIES:
+        for a in acts:
+            items = list(a.get("cmds") or [])
+            d = a.get("discover")
+            if d:
+                items = [d] + items
+            for _, cmd in items:
+                cmd = str(cmd).strip()
+                if not cmd:
+                    continue
+                token = cmd.split()[0]
+                token = token.split("=", 0)[0]
+                if token.startswith("$(") or token.startswith("`") or token in junk:
+                    continue
+                if token in {"env", "timeout", "sudo"}:
+                    parts = cmd.split()
+                    token = parts[1] if len(parts) > 1 else token
+                token = token.strip()
+                if not token or any(ch in token for ch in "=$(){}|;&`"):
+                    continue
+                bins.add(token)
+    return sorted(bins)
+
+
 def build_manifest():
     caps = []
     for cap, acts in CAPABILITIES:
@@ -2327,15 +2393,21 @@ def build_manifest():
             op = dict(a)
             op.pop("cmds", None)
             op.pop("discover", None)
-            op["args"] = ["--run", "--capability", cap["id"], "--action", a["name"], "--target", "{target}"]
+            args = ["--run", "--capability", cap["id"], "--action", a["name"], "--target", "{target}"]
+            # include declared inputs for contract/dispatch clarity
+            for inp in (op.get("inputs") or []):
+                k = inp.get("key")
+                if not k or k == "target":
+                    continue
+                args.extend([f"--{k}", "{" + k + "}"])
+            op["args"] = args
             entry["operations"].append(op)
         caps.append(entry)
-    provider_bins = sorted({c.split(" ")[0] for _, acts in CAPABILITIES for a in acts for c, _ in a["cmds"]})
     return {
         "schema": 3,
         "phase": {"id": "recon", "name": "Reconnaissance", "order": 1},
         "capabilities": caps,
-        "providers": [{"name": p, "binary": p} for p in provider_bins],
+        "providers": [{"name": p, "binary": p} for p in _provider_bins()],
     }
 
 
@@ -2359,6 +2431,8 @@ def main(argv):
         return 2
     target = args.get("target") or args.get("domain") or args.get("url") or args.get("ip") or args.get("username") or ""
     inputs = {k: v for k, v in args.items() if k not in ("run", "manifest", "capability", "action", "help")}
+    if args.get("outdir") and not os.environ.get("E84N_RUN_DIR"):
+        os.environ["E84N_RUN_DIR"] = str(args.get("outdir"))
     ctx = Ctx(cap, action, target, inputs)
     return ctx.execute()
 
