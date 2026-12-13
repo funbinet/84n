@@ -129,10 +129,151 @@ fn default_stage() -> i64 { 1 }
 fn default_runner() -> String { "argv".to_string() }
 fn default_true() -> bool { true }
 
+#[derive(Debug, Clone, serde::Serialize)]
+pub struct DeclaredProvider {
+    pub name: String,
+    pub binary: String,
+}
+
+impl<'de> serde::Deserialize<'de> for DeclaredProvider {
+    fn deserialize<D>(deserializer: D) -> std::result::Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        #[derive(serde::Deserialize)]
+        struct Obj {
+            #[serde(default)]
+            name: String,
+            #[serde(default)]
+            binary: String,
+        }
+        let v = serde_json::Value::deserialize(deserializer)?;
+        match v {
+            serde_json::Value::String(s) => Ok(DeclaredProvider { name: s.clone(), binary: s }),
+            serde_json::Value::Object(_) => {
+                let obj: Obj = serde_json::from_value(v).map_err(serde::de::Error::custom)?;
+                let binary = if obj.binary.trim().is_empty() { obj.name.clone() } else { obj.binary };
+                let name = if obj.name.trim().is_empty() { binary.clone() } else { obj.name };
+                Ok(DeclaredProvider { name, binary })
+            }
+            _ => Err(serde::de::Error::custom("provider must be string or object")),
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct Catalog {
     pub hash: String,
     capabilities: Vec<CapabilityDetail>,
+    pub declared_providers: Vec<DeclaredProvider>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PhaseManifestFile {
+    #[serde(default)]
+    phase: Option<PhaseMetaRaw>,
+    #[serde(default)]
+    capabilities: Vec<ManifestCapabilityRaw>,
+    #[serde(default)]
+    providers: Vec<DeclaredProvider>,
+}
+
+#[derive(Debug, Deserialize)]
+struct PhaseMetaRaw {
+    #[serde(default)]
+    id: String,
+    #[serde(default)]
+    #[allow(dead_code)]
+    name: String,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManifestCapabilityRaw {
+    id: String,
+    #[serde(default)]
+    phase: String,
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    summary: String,
+    #[serde(default)]
+    risk: String,
+    #[serde(default)]
+    noise: String,
+    #[serde(default)]
+    mitre: Vec<String>,
+    #[serde(default)]
+    platforms: Vec<String>,
+    #[serde(default)]
+    privileges: Vec<String>,
+    #[serde(default)]
+    network: bool,
+    #[serde(default = "default_parser")]
+    parser: String,
+    #[serde(default = "default_timeout")]
+    timeout: u64,
+    #[serde(default)]
+    opsec_safe: bool,
+    #[serde(default)]
+    schema: u32,
+    #[serde(default)]
+    requires_artifacts: Vec<String>,
+    #[serde(default)]
+    provides: Vec<String>,
+    #[serde(default)]
+    inputs: Vec<InputRaw>,
+    #[serde(default)]
+    operations: Vec<ManifestOperationRaw>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ManifestOperationRaw {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    binary: String,
+    #[serde(default)]
+    args: Vec<String>,
+    #[serde(default = "default_output")]
+    output: String,
+    #[serde(default)]
+    network: bool,
+    #[serde(default)]
+    probe: bool,
+    #[serde(default = "default_stage")]
+    stage: i64,
+    #[serde(default)]
+    timeout: u64,
+    #[serde(default)]
+    inputs: Vec<InputRaw>,
+    #[serde(default = "default_runner")]
+    runner: String,
+    #[serde(default)]
+    script: String,
+    #[serde(default)]
+    out_file: String,
+    #[serde(default)]
+    post: Vec<String>,
+    #[serde(default)]
+    post_inputs: Vec<String>,
+    #[serde(default)]
+    success_regex: String,
+    #[serde(default)]
+    failure_regex: String,
+    #[serde(default)]
+    timeout_class: String,
+    #[serde(default = "default_true")]
+    idempotent: bool,
+    #[serde(default)]
+    depth: String,
+    #[serde(default)]
+    requires_artifacts: Vec<String>,
+    #[serde(default)]
+    provides: Vec<String>,
+    #[serde(default)]
+    artifact_schema: String,
+    #[serde(default)]
+    noise: String,
 }
 
 impl Catalog {
@@ -150,9 +291,114 @@ impl Catalog {
         for c in parsed.capability {
             capabilities.push(normalize_capability(c));
         }
-        let cat = Self { hash, capabilities };
+        let cat = Self { hash, capabilities, declared_providers: vec![] };
         cat.validate()?;
         Ok(cat)
+    }
+
+    pub fn load_merged(phases_dir: impl AsRef<Path>, legacy_catalog_path: impl AsRef<Path>) -> Result<Self> {
+        let phases_dir = phases_dir.as_ref();
+        let mut capabilities: Vec<CapabilityDetail> = Vec::new();
+        let mut seen_phases: std::collections::BTreeSet<String> = std::collections::BTreeSet::new();
+        let mut hash_material = String::new();
+        let mut declared_providers: Vec<DeclaredProvider> = Vec::new();
+
+        if phases_dir.exists() {
+            let mut scripts: Vec<std::path::PathBuf> = Vec::new();
+            if let Ok(entries) = std::fs::read_dir(phases_dir) {
+                for ent in entries.flatten() {
+                    let p = ent.path();
+                    if p.is_dir() {
+                        if let Ok(children) = std::fs::read_dir(&p) {
+                            for c in children.flatten() {
+                                let cp = c.path();
+                                if cp.extension().and_then(|s| s.to_str()) == Some("py") {
+                                    // prefer <phase>/<phase>.py
+                                    let dir_name = p.file_name().and_then(|s| s.to_str()).unwrap_or("");
+                                    let file_name = cp.file_stem().and_then(|s| s.to_str()).unwrap_or("");
+                                    if file_name == dir_name || scripts.iter().all(|x| x.parent()!=cp.parent()) {
+                                        scripts.push(cp);
+                                    }
+                                }
+                            }
+                        }
+                    } else if p.extension().and_then(|s| s.to_str()) == Some("py") {
+                        scripts.push(p);
+                    }
+                }
+            }
+            scripts.sort();
+            // dedupe by parent dir (one script per phase folder)
+            let mut by_dir: std::collections::BTreeMap<String, std::path::PathBuf> = std::collections::BTreeMap::new();
+            for s in scripts {
+                let dir = s.parent().map(|p| p.to_string_lossy().to_string()).unwrap_or_default();
+                let fname = s.file_stem().and_then(|x| x.to_str()).unwrap_or("").to_string();
+                let dir_name = s.parent().and_then(|p| p.file_name()).and_then(|x| x.to_str()).unwrap_or("").to_string();
+                let prefer = fname == dir_name;
+                if prefer || !by_dir.contains_key(&dir) {
+                    by_dir.insert(dir, s);
+                }
+            }
+            for (_dir, script) in by_dir {
+                match Self::load_manifest_script(&script) {
+                    Ok((phase_id, mut caps, mut providers, raw)) => {
+                        if !phase_id.is_empty() { seen_phases.insert(phase_id.clone()); }
+                        for c in &caps { seen_phases.insert(c.phase.clone()); }
+                        hash_material.push_str(&raw);
+                        capabilities.append(&mut caps);
+                        declared_providers.append(&mut providers);
+                    }
+                    Err(e) => {
+                        eprintln!("[catalog] manifest load failed for {}: {:#}", script.display(), e);
+                    }
+                }
+            }
+        }
+
+        // B3 fallback: load legacy TOML for phases not covered by scripts
+        let legacy = legacy_catalog_path.as_ref();
+        if legacy.exists() {
+            if let Ok(raw) = std::fs::read_to_string(legacy) {
+                if let Ok(parsed) = toml::from_str::<CatalogFile>(&raw) {
+                    for c in parsed.capability {
+                        if seen_phases.contains(&c.phase) { continue; }
+                        hash_material.push_str(&c.id);
+                        capabilities.push(normalize_capability(c));
+                    }
+                }
+            }
+        }
+
+        if capabilities.is_empty() {
+            // final fallback: try legacy only
+            return Self::load_from_file(legacy_catalog_path);
+        }
+
+        let hash = simple_hash(&hash_material);
+        let cat = Self { hash, capabilities, declared_providers };
+        cat.validate()?;
+        Ok(cat)
+    }
+
+    fn load_manifest_script(script: &Path) -> Result<(String, Vec<CapabilityDetail>, Vec<DeclaredProvider>, String)> {
+        let output = std::process::Command::new("python3")
+            .arg(script)
+            .arg("--manifest")
+            .output()
+            .with_context(|| format!("failed to execute manifest script: {}", script.display()))?;
+        if !output.status.success() {
+            let stderr = String::from_utf8_lossy(&output.stderr);
+            anyhow::bail!("manifest script exited with {}: {}", output.status, stderr.trim());
+        }
+        let raw = String::from_utf8(output.stdout).context("manifest output was not utf-8")?;
+        let parsed: PhaseManifestFile = serde_json::from_str(&raw)
+            .with_context(|| format!("failed to parse manifest JSON from {}", script.display()))?;
+        let phase_id = parsed.phase.as_ref().map(|p| p.id.clone()).unwrap_or_default();
+        let mut caps = Vec::new();
+        for c in parsed.capabilities {
+            caps.push(normalize_manifest_capability(c));
+        }
+        Ok((phase_id, caps, parsed.providers, raw))
     }
 
     pub fn validate(&self) -> Result<()> {
@@ -268,6 +514,62 @@ pub fn binary_available(name: &str) -> bool {
         if std::path::PathBuf::from(base).join(name).exists() { return true; }
     }
     false
+}
+
+fn normalize_manifest_capability(c: ManifestCapabilityRaw) -> CapabilityDetail {
+    let inputs = c.inputs.into_iter().map(|i| InputSpec {
+        key: i.key,
+        input_type: i.input_type,
+        required: i.required,
+        default: i.default.map(toml_value_to_string).unwrap_or_default(),
+        help: i.help,
+    }).collect();
+    let mut operations = Vec::new();
+    for (index, op) in c.operations.into_iter().enumerate() {
+        let op_inputs = op.inputs.into_iter().map(|i| InputSpec {
+            key: i.key,
+            input_type: i.input_type,
+            required: i.required,
+            default: i.default.map(toml_value_to_string).unwrap_or_default(),
+            help: i.help,
+        }).collect();
+        operations.push(OperationSpec {
+            index,
+            name: op.name,
+            binary: op.binary,
+            args: op.args,
+            output: op.output,
+            network: op.network,
+            probe: op.probe,
+            stage: op.stage,
+            timeout: if op.timeout == 0 { c.timeout } else { op.timeout },
+            inputs: op_inputs,
+            runner: op.runner,
+            script: op.script,
+            out_file: op.out_file,
+            post: op.post,
+            post_inputs: op.post_inputs,
+            success_regex: op.success_regex,
+            failure_regex: op.failure_regex,
+            timeout_class: op.timeout_class,
+            idempotent: op.idempotent,
+            depth: op.depth,
+            requires_artifacts: op.requires_artifacts,
+            provides: op.provides,
+            artifact_schema: op.artifact_schema,
+            noise: op.noise,
+        });
+    }
+    CapabilityDetail {
+        id: c.id, phase: c.phase, label: c.label, summary: c.summary,
+        risk: c.risk, noise: c.noise, mitre: c.mitre, platforms: c.platforms,
+        privileges: c.privileges, network: c.network, parser: c.parser,
+        timeout: c.timeout, opsec_safe: c.opsec_safe,
+        schema: c.schema,
+        requires_artifacts: c.requires_artifacts,
+        provides: c.provides,
+        inputs, operations,
+    }
 }
 
 fn normalize_capability(c: CapabilityRaw) -> CapabilityDetail {

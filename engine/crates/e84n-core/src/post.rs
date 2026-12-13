@@ -4,6 +4,7 @@ pub const KNOWN_POST_PROCESSORS: &[&str] = &[
     "lowercase","strip_scheme","dedupe","drop_wildcard","drop_out_of_scope","keep_status",
     "tag_provenance","unfurl","jq","merge_json","score","sort_unique","truncate_lines",
     "extract_cidr","extract_asn","extract_tech","extract_emails","extract_secrets",
+    "extract_ips","extract_hosts","extract_urls",
 ];
 
 pub fn is_known_processor(name: &str) -> bool {
@@ -79,6 +80,24 @@ pub fn apply_processors(lines: Vec<String>, processors: &[String], ctx: &PostCon
                         }
                     }
                     out
+                }).collect()
+            }
+            "extract_ips" => {
+                out.into_iter().flat_map(|l| {
+                    let re = regex::Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").unwrap();
+                    re.find_iter(&l).map(|m| m.as_str().to_string()).collect::<Vec<_>>()
+                }).collect()
+            }
+            "extract_hosts" => {
+                out.into_iter().flat_map(|l| {
+                    let re = regex::Regex::new(r"\b[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?(?:\.[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?)+\b").unwrap();
+                    re.find_iter(&l).map(|m| m.as_str().to_string()).collect::<Vec<_>>()
+                }).collect()
+            }
+            "extract_urls" => {
+                out.into_iter().flat_map(|l| {
+                    let re = regex::Regex::new("https?://[^\\s\"'<>]+").unwrap();
+                    re.find_iter(&l).map(|m| m.as_str().to_string()).collect::<Vec<_>>()
                 }).collect()
             }
             "extract_asn" => {

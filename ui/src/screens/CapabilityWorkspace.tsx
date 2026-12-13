@@ -29,6 +29,7 @@ function capKey(id: string) { return `84n.cap.${id}`; }
 
 export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
   const [cap, setCap] = useState<CapabilityDetail | null>(null);
+  const [payloadItems, setPayloadItems] = useState<any[]>([]);
   const [opIndex, setOpIndex] = useState(0);
   const [inputs, setInputs] = useState<Record<string, string>>({});
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -71,6 +72,7 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
     return base;
   }
   async function loadHistory(id: string) { try { setHistory(await api.capabilityRuns(id)); } catch {} }
+  async function loadPayloadItems() { try { const r = await api.payloads(); setPayloadItems(Array.isArray(r?.items) ? r.items : []); } catch {} }
 
   function stopPolling() { if (pollRef.current) { window.clearInterval(pollRef.current); pollRef.current = null; } pollKeyRef.current = null; }
 
@@ -122,6 +124,7 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
     restoredRef.current = false;
     (async () => {
       try {
+        loadPayloadItems();
         const c = await loadCapability(capabilityId);
         if (!alive) return;
         const saved = loadPersisted();
@@ -356,19 +359,44 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
           <div className="inputs">
             {inputSpecs.map((inp) => {
               const err = fieldErrors[inp.key];
+              const key = (inp.key || "").toLowerCase();
+              const typ = (inp.type || "").toLowerCase();
+              const isPayload = typ === "payload" || key === "payload" || key === "payload_path" || key.endsWith("_payload") || key.includes("payload") || key === "binary" || key === "artifact" || key === "script" || key === "shell";
+              const current = inputs[inp.key] || "";
               return (
                 <label key={inp.key} className={`field ${err ? "invalid" : ""}`}>
                   <span>{inp.key.toUpperCase()}{inp.required ? " *" : ""}</span>
-                  <input
-                    value={inputs[inp.key] || ""}
-                    onChange={(e) => {
-                      const next = { ...inputs, [inp.key]: e.target.value };
-                      setInputs(next); persist({ inputs: next, opIndex });
-                      if (fieldErrors[inp.key]) setFieldErrors({ ...fieldErrors, [inp.key]: "" });
-                    }}
-                    onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); execute(); } }}
-                    placeholder={inp.help || inp.key}
-                  />
+                  {isPayload ? (
+                    <>
+                      <input
+                        list={`payloads-${inp.key}`}
+                        value={current}
+                        onChange={(e) => {
+                          const next = { ...inputs, [inp.key]: e.target.value };
+                          setInputs(next); persist({ inputs: next, opIndex });
+                          if (fieldErrors[inp.key]) setFieldErrors({ ...fieldErrors, [inp.key]: "" });
+                        }}
+                        onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); execute(); } }}
+                        placeholder={inp.help || "select payload path"}
+                      />
+                      <datalist id={`payloads-${inp.key}`}>
+                        {payloadItems.map((p:any) => (
+                          <option key={String(p.name || p.path)} value={String(p.path || "")}>{String(p.name || "")}</option>
+                        ))}
+                      </datalist>
+                    </>
+                  ) : (
+                    <input
+                      value={current}
+                      onChange={(e) => {
+                        const next = { ...inputs, [inp.key]: e.target.value };
+                        setInputs(next); persist({ inputs: next, opIndex });
+                        if (fieldErrors[inp.key]) setFieldErrors({ ...fieldErrors, [inp.key]: "" });
+                      }}
+                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); execute(); } }}
+                      placeholder={inp.help || inp.key}
+                    />
+                  )}
                   {err && <div className="field-msg">{err}</div>}
                 </label>
               );

@@ -4,6 +4,7 @@ import type { CapabilitySummary, PhaseSummary } from "../lib/types";
 import { Dashboard } from "../screens/Dashboard";
 import { CapabilityWorkspace } from "../screens/CapabilityWorkspace";
 import { Reports } from "../screens/Reports";
+import { Payloads } from "../screens/Payloads";
 import { Providers } from "../screens/Providers";
 import { Jobs } from "../screens/Jobs";
 import { RunDetail } from "../screens/RunDetail";
@@ -19,7 +20,7 @@ function TerminalIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-type Screen = "dashboard" | "capability" | "reports" | "providers" | "jobs" | "run";
+type Screen = "dashboard" | "capability" | "reports" | "payloads" | "providers" | "jobs" | "run";
 type RunOrigin = { type: "jobs" } | { type: "capability"; capabilityId: string } | null;
 type FontChoice = "jetbrains" | "iosevka" | "cascadia";
 
@@ -41,7 +42,7 @@ export function App() {
     const v = localStorage.getItem("84n-font") as FontChoice;
     return (["jetbrains","iosevka","cascadia"] as string[]).includes(v) ? v : "jetbrains";
   });
-  const [screen, setScreen] = useState<Screen>(() => (["dashboard","capability","reports","providers","jobs","run"].includes(init.screen) ? init.screen : "dashboard"));
+  const [screen, setScreen] = useState<Screen>(() => (["dashboard","capability","reports","payloads","providers","jobs","run"].includes(init.screen) ? init.screen : "dashboard"));
   const [phases, setPhases] = useState<PhaseSummary[]>([]);
   const [caps, setCaps] = useState<CapabilitySummary[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
@@ -77,7 +78,7 @@ export function App() {
   useEffect(() => { if (searchOpen) setTimeout(() => searchRef.current?.focus(), 0); }, [searchOpen]);
 
   const logo = theme === "dark" ? "/84n-white.png" : "/84n-black.png";
-  const PHASE_ORDER = ["recon","surface","vulnerability","exploitation","payload","escalation","credentials","lateral","persistence","wireless","ctf"];
+  const PHASE_ORDER = ["recon","surface","vulnerability","payload","exploitation","escalation","credentials","lateral","persistence","wireless","ctf"];
   const phaseIconMap: Record<string, any> = {
     recon: ReconIcon, surface: SurfaceIcon, vulnerability: VulnIcon, exploitation: ExploitIcon, payload: PayloadIcon,
     escalation: EscalationIcon, credentials: CredsIcon, lateral: LateralIcon, persistence: PersistenceIcon, wireless: WirelessIcon, ctf: CtfIcon,
@@ -269,6 +270,7 @@ export function App() {
 
           <div className="side-bottom">
                         <button className={`side-item ${screen === "reports" ? "active" : ""}`} onClick={() => { setScreen("reports"); setCollapsed(true); }} title="REPORTS"><ReportsIcon size={18} /><span className="side-label">REPORTS</span></button>
+                        <button className={`side-item ${screen === "payloads" ? "active" : ""}`} onClick={() => { setScreen("payloads"); setCollapsed(true); }} title="PAYLOADS"><PayloadIcon size={18} /><span className="side-label">PAYLOADS</span></button>
             <button className={`side-item ${screen === "providers" ? "active" : ""}`} onClick={() => { setScreen("providers"); setCollapsed(true); }} title="PROVIDERS"><ProvidersIcon size={18} /><span className="side-label">PROVIDERS</span></button>
             <button className={`side-item ${screen === "jobs" ? "active" : ""}`} onClick={() => { setScreen("jobs"); setCollapsed(true); }} title="LOGS"><JobsIcon size={18} /><span className="side-label">LOGS</span></button>
             <div className="side-collapse">
@@ -288,6 +290,7 @@ export function App() {
           )}
           {screen === "capability" && !selectedCap && <div className="panel"><p className="muted">SELECT A CAPABILITY FROM THE SIDEBAR.</p></div>}
           {screen === "reports" && <Reports />}
+          {screen === "payloads" && <Payloads />}
           {screen === "providers" && <Providers />}
           {screen === "jobs" && <Jobs onOpenCapability={openCapability} onOpenRun={(id) => { setSelectedRunId(id); setRunOrigin({ type: "jobs" }); setScreen("run"); }} />}
           {screen === "run" && selectedRunId && <RunDetail runId={selectedRunId} onBack={() => {

@@ -11,6 +11,7 @@ pub struct JobManager {
 
 struct JobManagerInner {
     catalog_path: std::path::PathBuf,
+    phases_dir: std::path::PathBuf,
     catalog: std::sync::RwLock<Arc<Catalog>>,
     storage: Arc<Storage>,
     channels: RwLock<HashMap<String, broadcast::Sender<RunEvent>>>,
@@ -19,10 +20,11 @@ struct JobManagerInner {
 }
 
 impl JobManager {
-    pub fn new(catalog_path: std::path::PathBuf, catalog: Arc<Catalog>, storage: Arc<Storage>) -> Self {
+    pub fn new(catalog_path: std::path::PathBuf, phases_dir: std::path::PathBuf, catalog: Arc<Catalog>, storage: Arc<Storage>) -> Self {
         Self {
             inner: Arc::new(JobManagerInner {
                 catalog_path,
+                phases_dir,
                 catalog: std::sync::RwLock::new(catalog),
                 storage,
                 channels: RwLock::new(HashMap::new()),
@@ -37,7 +39,9 @@ impl JobManager {
     }
 
     fn reload_catalog(&self) -> Arc<Catalog> {
-        match Catalog::load_from_file(&self.inner.catalog_path) {
+        let loaded = Catalog::load_merged(&self.inner.phases_dir, &self.inner.catalog_path)
+            .or_else(|_| Catalog::load_from_file(&self.inner.catalog_path));
+        match loaded {
             Ok(cat) => {
                 let cat = Arc::new(cat);
                 *self.inner.catalog.write().unwrap() = cat.clone();

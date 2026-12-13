@@ -145,6 +145,11 @@ pub async fn run_plan_with_events_cancel(
     env.entry("ARTIFACTS_DIR".to_string()).or_insert(artifacts_root.to_string_lossy().to_string());
     env.entry("E84N_RUN_DIR".to_string()).or_insert(artifacts.run_dir.clone());
     env.entry("E84N_CAPABILITY_ID".to_string()).or_insert(plan.capability_id.clone());
+    env.entry("E84N_OPERATION".to_string()).or_insert(plan.operation_name.clone());
+    for (k,v) in &plan.resolved_inputs {
+        env.entry(k.clone()).or_insert(v.clone());
+        env.entry(format!("E84N_INPUT_{}", k.to_uppercase())).or_insert(v.clone());
+    }
     if let Some(target) = plan.resolved_inputs.get("domain").or_else(|| plan.resolved_inputs.get("target")).or_else(|| plan.resolved_inputs.get("url")).or_else(|| plan.resolved_inputs.get("ip")).or_else(|| plan.resolved_inputs.get("host")) {
         env.entry("TARGET".to_string()).or_insert(target.clone());
     }

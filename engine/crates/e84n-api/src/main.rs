@@ -21,6 +21,7 @@ use futures_util::{SinkExt, StreamExt};
 #[derive(Clone)]
 struct AppState {
     catalog_path: PathBuf,
+    phases_dir: PathBuf,
     catalog: Arc<std::sync::RwLock<Arc<Catalog>>>,
     storage: Arc<Storage>,
     jobs: JobManager,
@@ -31,7 +32,7 @@ impl AppState {
         self.catalog.read().unwrap().clone()
     }
     fn reload_catalog(&self) -> anyhow::Result<Arc<Catalog>> {
-        let cat = Arc::new(Catalog::load_from_file(&self.catalog_path)?);
+        let cat = Arc::new(Catalog::load_merged(&self.phases_dir, &self.catalog_path)?);
         *self.catalog.write().unwrap() = cat.clone();
         Ok(cat)
     }
@@ -64,10 +65,11 @@ async fn main() -> anyhow::Result<()> {
     let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let db_path = std::env::var("E84N_DB_PATH").unwrap_or_else(|_| format!("{}/db/84n.db", data_dir));
     let catalog_path = resolve_catalog_path();
-    let catalog = Arc::new(Catalog::load_from_file(&catalog_path)?);
+    let phases_dir = resolve_phases_dir();
+    let catalog = Arc::new(Catalog::load_merged(&phases_dir, &catalog_path)?);
     let storage = Arc::new(Storage::open(&db_path)?);
-    let jobs = JobManager::new(catalog_path.clone(), catalog.clone(), storage.clone());
-    tracing::info!("loaded catalog: {} capabilities", catalog.capabilities().len());
+    let jobs = JobManager::new(catalog_path.clone(), phases_dir.clone(), catalog.clone(), storage.clone());
+    tracing::info!("loaded catalog: {} capabilities (phases dir: {})", catalog.capabilities().len(), phases_dir.display());
     let catalog = Arc::new(std::sync::RwLock::new(catalog));
 
     // host mode: ensure local dirs and unpack bundled wordlists if needed
@@ -94,7 +96,7 @@ async fn main() -> anyhow::Result<()> {
         }
     }
 
-    let state = AppState { catalog_path: catalog_path.clone(), catalog, storage, jobs };
+    let state = AppState { catalog_path: catalog_path.clone(), phases_dir: phases_dir.clone(), catalog, storage, jobs };
 
     let api = Router::new()
         .route("/system/info", get(system_info))
@@ -121,6 +123,9 @@ async fn main() -> anyhow::Result<()> {
         .route("/reports", get(list_reports))
         .route("/reports/{id}", delete(delete_report))
         .route("/reports/{id}/content", get(get_report_content).put(put_report_content))
+        .route("/payloads", get(list_payloads))
+        .route("/payloads/download", get(download_payload))
+        .route("/payloads/delete", axum::routing::post(delete_payload))
         .route("/settings", get(get_settings).patch(patch_settings))
         .route("/providers", get(get_providers))
         .route("/providers/probe", post(probe_providers))
@@ -544,6 +549,94 @@ async fn save_report(Path(id): Path<String>, State(state): State<AppState>, Json
     (StatusCode::OK, Json(json!({"report_id": rec["id"], "dir_path": rec["dir_path"]}))).into_response()
 }
 
+fn payload_dir() -> std::path::PathBuf {
+    if let Ok(v) = std::env::var("E84N_PAYLOAD_DIR") {
+        let s = v.trim();
+        if !s.is_empty() { return std::path::PathBuf::from(s); }
+    }
+    let data_dir = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
+    std::path::PathBuf::from(data_dir).join("payloads")
+}
+
+fn payload_name_ok(name: &str) -> bool {
+    !name.is_empty()
+        && !name.contains('/')
+        && !name.contains('\\')
+        && !name.contains("..")
+        && name != ".gitkeep"
+}
+
+async fn list_payloads() -> impl IntoResponse {
+    let dir = payload_dir();
+    let _ = std::fs::create_dir_all(&dir);
+    let mut items = Vec::new();
+    if let Ok(rd) = std::fs::read_dir(&dir) {
+        for e in rd.flatten() {
+            let p = e.path();
+            if !p.is_file() { continue; }
+            let name = e.file_name().to_string_lossy().to_string();
+            if !payload_name_ok(&name) { continue; }
+            let meta = e.metadata().ok();
+            let modified = meta.as_ref().and_then(|m| m.modified().ok()).map(|t| {
+                let dt: chrono::DateTime<chrono::Utc> = t.into();
+                dt.to_rfc3339()
+            }).unwrap_or_default();
+            let size = meta.as_ref().map(|m| m.len()).unwrap_or(0);
+            let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or(&name).to_string();
+            let parts: Vec<&str> = stem.split("__").collect();
+            let capability = if parts.len() > 1 { parts[0].to_string() } else { "".to_string() };
+            let target = if parts.len() > 2 { parts[1].to_string() } else { "".to_string() };
+            items.push(json!({
+                "id": name,
+                "name": name,
+                "path": p.to_string_lossy(),
+                "capability": capability,
+                "target": target,
+                "size": size,
+                "created_at": modified
+            }));
+        }
+    }
+    items.sort_by(|a,b| b.get("created_at").and_then(|v| v.as_str()).unwrap_or("").cmp(a.get("created_at").and_then(|v| v.as_str()).unwrap_or("")));
+    (StatusCode::OK, Json(json!({"root": dir.to_string_lossy(), "items": items}))).into_response()
+}
+
+#[derive(Debug, Deserialize)]
+struct PayloadPathReq {
+    name: String,
+}
+
+async fn download_payload(axum::extract::Query(req): axum::extract::Query<PayloadPathReq>) -> impl IntoResponse {
+    let name = req.name.trim().to_string();
+    if !payload_name_ok(&name) {
+        return err(StatusCode::BAD_REQUEST, "BAD_NAME", "invalid payload name");
+    }
+    let path = payload_dir().join(&name);
+    let bytes = match std::fs::read(&path) {
+        Ok(b) => b,
+        Err(_) => return err(StatusCode::NOT_FOUND, "NOT_FOUND", "payload not found"),
+    };
+    let mut headers = axum::http::HeaderMap::new();
+    headers.insert(axum::http::header::CONTENT_TYPE, axum::http::HeaderValue::from_static("application/octet-stream"));
+    let disp = format!("attachment; filename=\"{}\"", name.replace('"', "_"));
+    if let Ok(v) = axum::http::HeaderValue::from_str(&disp) {
+        headers.insert(axum::http::header::CONTENT_DISPOSITION, v);
+    }
+    (headers, bytes).into_response()
+}
+
+async fn delete_payload(Json(req): Json<PayloadPathReq>) -> impl IntoResponse {
+    let name = req.name.trim().to_string();
+    if !payload_name_ok(&name) {
+        return err(StatusCode::BAD_REQUEST, "BAD_NAME", "invalid payload name");
+    }
+    let path = payload_dir().join(&name);
+    match std::fs::remove_file(&path) {
+        Ok(_) => (StatusCode::OK, Json(json!({"deleted": name}))).into_response(),
+        Err(e) => err(StatusCode::INTERNAL_SERVER_ERROR, "FS_ERROR", &e.to_string()),
+    }
+}
+
 async fn list_reports(State(state): State<AppState>) -> impl IntoResponse {
     match state.storage.list_reports(100) {
         Ok(r) => (StatusCode::OK, Json(json!(r))).into_response(),
@@ -604,8 +697,22 @@ async fn patch_settings(State(state): State<AppState>, Json(body): Json<serde_js
 }
 
 async fn get_providers(State(state): State<AppState>) -> impl IntoResponse {
-    let mut bins = std::collections::BTreeSet::new();
     let cat = state.catalog();
+    if !cat.declared_providers.is_empty() {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        for p in &cat.declared_providers {
+            if !seen.insert(p.binary.clone()) { continue; }
+            let mut s = providers::provider_status(&p.binary);
+            if let Some(obj) = s.as_object_mut() {
+                obj.insert("name".to_string(), serde_json::json!(p.name));
+                obj.insert("binary".to_string(), serde_json::json!(p.binary));
+            }
+            out.push(s);
+        }
+        return (StatusCode::OK, Json(json!(out))).into_response();
+    }
+    let mut bins = std::collections::BTreeSet::new();
     for c in cat.capabilities() {
         if let Some(detail) = cat.capability(&c.id) {
             for op in &detail.operations { bins.insert(op.binary.clone()); }
@@ -616,17 +723,29 @@ async fn get_providers(State(state): State<AppState>) -> impl IntoResponse {
 }
 
 async fn probe_providers(State(state): State<AppState>) -> impl IntoResponse {
-    let mut bins = std::collections::BTreeSet::new();
     let cat = state.catalog();
+    if !cat.declared_providers.is_empty() {
+        let mut seen = std::collections::BTreeSet::new();
+        let mut out = Vec::new();
+        for p in &cat.declared_providers {
+            if !seen.insert(p.binary.clone()) { continue; }
+            let mut s = providers::provider_status(&p.binary);
+            if let Some(obj) = s.as_object_mut() {
+                obj.insert("name".to_string(), serde_json::json!(p.name));
+                obj.insert("binary".to_string(), serde_json::json!(p.binary));
+            }
+            out.push(s);
+        }
+        return (StatusCode::OK, Json(json!(out))).into_response();
+    }
+    let mut bins = std::collections::BTreeSet::new();
     for c in cat.capabilities() {
         if let Some(detail) = cat.capability(&c.id) {
             for op in &detail.operations { bins.insert(op.binary.clone()); }
         }
     }
     let mut out = Vec::new();
-    for b in bins {
-        out.push(providers::provider_status(&b));
-    }
+    for b in bins { out.push(providers::provider_status(&b)); }
     (StatusCode::OK, Json(json!(out))).into_response()
 }
 
@@ -838,6 +957,23 @@ async fn handle_ws(socket: WebSocket, run_id: String, state: AppState) {
 
 fn err(status: StatusCode, code: &str, message: &str) -> axum::response::Response {
     (status, Json(json!({"error":{"code":code,"message":message}}))).into_response()
+}
+
+fn resolve_phases_dir() -> PathBuf {
+    if let Ok(p) = std::env::var("E84N_PHASES_DIR") {
+        let pb = PathBuf::from(p);
+        if pb.exists() { return pb; }
+    }
+    for candidate in [
+        "./scripts/phases",
+        "../scripts/phases",
+        "scripts/phases",
+        "/app/scripts/phases",
+    ] {
+        let p = PathBuf::from(candidate);
+        if p.exists() { return p; }
+    }
+    PathBuf::from("./scripts/phases")
 }
 
 fn resolve_catalog_path() -> PathBuf {
