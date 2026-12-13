@@ -178,6 +178,7 @@ class Ctx:
         self.run_dir = os.environ.get("E84N_RUN_DIR", os.getcwd())
         ensure_dir(self.run_dir)
         self.buf = []
+        self.provider_status = []
 
     def get(self, k, d=""):
         if self.inputs.get(k):
@@ -235,9 +236,11 @@ class Ctx:
                     ef.write(err if err.endswith("\n") else err + "\n")
             with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                 rf.write(f"### END {name} exit={p.returncode}\n\n")
+            self.provider_status.append({"name": name, "exit": p.returncode})
         except Exception as ex:
             with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                 rf.write(f"### END {name} error={ex}\n\n")
+            self.provider_status.append({"name": name, "error": str(ex)})
         return 0
 
     def finalize(self, out, raw):
