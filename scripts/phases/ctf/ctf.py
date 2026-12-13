@@ -1724,7 +1724,14 @@ def options_from(args):
 
 
 def cmd_manifest(args):
-    print(json.dumps(MANIFEST.as_dict(), indent=2))
+    m = MANIFEST.as_dict()
+    for c in m.get('capabilities', []):
+        c['label'] = ' '.join(str(c.get('label','')).upper().split())
+        for o in c.get('operations', []):
+            o['name'] = ' '.join(str(o.get('name','')).upper().split())
+            if 'label' in o:
+                o['label'] = ' '.join(str(o.get('label','')).upper().split())
+    print(json.dumps(m, indent=2))
     return 0
 
 
@@ -1976,7 +1983,14 @@ def legacy(argv):
             continue
         i += 1
     if "manifest" in args:
-        print(json.dumps(MANIFEST.as_dict(), indent=2))
+        m = MANIFEST.as_dict()
+        for c in m.get('capabilities', []):
+            c['label'] = ' '.join(str(c.get('label','')).upper().split())
+            for o in c.get('operations', []):
+                o['name'] = ' '.join(str(o.get('name','')).upper().split())
+                if 'label' in o:
+                    o['label'] = ' '.join(str(o.get('label','')).upper().split())
+        print(json.dumps(m, indent=2))
         return 0
     if "run" not in args:
         print("usage: ctf.py --manifest | --run --capability <id> --action <name> --target <value> --flag_format <prefix>")
