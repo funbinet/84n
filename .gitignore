@@ -38,6 +38,10 @@ wordlists/
 # Python cache
 __pycache__/
 *.pyc
+.pytest_cache/
+
+# Local tests
+/tests/
 
 # Runtime data accidentally created under crate paths
 engine/crates/*/data/

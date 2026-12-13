@@ -368,7 +368,10 @@ pub async fn run_plan_with_events_cancel(
         artifacts.out_file.clear();
     }
 
-    let processed_txt = harvest::build_processed_text(&plan.capability_id, &plan.operation_name, &plan.provider, &command_preview_exec, &status, exit_code, duration_ms, &failure_reason, &processed_stdout, &stderr, &parsed);
+    let flag_format = plan.resolved_inputs.get("flag_format").map(|s| s.as_str()).filter(|s| !s.trim().is_empty());
+    let harvest_source = if stderr.trim().is_empty() { stdout.clone() } else { format!("{}\n{}", stdout, stderr) };
+    let processed_txt = harvest::build_processed_text_with_format(&plan.capability_id, &plan.operation_name, &plan.provider, &command_preview_exec, &status, exit_code, duration_ms, &failure_reason, &processed_stdout, &stderr, &parsed, flag_format);
+    let harvest = harvest::extract_harvest(&harvest_source, flag_format);
     let processed_json = serde_json::json!({
         "run_id": run_id,
         "status": status,
@@ -380,6 +383,7 @@ pub async fn run_plan_with_events_cancel(
         "inputs": plan.resolved_inputs,
         "parsed": parsed,
         "parse_stats": parse_stats,
+        "harvest": harvest,
         "failure_reason": failure_reason,
         "artifacts": artifacts,
         "meaningful_output": meaningful,

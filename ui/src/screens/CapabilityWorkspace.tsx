@@ -85,6 +85,17 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
         const key = `${opIdx}:${id}`;
         if (pollKeyRef.current === key) stopPolling();
         setOpStates((prev)=>({ ...prev, [opIdx]: { ...(prev[opIdx]||emptyOp()), running:false } }));
+        try {
+          const p = await api.runProcessed(id);
+          const txt = String((p as any)?.text || "");
+          if (txt.trim()) {
+            setOpStates((prev)=>({ ...prev, [opIdx]: { ...(prev[opIdx]||emptyOp()), liveOutput: txt } }));
+          } else {
+            const raw = await api.runRaw(id);
+            const rawTxt = String((raw as any)?.stdout || (raw as any)?.text || "");
+            if (rawTxt.trim()) setOpStates((prev)=>({ ...prev, [opIdx]: { ...(prev[opIdx]||emptyOp()), liveOutput: rawTxt } }));
+          }
+        } catch {}
         loadHistory(capabilityId);
       } else if (!finalOnly) {
         setOpStates((prev)=>({ ...prev, [opIdx]: { ...(prev[opIdx]||emptyOp()), running:true } }));

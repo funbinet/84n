@@ -79,6 +79,22 @@ pub fn summarize(parsed: &ParseOutcome, stdout: &str) -> HarvestSummary {
 pub fn build_processed_text(
     capability_id: &str,
     operation_name: &str,
+    provider: &str,
+    command_preview: &str,
+    status: &str,
+    exit_code: i32,
+    duration_ms: u64,
+    failure_reason: &str,
+    stdout: &str,
+    stderr: &str,
+    parsed: &ParseOutcome,
+) -> String {
+    build_processed_text_with_format(capability_id, operation_name, provider, command_preview, status, exit_code, duration_ms, failure_reason, stdout, stderr, parsed, None)
+}
+
+pub fn build_processed_text_with_format(
+    capability_id: &str,
+    operation_name: &str,
     _provider: &str,
     _command_preview: &str,
     status: &str,
@@ -88,6 +104,7 @@ pub fn build_processed_text(
     stdout: &str,
     _stderr: &str,
     parsed: &ParseOutcome,
+    flag_format: Option<&str>,
 ) -> String {
     let mut out = String::new();
     out.push_str("# 84N PROCESSED OUTPUT\n\n");
@@ -169,35 +186,82 @@ pub fn build_processed_text(
         .collect::<Vec<_>>();
     meaningful.sort();
     meaningful.dedup();
-    let flags = extract_flag_tokens(stdout);
+    let harvest = extract_harvest(stdout, flag_format);
+    let flags = harvest.get("flags").and_then(|v| v.as_array()).cloned().unwrap_or_default().into_iter().filter_map(|v| v.as_str().map(|s| s.to_string())).collect::<Vec<_>>();
 
-    // If parser found nothing, show cleaned evidence lines (no banners/status chatter)
-    if parsed.assets.is_empty() && parsed.findings.is_empty() {
-        out.push_str("## Extracted Evidence\n");
-        if meaningful.is_empty() {
-            out.push_str("(no meaningful output extracted)\n\n");
-        } else {
-            for line in &meaningful {
-                out.push_str("- ");
-                out.push_str(line);
-                out.push('\n');
-            }
+    out.push_str("## Extracted Evidence\n");
+    if meaningful.is_empty() {
+        out.push_str("(no meaningful output extracted)\n\n");
+    } else {
+        let limit = 400usize;
+        for line in meaningful.iter().take(limit) {
+            out.push_str("- ");
+            out.push_str(line);
             out.push('\n');
         }
+        if meaningful.len() > limit {
+            out.push_str(&format!("- ... ({} more lines)\n", meaningful.len() - limit));
+        }
+        out.push('\n');
     }
 
     if !flags.is_empty() {
         out.push_str("## Flag Candidates\n");
-        for f in flags {
+        for f in &flags {
             out.push_str("- ");
-            out.push_str(&f);
+            out.push_str(f);
             out.push('\n');
         }
         out.push('\n');
     }
 
-    out.push_str("## Raw Evidence\n");
-    out.push_str("Raw stdout/stderr and action artifact files are preserved in run artifacts.\n");
+    let mut harvest_any = false;
+    if let Some(obj) = harvest.as_object() {
+        for (k, v) in obj {
+            if k == "flags" { continue; }
+            if v.as_array().map(|a| !a.is_empty()).unwrap_or(false) { harvest_any = true; break; }
+        }
+    }
+    if harvest_any {
+        out.push_str("## Harvest\n");
+        if let Some(obj) = harvest.as_object() {
+            let order = ["emails","ips","cidrs","urls","domains","usernames","passwords","tokens","jwts","cookies","session_ids","hashes","cves","ports","paths"];
+            for key in order {
+                if let Some(items) = obj.get(key).and_then(|v| v.as_array()) {
+                    if items.is_empty() { continue; }
+                    let label = key.replace('_', " ").to_uppercase();
+                    out.push_str(&format!("### {}\n", label));
+                    for it in items.iter().take(200) {
+                        if let Some(s) = it.as_str() {
+                            out.push_str("- ");
+                            out.push_str(s);
+                            out.push('\n');
+                        }
+                    }
+                    if items.len() > 200 {
+                        out.push_str(&format!("- ... ({} more)\n", items.len() - 200));
+                    }
+                    out.push('\n');
+                }
+            }
+        }
+    }
+
+    out.push_str("## Raw Output\n");
+    let raw_trimmed = stdout.trim();
+    if raw_trimmed.is_empty() {
+        out.push_str("(empty)\n");
+    } else {
+        let max_chars = 20000usize;
+        if raw_trimmed.chars().count() > max_chars {
+            let snippet: String = raw_trimmed.chars().take(max_chars).collect();
+            out.push_str(&snippet);
+            out.push_str("\n... (truncated)\n");
+        } else {
+            out.push_str(raw_trimmed);
+            out.push('\n');
+        }
+    }
     out
 }
 
@@ -212,27 +276,220 @@ fn looks_like_domain(s: &str) -> bool {
     s.split('.').all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
 }
 
-fn extract_flag_tokens(raw: &str) -> Vec<String> {
+pub fn extract_flag_tokens(raw: &str) -> Vec<String> {
+    extract_flag_tokens_with_format(raw, None)
+}
+
+pub fn extract_flag_tokens_with_format(raw: &str, flag_format: Option<&str>) -> Vec<String> {
     let mut out = Vec::new();
     let bytes = raw.as_bytes();
-    let mut i = 0;
+    let mut i = 0usize;
     while i < bytes.len() {
         if bytes[i] == b'{' {
             let mut start = i;
             while start > 0 && (bytes[start-1].is_ascii_alphanumeric() || bytes[start-1] == b'_' || bytes[start-1] == b'-') { start -= 1; }
             let mut end = i+1;
-            while end < bytes.len() && bytes[end] != b'}' && end - i < 140 { end += 1; }
-            if end < bytes.len() && bytes[end] == b'}' && i > start && end - i > 3 {
+            while end < bytes.len() && bytes[end] != b'}' && end - i < 200 { end += 1; }
+            if end < bytes.len() && bytes[end] == b'}' && i > start && end - i > 2 {
                 let prefix = &raw[start..i];
                 if prefix.chars().any(|c| c.is_ascii_alphabetic()) {
                     let token = raw[start..=end].to_string();
-                    if !out.contains(&token) { out.push(token); }
+                    let dominated = token.to_lowercase();
+                    let ok = if let Some(fmt) = flag_format {
+                        let f = fmt.trim().to_lowercase();
+                        if f.is_empty() { true }
+                        else {
+                            let fp = f.split('{').next().unwrap_or(&f).trim_end_matches('}').trim().to_string();
+                            if fp.is_empty() { true } else { dominated.starts_with(&(fp + "{")) || dominated.contains(&f) }
+                        }
+                    } else { true };
+                    if ok && !out.iter().any(|x: &String| x.eq_ignore_ascii_case(&token)) { out.push(token); }
                 }
             }
         }
         i += 1;
     }
     out
+}
+
+pub fn extract_emails(raw: &str) -> Vec<String> {
+    let re = regex::Regex::new(r"(?i)\b[a-z0-9._%+\-]+@[a-z0-9.\-]+\.[a-z]{2,}\b").unwrap();
+    let mut out: Vec<String> = Vec::new();
+    for m in re.find_iter(raw) { let v=m.as_str().to_string(); if !out.iter().any(|x| x.eq_ignore_ascii_case(&v)) { out.push(v);} }
+    out
+}
+
+pub fn extract_ips(raw: &str) -> Vec<String> {
+    let re = regex::Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}\b").unwrap();
+    let mut out: Vec<String> = Vec::new();
+    for m in re.find_iter(raw) {
+        let v=m.as_str().to_string();
+        if v.split('.').all(|p| p.parse::<u16>().map(|n| n<=255).unwrap_or(false)) && !out.contains(&v) { out.push(v); }
+    }
+    out
+}
+
+pub fn extract_cidrs(raw: &str) -> Vec<String> {
+    let re = regex::Regex::new(r"\b(?:\d{1,3}\.){3}\d{1,3}/(?:[0-9]|[1-2][0-9]|3[0-2])\b").unwrap();
+    let mut out: Vec<String> = Vec::new();
+    for m in re.find_iter(raw) { let v=m.as_str().to_string(); if !out.contains(&v) { out.push(v);} }
+    out
+}
+
+pub fn extract_urls(raw: &str) -> Vec<String> {
+    let re = regex::Regex::new(r#"https?://[^\s\"'<>)]+"#).unwrap();
+    let mut out: Vec<String> = Vec::new();
+    for m in re.find_iter(raw) {
+        let v=m.as_str().trim_end_matches(['.',',',';','"', '\'', ')',']']).to_string();
+        if !out.contains(&v) { out.push(v); }
+    }
+    out
+}
+
+pub fn extract_domains(raw: &str) -> Vec<String> {
+    let re = regex::Regex::new(r"(?i)\b(?:[a-z0-9](?:[a-z0-9\-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,24})\b").unwrap();
+    let mut out: Vec<String> = Vec::new();
+    for m in re.find_iter(raw) {
+        let v=m.as_str().to_lowercase();
+        if v.chars().all(|c| c.is_ascii_digit() || c=='.') { continue; }
+        if !out.contains(&v) { out.push(v); }
+    }
+    out
+}
+
+fn push_unique(out: &mut Vec<String>, v: String) {
+    let t = v.trim().to_string();
+    if t.is_empty() { return; }
+    if !out.iter().any(|x| x == &t) { out.push(t); }
+}
+
+fn extract_labeled(raw: &str, keys: &[&str]) -> Vec<String> {
+    let mut out = Vec::new();
+    for line in raw.lines() {
+        let ll = line.to_lowercase();
+        for key in keys {
+            let needles = [format!("{}:", key), format!("{}=", key), format!("{}\":", key), format!("\"{}\"", key)];
+            if !needles.iter().any(|n| ll.contains(n)) && !ll.contains(&format!("{} ", key)) { continue; }
+            // key=value or key: value
+            for sep in [":", "="] {
+                if let Some(pos) = ll.find(&format!("{}{}", key, sep)) {
+                    let rest = &line[pos + key.len() + 1..];
+                    let val = rest.trim().trim_matches('"').trim_matches('\'').trim_matches(',').split_whitespace().next().unwrap_or("").trim();
+                    if val.len() >= 2 && val.len() <= 200 { push_unique(&mut out, val.to_string()); }
+                }
+            }
+        }
+    }
+    out
+}
+
+pub fn extract_usernames(raw: &str) -> Vec<String> {
+    let mut out = extract_labeled(raw, &["username", "user", "login", "acct", "account", "email"]);
+    // also user@host style
+    let re = regex::Regex::new(r"(?i)\b([a-z0-9._\-]{2,32})@([a-z0-9.\-]+\.[a-z]{2,24})\b").unwrap();
+    for c in re.captures_iter(raw) {
+        push_unique(&mut out, c.get(1).unwrap().as_str().to_string());
+    }
+    out
+}
+
+pub fn extract_passwords(raw: &str) -> Vec<String> {
+    let mut out = extract_labeled(raw, &["password", "passwd", "pass", "pwd"]);
+    let re = regex::Regex::new(r#"(?i)(?:password|passwd|pwd|pass)\s*[:=]\s*([^\s"',;]{3,120})"#).unwrap();
+    for c in re.captures_iter(raw) { push_unique(&mut out, c.get(1).unwrap().as_str().to_string()); }
+    out
+}
+
+pub fn extract_tokens(raw: &str) -> Vec<String> {
+    let mut out = extract_labeled(raw, &["token", "api_key", "apikey", "access_token", "refresh_token", "secret", "authorization", "bearer"]);
+    let re = regex::Regex::new(r"(?i)\b(?:bearer\s+)?([a-z0-9_\-]{20,}\.[a-z0-9_\-]{10,}\.[a-z0-9_\-]{10,})\b").unwrap();
+    for c in re.captures_iter(raw) { push_unique(&mut out, c.get(1).unwrap().as_str().to_string()); }
+    out
+}
+
+pub fn extract_jwts(raw: &str) -> Vec<String> {
+    let re = regex::Regex::new(r"\beyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}\b").unwrap();
+    let mut out = Vec::new();
+    for m in re.find_iter(raw) { push_unique(&mut out, m.as_str().to_string()); }
+    out
+}
+
+pub fn extract_cookies(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let re = regex::Regex::new(r"(?i)\b(set-cookie|cookie)\s*:\s*([^\r\n]+)").unwrap();
+    for c in re.captures_iter(raw) { push_unique(&mut out, c.get(2).unwrap().as_str().trim().to_string()); }
+    let re2 = regex::Regex::new(r"(?i)\b(sessionid|phpsessid|jsessionid|aspsessionid|sid|auth|csrftoken)=([^;\s]{4,200})").unwrap();
+    for c in re2.captures_iter(raw) { push_unique(&mut out, format!("{}={}", c.get(1).unwrap().as_str(), c.get(2).unwrap().as_str())); }
+    out
+}
+
+pub fn extract_session_ids(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let re = regex::Regex::new(r"(?i)\b(session[_-]?id|session|sid|phpsessid|jsessionid|aspsessionid)\s*[:=]\s*([A-Za-z0-9_\-]{6,200})").unwrap();
+    for c in re.captures_iter(raw) { push_unique(&mut out, c.get(2).unwrap().as_str().to_string()); }
+    out
+}
+
+pub fn extract_hashes(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for pat in [r"\b[a-fA-F0-9]{32}\b", r"\b[a-fA-F0-9]{40}\b", r"\b[a-fA-F0-9]{64}\b", r"\$2[aby]\$[0-9]{2}\$[A-Za-z0-9./]{53}"] {
+        let re = regex::Regex::new(pat).unwrap();
+        for m in re.find_iter(raw) { push_unique(&mut out, m.as_str().to_string()); }
+    }
+    out
+}
+
+pub fn extract_cves(raw: &str) -> Vec<String> {
+    let re = regex::Regex::new(r"(?i)\bCVE-\d{4}-\d{4,7}\b").unwrap();
+    let mut out = Vec::new();
+    for m in re.find_iter(raw) { push_unique(&mut out, m.as_str().to_uppercase()); }
+    out
+}
+
+pub fn extract_ports(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let re = regex::Regex::new(r"(?m)\b(\d{1,5})/(tcp|udp)\b(?:\s+open\s+([A-Za-z0-9._\-]+))?").unwrap();
+    for c in re.captures_iter(raw) {
+        let port = c.get(1).unwrap().as_str();
+        let proto = c.get(2).unwrap().as_str();
+        let svc = c.get(3).map(|m| m.as_str()).unwrap_or("");
+        let mut s = format!("{}/{}", port, proto);
+        if !svc.is_empty() { s.push_str(" "); s.push_str(svc); }
+        push_unique(&mut out, s);
+    }
+    out
+}
+
+pub fn extract_paths(raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let re = regex::Regex::new(r#"(?m)(?:^|[\s"'=])((?:/[A-Za-z0-9._\-]+){2,}/?)"#).unwrap();
+    for c in re.captures_iter(raw) {
+        let v = c.get(1).unwrap().as_str().to_string();
+        if v.starts_with("/usr/") || v.starts_with("/bin/") || v.starts_with("/etc/") || v.starts_with("/home/") || v.starts_with("/var/") || v.starts_with("/tmp/") || v.starts_with("/opt/") || v.starts_with("/proc/") { continue; }
+        push_unique(&mut out, v);
+    }
+    out
+}
+
+pub fn extract_harvest(raw: &str, flag_format: Option<&str>) -> serde_json::Value {
+    serde_json::json!({
+        "flags": extract_flag_tokens_with_format(raw, flag_format),
+        "emails": extract_emails(raw),
+        "ips": extract_ips(raw),
+        "cidrs": extract_cidrs(raw),
+        "urls": extract_urls(raw),
+        "domains": extract_domains(raw),
+        "usernames": extract_usernames(raw),
+        "passwords": extract_passwords(raw),
+        "tokens": extract_tokens(raw),
+        "jwts": extract_jwts(raw),
+        "cookies": extract_cookies(raw),
+        "session_ids": extract_session_ids(raw),
+        "hashes": extract_hashes(raw),
+        "cves": extract_cves(raw),
+        "ports": extract_ports(raw),
+        "paths": extract_paths(raw),
+    })
 }
 
 #[cfg(test)]

@@ -1,2 +1,0 @@
-hello FLAG{test_flag_123}
-https://example.com
