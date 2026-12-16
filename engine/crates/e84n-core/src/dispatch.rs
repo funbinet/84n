@@ -176,6 +176,11 @@ fn extract_unresolved(s: &str) -> Option<String> {
                 i += 1;
                 continue;
             }
+            // ignore curl format strings like %{http_code} (percent before brace)
+            if i > 0 && bytes[i-1] == b'%' {
+                i += 1;
+                continue;
+            }
             if let Some(rel) = s[i..].find('}') {
                 let end = i + rel;
                 let token = &s[i+1..end];
