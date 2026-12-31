@@ -30,3 +30,6 @@ This document is a template for presenting 84N in demos, fairs, sponsor decks, a
 - Real-time run streaming.
 - Provider status and credential management.
 - Local host-tools Linux runtime.
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

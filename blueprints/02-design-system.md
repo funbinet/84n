@@ -60,3 +60,6 @@ Font selection is user-controlled in the header settings dropdown and persisted 
 - Visible focus/active states.
 - Status never conveyed by color alone; labels are included.
 - Minimum touch target size respected for icon buttons.
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

@@ -1,0 +1,11 @@
+id: V2-T008
+release: v2.0.0
+title: UI auth dossier shell and terminal gate
+status: planned
+owner: unassigned
+scope:
+  - ui/src/**
+acceptance:
+  - login/session flow
+  - WS auth
+  - terminal owner-gated

@@ -1,83 +1,23 @@
-<p align="center">
-  <img src="84n-white.png" alt="84N" width="360" />
-</p>
+# Blueprint 00 - Overview
 
-# 84N Blueprint 00 - Overview
+## Baseline (v1.5.0, current runnable)
+84N is a Linux-first local operator console: Rust/Axum API + Vite/React UI + SQLite + 11 phase Python scripts executed as host tools. This baseline remains runnable until v2.0.0 cutover gates pass.
 
-## What 84N Is
+Evidence: `README.md:24-35`, `engine/crates/e84n-api/src/main.rs:66`, `scripts/run.sh:20`.
 
-**84N** is a Linux-first security operations platform. It combines a Rust execution engine, a Vite + React operator interface, and a Local-first Linux runtime to run catalog-driven security capabilities with live output, provider awareness, and report persistence.
+## Target (v2.0.0 -> v3.5.0)
+84N becomes a server-hosted, multi-tenant, espionage-grade offensive automation platform with deterministic orchestration, target dossier graph, egress/obfuscation control, and optional AI operator.
 
-## Design Goals
+## Version map
+- v2.0.0 Foundation: auth/RBAC/audit, dossier graph, orchestrator state machine, egress broker, Dockerized deployment, CI gates.
+- v3.0.0 Platform: full operator console, AI operator, provider plugins, queue/workers, Helm/K8s, observability.
+- v3.5.0 Lethal: C2 (Sliver/Havoc), post-exploitation, credential/lateral/persistence/exfil, approvals/kill-switch.
 
-| Goal | Meaning |
-|:---|:---|
-| Fast | Low-overhead UI and engine, direct run streaming, minimal runtime layers. |
-| Portable | Local-first deployment on Linux hosts. |
-| Operational | Clear capability selection, input validation, execution logs, and structured outputs. |
-| Reliable | Argv-only execution, explicit provider resolution, persistent run/report storage. |
-| Consistent | Strict 84N design system and predictable screen structure. |
+## Non-negotiables
+- Work docs-first; code follows approved docs/tickets.
+- No half-migrated release; each version ships green with upgrade+rollback.
+- Offensive capability is in scope; operator infrastructure is hardened.
+- No secrets in git; no TODO on release branch; no runtime package installs.
 
-## Operational Model
-
-| Layer | Description |
-|:---|:---|
-| Phases | 11 workflow domains (recon to CTF). |
-| Capabilities | 241 catalog-defined actions grouped by phase. |
-| Operations | Concrete provider commands/options for a capability. |
-| Runs | Planned and executed operations with logs, outputs, findings, and assets. |
-| Reports | Saved run bundles available for preview/export/edit flow. |
-
-## Current Runtime
-
-| Item | Value |
-|:---|:---|
-| Platform | Linux host (Arch/Debian supported) |
-| Runtime mode | Host tools (no container runtime) |
-| UI/Engine port | `8411` |
-| UI | Vite + React + TypeScript |
-| Engine | Rust + Axum + Tokio |
-| Storage | SQLite + filesystem artifacts/reports |
-| Wordlists | Bundled zip unpacked on startup |
-
-## Quick Start
-
-```bash
-git clone https://github.com/funbinet/84n.git
-cd 84n
-./scripts/run.sh
-```
-
-Open `http://0.0.0.0:8411` (or your configured bind).
-
-## Blueprint Index
-
-| File | Purpose |
-|:---|:---|
-| [00-overview.md](00-overview.md) | Product overview and index |
-| [01-identity-brand.md](01-identity-brand.md) | Brand, naming, logos, voice |
-| [02-design-system.md](02-design-system.md) | Visual system and UI rules |
-| [03-architecture.md](03-architecture.md) | System architecture and data flow |
-| [04-tech-stack.md](04-tech-stack.md) | Technology choices |
-| [05-catalog-model.md](05-catalog-model.md) | Catalog schema and capability model |
-| [06-execution-engine.md](06-execution-engine.md) | Planning, execution, parsing, provider handling |
-| [07-api-realtime.md](07-api-realtime.md) | REST/WS API contracts |
-| [08-data-storage-reports.md](08-data-storage-reports.md) | Storage, reports, exports |
-| [09-frontend.md](09-frontend.md) | UI structure and behavior |
-| [10-docker-portability.md](10-docker-portability.md) | Local runtime/wordlists |
-| [11-security-testing-release.md](11-security-testing-release.md) | Security, testing, release checks |
-| [12-showcase.md](12-showcase.md) | Showcase template |
-
-## v1 Acceptance Criteria
-
-| Criteria | Status Target |
-|:---|:---|
-| Local host startup on Linux | Required |
-| UI available on port 8411 | Required |
-| Catalog loads 11 phases / 241 capabilities | Required |
-| Runs execute with live logs | Required |
-| Raw/findings/assets visible | Required |
-| Reports persist in mounted data volume | Required |
-| Providers/credentials manageable in UI | Required |
-| Theme/font/settings functional | Required |
-| No em dashes in product/docs | Required |
+## Blueprint index
+00 Overview, 01 Identity/Brand, 02 Design System, 03 Architecture, 04 Tech Stack, 05 Catalog Model, 06 Execution Engine, 07 API/Realtime, 08 Data/Storage/Reports, 09 Frontend, 10 Containerization, 11 Security/Testing/Release, 12 Showcase, 13 Target Normalization, 14 Data Bus & Target Graph, 15 Orchestrator & Decision Gates, 16 Tenancy/RBAC/Audit, 17 Egress & Obfuscation, 18 C2 & Post-Exploitation, 19 Hosting/Deployment/Hardening, 20 Observability & Testing, 21 AI Operator, 22 Capability Authoring, 23 Backup & Disaster Recovery, 24 Upgrade & Deprecation Policy.

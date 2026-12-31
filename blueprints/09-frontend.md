@@ -55,3 +55,6 @@ Settings dropdown controls:
 - font (JetBrains Mono, Iosevka, Cascadia Code)
 - host OS selector (AUTO/ARCH/DEBIAN)
 - sudo enable + password (press/hold reveal, save on edit/blur)
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

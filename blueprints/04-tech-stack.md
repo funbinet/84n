@@ -51,3 +51,6 @@ cd engine && cargo check -p e84n-api
 # ui build
 cd ui && npm run build
 ```
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

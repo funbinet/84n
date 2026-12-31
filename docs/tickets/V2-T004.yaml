@@ -1,0 +1,14 @@
+id: V2-T004
+release: v2.0.0
+title: Target dossier graph API and artifact namespacing
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-api/src/**
+  - engine/crates/e84n-core/src/**
+  - schemas/*.json
+  - ui/src/**
+acceptance:
+  - graph CRUD/query works
+  - artifacts namespaced by tenant/target/run
+  - filename collisions impossible

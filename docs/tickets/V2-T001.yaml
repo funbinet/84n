@@ -1,0 +1,13 @@
+id: V2-T001
+release: v2.0.0
+title: Postgres schema migrations and storage port
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-storage/**
+  - engine/crates/e84n-core/src/model.rs
+  - docs/adr/*
+acceptance:
+  - v1.5.0 regression tests pass
+  - migration up/down/up passes
+  - new tables for tenant/target/graph/phase_state/audit

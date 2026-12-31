@@ -45,3 +45,6 @@ Rules:
 | Data paths | `./data/...` on host |
 | Capability IDs | `phase.capability-name` |
 | API base | `/api/v1` |
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

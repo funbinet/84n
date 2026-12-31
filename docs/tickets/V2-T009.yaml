@@ -1,0 +1,13 @@
+id: V2-T009
+release: v2.0.0
+title: CI SBOM scans and release gates
+status: planned
+owner: unassigned
+scope:
+  - .github/workflows/**
+  - engine/**
+  - ui/**
+  - deploy/**
+acceptance:
+  - fmt/clippy/test/deny/sqlx/pytest/playwright/trivy/docs checks wired
+  - SBOM generated

@@ -1,0 +1,86 @@
+name: ci
+
+on:
+  pull_request:
+  push:
+    branches: [ main, 'release/**' ]
+
+permissions:
+  contents: read
+
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate required docs exist
+        run: |
+          test -f AGENTS.md
+          test -f .skills/84n-guard/SKILL.md
+          test -f docs/STATE-OF-THE-UNION.md
+          test -f docs/84n-reengineering-reading-report.md
+          test -f docs/84n-reengineering-design.md
+          test -f docs/releases/v2.0.0-plan.md
+          test -f docs/releases/v3.0.0-plan.md
+          test -f docs/releases/v3.5.0-plan.md
+      - name: Check no TODO/FIXME in release docs
+        run: |
+          python3 - <<'PY2'
+from pathlib import Path
+import re,sys
+paths=['docs/releases','AGENTS.md','.skills/84n-guard/SKILL.md']
+bad=[]
+for x in paths:
+    p=Path(x)
+    files=[p] if p.is_file() else list(p.rglob('*'))
+    for f in files:
+        if f.is_file():
+            t=f.read_text(errors='ignore')
+            for i,line in enumerate(t.splitlines(),1):
+                if re.search(r'\bTODO\b|\bFIXME\b',line):
+                    bad.append(f'{f}:{i}:{line}')
+if bad:
+    print('\n'.join(bad)); sys.exit(1)
+PY2
+
+  engine:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: engine
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Format
+        run: cargo fmt --check
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+      - name: Test
+        run: cargo test
+
+  ui:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ui
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: ui/package-lock.json
+      - run: npm ci
+      - run: npm run build
+
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Python syntax check (phase scripts)
+        run: python -m py_compile $(git ls-files 'scripts/phases/*/*.py')

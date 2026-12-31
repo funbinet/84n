@@ -1,0 +1,14 @@
+id: V2-T007
+release: v2.0.0
+title: Docker Compose TLS proxy hardening and runtime image
+status: planned
+owner: unassigned
+scope:
+  - deploy/**
+  - docker-compose.yml
+  - scripts/**
+  - .github/workflows/**
+acceptance:
+  - non-root read-only image
+  - /healthz /readyz
+  - reverse proxy TLS/rate limits

@@ -56,3 +56,6 @@ Reports are saved from runs and indexed in SQLite.
 - Bundled zip: `deploy/wordlists.zip`
 - Unpacked at startup to `E84N_WORDLISTS_DIR` (default `./data/wordlists`) when empty.
 - Extracted wordlist text files are gitignored.
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

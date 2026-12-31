@@ -78,3 +78,6 @@ Events stream as JSON messages:
 
 - Provider install is currently synchronous HTTP (may be long-running for some packages).
 - Credentials are stored locally and returned in masked/metadata form by list endpoint.
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

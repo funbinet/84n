@@ -80,3 +80,6 @@ network = true
 | Phases | 11 |
 | Capabilities | 241 |
 | Provider binaries (catalog refs) | 403 (unique, approximate by catalog) |
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

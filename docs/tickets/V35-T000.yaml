@@ -1,0 +1,12 @@
+id: V35-T000
+release: v3.5.0
+title: v3.5 lethal plan and tickets
+status: planned
+owner: unassigned
+scope:
+  - docs/releases/v3.5.0-plan.md
+  - docs/tickets/V35-*.yaml
+  - docs/STATE-OF-THE-UNION.md
+acceptance:
+  - plan approved
+  - tickets scoped

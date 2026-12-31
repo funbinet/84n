@@ -69,3 +69,6 @@ Stages: `prepare`, `execute`, `capture`, `harvest`, `complete/failed`.
 - Provider install coverage is not complete for all 403 catalog binaries.
 - Wordlist-dependent operations require the referenced wordlist files to exist.
 - Some tools require API keys/credentials or specific runtime environment.
+
+## v2.0.0+ Addendum
+See `blueprints/00-overview.md` and `blueprints/13-24` for the authoritative target architecture (multi-tenant dossier graph, orchestrator, egress/C2/AI, deployment, CI/DR). This file remains v1.5.0 baseline evidence.

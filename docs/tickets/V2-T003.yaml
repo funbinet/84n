@@ -1,0 +1,13 @@
+id: V2-T003
+release: v2.0.0
+title: Tenant scoping and append-only audit log
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-api/src/**
+  - engine/crates/e84n-core/src/**
+  - engine/crates/e84n-storage/**
+acceptance:
+  - cross-tenant access denied
+  - audit hash chain verifies
+  - run/artifact records carry tenant/user/target

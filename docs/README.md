@@ -1,20 +1,29 @@
 # 84N Documentation
 
-This directory contains project-level documentation for 84N.
+## Read order (mandatory for agents)
+1. [`../AGENTS.md`](../AGENTS.md)
+2. [`../.skills/84n-guard/SKILL.md`](../.skills/84n-guard/SKILL.md)
+3. [`STATE-OF-THE-UNION.md`](STATE-OF-THE-UNION.md)
+4. [`84n-reengineering-reading-report.md`](84n-reengineering-reading-report.md)
+5. [`84n-reengineering-design.md`](84n-reengineering-design.md)
+6. Active release plan: [`releases/v2.0.0-plan.md`](releases/v2.0.0-plan.md)
 
-## Documents
+## Baseline (v1.5.0)
+- Runnable local console: Rust/Axum + Vite/React + SQLite + 11 phase scripts.
+- Known defects and evidence: `84n-reengineering-reading-report.md`.
+- Legacy docs retained as evidence: `84n-plan.md`, `1-5-0-state.md`, `1-5-0-implementation-plan.md`, `phase-1-recon-current-state.md`, `phases/*`.
 
-| Document | Description |
-|:---|:---|
-| [84N Plan](84n-plan.md) | Scope and implementation plan |
-| [Blueprints](../blueprints/00-overview.md) | Detailed implementation blueprints |
+## Re-engineering releases
+- `releases/v2.0.0-plan.md` — foundation (graph/orchestrator/auth/egress/containers/CI)
+- `releases/v3.0.0-plan.md` — platform (AI operator/console/workers/k8s/observability)
+- `releases/v3.5.0-plan.md` — lethal (C2/post-exploitation/approvals/kill-switch)
 
-## Runtime Quick Reference
+## Tickets / ADRs
+- Tickets: `docs/tickets/V*.yaml` (machine-readable)
+- ADRs: `docs/adr/` (create only when blocked by ambiguity/scope)
 
+## Baseline run
 ```bash
-docker compose up --build -d
+./scripts/run.sh
+# http://127.0.0.1:8411
 ```
-
-- UI: `http://localhost:8411`
-- Data: `./data`
-- Health: `http://localhost:8411/healthz`

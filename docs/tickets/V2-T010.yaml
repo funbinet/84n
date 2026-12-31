@@ -1,0 +1,12 @@
+id: V2-T010
+release: v2.0.0
+title: v2 migration rollback drill and release checklist
+status: planned
+owner: unassigned
+scope:
+  - docs/releases/v2.0.0-plan.md
+  - docs/STATE-OF-THE-UNION.md
+  - scripts/**
+acceptance:
+  - upgrade+rollback drill documented/executed
+  - v1 compatibility confirmed

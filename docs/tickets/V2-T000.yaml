@@ -1,0 +1,26 @@
+id: V2-T000
+release: v2.0.0
+title: Docs-first re-engineering baseline and guardrails
+status: done
+owner: agent
+scope:
+  - AGENTS.md
+  - .skills/84n-guard/SKILL.md
+  - docs/STATE-OF-THE-UNION.md
+  - docs/84n-reengineering-reading-report.md
+  - docs/84n-reengineering-design.md
+  - docs/releases/v2.0.0-plan.md
+  - docs/releases/v3.0.0-plan.md
+  - docs/releases/v3.5.0-plan.md
+  - docs/tickets/*.yaml
+  - blueprints/*.md
+  - docs/README.md
+  - README.md
+  - .github/workflows/ci.yml
+acceptance:
+  - Reading report covers all tracked files with line counts and defects.
+  - v2/v3/v3.5 plans include goals/non-goals/deltas/backlog/tests/migration/rollback/risks/checklist.
+  - Guard skill and AGENTS enforce required rules.
+evidence:
+  - docs/84n-reengineering-reading-report.md
+  - docs/STATE-OF-THE-UNION.md
