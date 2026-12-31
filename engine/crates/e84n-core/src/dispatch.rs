@@ -34,6 +34,7 @@ pub fn plan_operation(
             .get(&spec.key)
             .map(|v| v.trim().to_string())
             .filter(|v| !v.is_empty())
+            .or_else(|| resolve_input_alias(&spec.key, inputs))
             .or_else(|| {
                 if spec.default.is_empty() {
                     None
@@ -55,6 +56,22 @@ pub fn plan_operation(
             None => {}
         }
     }
+    // keep original provided keys too (used by script env/templating fallbacks)
+    for (k, v) in inputs {
+        let vv = v.trim();
+        if !vv.is_empty() && !resolved_inputs.contains_key(k) {
+            resolved_inputs.insert(k.clone(), vv.to_string());
+        }
+    }
+    // Ensure common canonical keys exist so script args like {target} resolve even when
+    // the manifest names the input differently (domain/url/ip/hash/username/etc).
+    if !resolved_inputs.contains_key("target") {
+        if let Some(v) = resolve_input_alias("target", &resolved_inputs) {
+            resolved_inputs.insert("target".to_string(), v);
+        }
+    }
+    // Symmetric fill: if target exists, also expose it under common missing alias keys
+    // only when those keys are referenced later? No - cheap and safe to leave as-is.
 
     let artifacts_dir = std::env::var("E84N_DATA_DIR")
         .map(|d| format!("{}/artifacts", d))
@@ -124,17 +141,34 @@ pub fn plan_operation(
 }
 
 fn resolve_script_token(value: &str) -> String {
-    if value.contains('/') || value.contains('{') { return value.to_string(); }
+    // Normalize phase script paths like "phases/recon/recon.py" to an absolute/existing path.
+    if value.contains('{') { return value.to_string(); }
     let is_script = value.ends_with(".py") || value.ends_with(".sh") || value.ends_with(".rb") || value.ends_with(".pl");
     if !is_script { return value.to_string(); }
-    let candidates = [
-        std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string()),
-        "./scripts".to_string(),
-        "scripts".to_string(),
-        "/app/scripts".to_string(),
-    ];
-    for base in candidates {
-        let pth = std::path::PathBuf::from(&base).join(value);
+
+    let raw = std::path::PathBuf::from(value);
+    if raw.is_absolute() && raw.exists() { return value.to_string(); }
+
+    let scripts_dir = std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string());
+    let phases_dir = std::env::var("E84N_PHASES_DIR").unwrap_or_else(|_| "./scripts/phases".to_string());
+    let mut candidates: Vec<std::path::PathBuf> = Vec::new();
+
+    // as-is relative to common roots
+    for base in [&scripts_dir, "./scripts", "scripts", "/app/scripts", "."] {
+        candidates.push(std::path::PathBuf::from(base).join(&raw));
+    }
+    // map "phases/<...>" under scripts dir or directly under phases dir
+    let s = value.trim_start_matches("./");
+    if let Some(rest) = s.strip_prefix("phases/") {
+        candidates.push(std::path::PathBuf::from(&scripts_dir).join("phases").join(rest));
+        candidates.push(std::path::PathBuf::from(&phases_dir).join(rest));
+        candidates.push(std::path::PathBuf::from("/app/scripts/phases").join(rest));
+    } else {
+        // bare filename / relative name: also try under phases dir
+        candidates.push(std::path::PathBuf::from(&phases_dir).join(&raw));
+    }
+
+    for pth in candidates {
         if pth.exists() {
             return std::fs::canonicalize(&pth).unwrap_or(pth).to_string_lossy().to_string();
         }
@@ -186,6 +220,11 @@ fn extract_unresolved(s: &str) -> Option<String> {
                 let token = &s[i+1..end];
                 let is_simple = !token.is_empty() && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.' || c == ':');
                 if is_simple {
+                    // common non-input placeholders used in shell scripts/commands; not dispatch inputs
+                    if token == "artifacts" || token == "wl" || token == "tmp" {
+                        i = end + 1;
+                        continue;
+                    }
                     return Some(s[i..=end].to_string());
                 }
                 // skip non-placeholder brace blocks (shell expansions/json/etc)
@@ -194,6 +233,35 @@ fn extract_unresolved(s: &str) -> Option<String> {
             }
         }
         i += 1;
+    }
+    None
+}
+
+fn resolve_input_alias(key: &str, inputs: &BTreeMap<String, String>) -> Option<String> {
+    let aliases: &[&str] = match key {
+        "target" => &["domain", "url", "ip", "host", "cidr", "username", "email"],
+        "domain" => &["target", "host"],
+        "url" => &["target"],
+        "ip" => &["target", "host"],
+        "host" => &["target", "domain", "ip"],
+        "username" => &["target"],
+        "hash" => &["target"],
+        _ => &[],
+    };
+    for a in aliases {
+        if let Some(v) = inputs.get(*a) {
+            let vv = v.trim();
+            if !vv.is_empty() {
+                return Some(vv.to_string());
+            }
+        }
+    }
+    // generic fallback: if only one input was provided, use it
+    if inputs.len() == 1 {
+        if let Some((_, v)) = inputs.iter().next() {
+            let vv = v.trim();
+            if !vv.is_empty() { return Some(vv.to_string()); }
+        }
     }
     None
 }

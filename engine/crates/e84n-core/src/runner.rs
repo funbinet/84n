@@ -143,15 +143,38 @@ pub async fn run_plan_with_events_cancel(
     let mut env = env;
     let artifacts_root = crate::artifact::artifacts_root();
     env.entry("ARTIFACTS_DIR".to_string()).or_insert(artifacts_root.to_string_lossy().to_string());
-    env.entry("E84N_RUN_DIR".to_string()).or_insert(artifacts.run_dir.clone());
+    let run_dir_abs = std::fs::canonicalize(&artifacts.run_dir)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from(".")).join(&artifacts.run_dir));
+    let run_dir_s = run_dir_abs.to_string_lossy().to_string();
+    env.insert("E84N_RUN_DIR".to_string(), run_dir_s.clone());
+    env.insert("E84N_OUTDIR".to_string(), run_dir_s.clone());
+    env.insert("OUTDIR".to_string(), run_dir_s.clone());
+    env.insert("DIR".to_string(), run_dir_s.clone());
+    env.insert("LOG".to_string(), run_dir_abs.join("action.log").to_string_lossy().to_string());
     env.entry("E84N_CAPABILITY_ID".to_string()).or_insert(plan.capability_id.clone());
     env.entry("E84N_OPERATION".to_string()).or_insert(plan.operation_name.clone());
     for (k,v) in &plan.resolved_inputs {
         env.entry(k.clone()).or_insert(v.clone());
         env.entry(format!("E84N_INPUT_{}", k.to_uppercase())).or_insert(v.clone());
     }
-    if let Some(target) = plan.resolved_inputs.get("domain").or_else(|| plan.resolved_inputs.get("target")).or_else(|| plan.resolved_inputs.get("url")).or_else(|| plan.resolved_inputs.get("ip")).or_else(|| plan.resolved_inputs.get("host")) {
+    let target_val = plan.resolved_inputs.get("target")
+        .or_else(|| plan.resolved_inputs.get("domain"))
+        .or_else(|| plan.resolved_inputs.get("url"))
+        .or_else(|| plan.resolved_inputs.get("ip"))
+        .or_else(|| plan.resolved_inputs.get("host"))
+        .or_else(|| plan.resolved_inputs.get("username"))
+        .or_else(|| plan.resolved_inputs.get("hash"))
+        .cloned();
+    if let Some(target) = target_val.clone() {
         env.entry("TARGET".to_string()).or_insert(target.clone());
+        // Common script aliases used by phase scripts (CTF/shell snippets expect these).
+        env.entry("R".to_string()).or_insert(target.clone());
+        env.entry("URL".to_string()).or_insert(target.clone());
+        env.entry("DOMAIN".to_string()).or_insert(target.clone());
+    }
+    if let Some(flag_format) = plan.resolved_inputs.get("flag_format") {
+        env.entry("FLAG_FORMAT".to_string()).or_insert(flag_format.clone());
+        env.entry("FORMAT".to_string()).or_insert(flag_format.clone());
     }
     cmd.envs(&env);
     cmd.current_dir(&artifacts.run_dir);

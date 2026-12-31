@@ -19,7 +19,7 @@
 
 ## What 84N Does
 
-84N is a local operator console for catalog-driven security workflows on Linux. It loads a capability catalog, runs selected sub-actions with argv-only execution, streams real run events/logs, stores run artifacts, and manages provider/API key setup.
+84N is a local operator console for script-orchestrated security workflows on Linux. It loads phase manifests from per-phase Python scripts (`scripts/phases/*/*.py`), plans/runs selected actions with the Rust engine, streams real run events/logs, stores run artifacts, and manages provider/API key setup.
 
 | Area | Current State |
 |:---|:---|
@@ -27,7 +27,7 @@
 | Runtime | Local web app (`0.0.0.0:8411` by default) |
 | Engine | Rust + Axum + Tokio |
 | UI | Vite + React + TypeScript |
-| Catalog | 11 phases, 241 capabilities |
+| Orchestration | 11 phase scripts, manifest-driven capabilities/actions |
 | Execution model | Per-action/sub-action runs (selected operation only) |
 | Tools | Host-installed tools (resolved from PATH) + bundled helper scripts |
 | Credentials | Provider API keys stored locally and injected into runs |

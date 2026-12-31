@@ -5,7 +5,7 @@ This folder contains professional, action-by-action blueprints for each 84N phas
 ## Purpose
 - Source of truth for operators and developers.
 - Future source for an in-app documentation page.
-- Must stay aligned with `engine/catalog/capabilities.toml` and real runtime behavior.
+- Must stay aligned with phase script manifests (`scripts/phases/*/*.py --manifest`) and real runtime behavior.
 
 ## Rules
 - No table-only docs. Tables are allowed for indexes/matrices, but each capability and each action must be explained action-by-action.

@@ -28,15 +28,15 @@ Deliver a fully functional 84N v1 that:
 - Serves UI at `http://localhost:8411`.
 - Uses Rust for engine/API/execution and Vite + React + TypeScript for UI.
 - Persists data in `./data`.
-- Loads 11 phases and 241 capabilities.
+- Loads 11 phase scripts (manifest-driven capabilities/actions).
 - Executes operations with live logs, raw output, parsed findings/assets.
 - Saves reports and supports autosave.
 - Uses 84N brand system, dark default mode, light toggle.
 
 ## 3. Baseline
 
-84N is a Rust + Vite/React implementation with a catalog-driven capability model and Docker-first Linux runtime.
-- 241 capabilities in 11 phases (`capabilities.toml.txt`).
+84N is a Rust + Vite/React implementation with a script-orchestrated, manifest-driven capability model and Docker-first Linux runtime.
+- 11 phase script orchestrators under `scripts/phases/` (manifest + run modes).
 - Argv-only command runner in Rust.
 - Parsers and normalizer exist but UI/report wiring has gaps.
 - Report persistence and autosave not fully integrated in capability flow.
@@ -92,7 +92,7 @@ These gaps are fixed in 84N by design; they are not carried forward.
 ### Phase 2 - Rust Engine Core
 **Goal:** Port/refactor core execution engine into 84N Rust workspace.
 
-- Catalog loader/validator (241 capabilities).
+- Script manifest loader/validator (phase scripts).
 - Domain models: phase/capability/operation/input/plan/run/parse.
 - Dispatcher: placeholder + wordlist resolution, argv planning.
 - Runner: Tokio process exec, timeout, capture, exit classification.
@@ -137,8 +137,8 @@ These gaps are fixed in 84N by design; they are not carried forward.
 ### Phase 6 - Parity & Migration Validation
 **Goal:** Validate 84N against full capability model and fix gaps.
 
-- Import all 241 capabilities.
-- Smoke matrix across all 11 phases.
+- Validate/import all phase script manifests.
+- Smoke matrix across all 11 phase scripts.
 - Verify archive-mining and other representative operations.
 - Report/export/settings/provider parity.
 - Linux-only runtime checks.
