@@ -1,5 +1,5 @@
-use std::collections::BTreeMap;
 use crate::model::{ParseOutcome, ParsedAsset, ParsedFinding};
+use std::collections::BTreeMap;
 
 pub fn parse(parser: &str, raw: &str) -> ParseOutcome {
     parse_with_tool(parser, raw, None)
@@ -8,7 +8,7 @@ pub fn parse(parser: &str, raw: &str) -> ParseOutcome {
 pub fn parse_with_tool(parser: &str, raw: &str, tool_hint: Option<&str>) -> ParseOutcome {
     let p = parser.trim().to_lowercase();
     let tool = tool_hint.map(|s| s.to_lowercase());
-    
+
     // Tool-specific parsers take precedence
     if let Some(t) = &tool {
         match t.as_str() {
@@ -57,7 +57,7 @@ pub fn parse_with_tool(parser: &str, raw: &str, tool_hint: Option<&str>) -> Pars
             _ => {}
         }
     }
-    
+
     // Fallback to generic parsers
     match p.as_str() {
         "json" => parse_json(raw),
@@ -71,18 +71,30 @@ fn parse_lines(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() || t.starts_with('#') { continue; }
+        if t.is_empty() || t.starts_with('#') {
+            continue;
+        }
         if let Some(asset) = classify_line_asset(t) {
             out.assets.push(asset);
             continue;
         }
         // extract URL inside line
         if let Some(url) = extract_url(t) {
-            out.assets.push(ParsedAsset { kind: "url".to_string(), key: url, attrs: BTreeMap::from([("source".to_string(), serde_json::Value::String("line".to_string()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "url".to_string(),
+                key: url,
+                attrs: BTreeMap::from([(
+                    "source".to_string(),
+                    serde_json::Value::String("line".to_string()),
+                )]),
+            });
             continue;
         }
         // nmap-like open port line fallback
-        if let Some(a) = parse_nmap_port_line(t, "") { out.assets.push(a); continue; }
+        if let Some(a) = parse_nmap_port_line(t, "") {
+            out.assets.push(a);
+            continue;
+        }
         // flag-like token
         if let Some(flag) = extract_flag_token(t) {
             let flag_evidence = flag.clone();
@@ -108,9 +120,17 @@ fn parse_lines(raw: &str) -> ParseOutcome {
 
 fn parse_json(raw: &str) -> ParseOutcome {
     let trimmed = raw.trim();
-    if trimmed.is_empty() { return ParseOutcome::default(); }
+    if trimmed.is_empty() {
+        return ParseOutcome::default();
+    }
     // handle JSONL content passed as json
-    if trimmed.lines().filter(|l| !l.trim().is_empty()).count() > 1 && trimmed.lines().all(|l| { let t=l.trim(); t.is_empty() || t.starts_with('{') || t.starts_with('[') }) && serde_json::from_str::<serde_json::Value>(trimmed).is_err() {
+    if trimmed.lines().filter(|l| !l.trim().is_empty()).count() > 1
+        && trimmed.lines().all(|l| {
+            let t = l.trim();
+            t.is_empty() || t.starts_with('{') || t.starts_with('[')
+        })
+        && serde_json::from_str::<serde_json::Value>(trimmed).is_err()
+    {
         return parse_jsonl(trimmed);
     }
     let Ok(value) = serde_json::from_str::<serde_json::Value>(trimmed) else {
@@ -126,7 +146,9 @@ fn parse_jsonl(raw: &str) -> ParseOutcome {
     let mut any = false;
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             any = true;
             ingest_json_value(&v, &mut out);
@@ -149,46 +171,128 @@ fn parse_nmap(raw: &str) -> ParseOutcome {
     for line in raw.lines() {
         let t = line.trim_end();
         let tt = t.trim();
-        if tt.is_empty() { continue; }
+        if tt.is_empty() {
+            continue;
+        }
         if let Some(rest) = tt.strip_prefix("Nmap scan report for ") {
             current_host = rest.trim().to_string();
             if !current_host.is_empty() {
-                out.assets.push(ParsedAsset { kind: "host".into(), key: current_host.clone(), attrs: BTreeMap::new() });
+                out.assets.push(ParsedAsset {
+                    kind: "host".into(),
+                    key: current_host.clone(),
+                    attrs: BTreeMap::new(),
+                });
             }
             continue;
         }
-        if let Some(a) = parse_nmap_port_line(tt, &current_host) { out.assets.push(a); continue; }
+        if let Some(a) = parse_nmap_port_line(tt, &current_host) {
+            out.assets.push(a);
+            continue;
+        }
         // capture useful service/script details
         let lower = tt.to_lowercase();
-        if lower.starts_with("| ssh-hostkey:") || lower.starts_with("|_ssh-hostkey:") || lower.starts_with("| ssh-") || lower.starts_with("|_ssh-") {
-            out.assets.push(ParsedAsset { kind: "ssh_key".into(), key: tt.trim_start_matches('|').trim_start_matches('_').trim().to_string(), attrs: host_attr(&current_host) });
+        if lower.starts_with("| ssh-hostkey:")
+            || lower.starts_with("|_ssh-hostkey:")
+            || lower.starts_with("| ssh-")
+            || lower.starts_with("|_ssh-")
+        {
+            out.assets.push(ParsedAsset {
+                kind: "ssh_key".into(),
+                key: tt
+                    .trim_start_matches('|')
+                    .trim_start_matches('_')
+                    .trim()
+                    .to_string(),
+                attrs: host_attr(&current_host),
+            });
             continue;
         }
-        if lower.contains("bind.version") || lower.contains("id.server") || lower.contains("dns-nsid") {
-            out.findings.push(ParsedFinding { title: "DNS service metadata".into(), detail: tt.trim_start_matches('|').trim_start_matches('_').trim().to_string(), severity: "info".into(), confidence: 0.8, mitre: vec![], category: "service".into(), references: vec![], evidence: tt.to_string(), asset_ref: current_host.clone(), attrs: BTreeMap::new() });
+        if lower.contains("bind.version")
+            || lower.contains("id.server")
+            || lower.contains("dns-nsid")
+        {
+            out.findings.push(ParsedFinding {
+                title: "DNS service metadata".into(),
+                detail: tt
+                    .trim_start_matches('|')
+                    .trim_start_matches('_')
+                    .trim()
+                    .to_string(),
+                severity: "info".into(),
+                confidence: 0.8,
+                mitre: vec![],
+                category: "service".into(),
+                references: vec![],
+                evidence: tt.to_string(),
+                asset_ref: current_host.clone(),
+                attrs: BTreeMap::new(),
+            });
             continue;
         }
-        if lower.starts_with("| ssl-cert:") || lower.starts_with("|_ssl-cert:") || lower.starts_with("| http-title:") || lower.starts_with("|_http-title:") || lower.starts_with("| banner:") || lower.starts_with("|_banner:") {
-            let detail = tt.trim_start_matches('|').trim_start_matches('_').trim().to_string();
-            out.assets.push(ParsedAsset { kind: "service_info".into(), key: detail, attrs: host_attr(&current_host) });
+        if lower.starts_with("| ssl-cert:")
+            || lower.starts_with("|_ssl-cert:")
+            || lower.starts_with("| http-title:")
+            || lower.starts_with("|_http-title:")
+            || lower.starts_with("| banner:")
+            || lower.starts_with("|_banner:")
+        {
+            let detail = tt
+                .trim_start_matches('|')
+                .trim_start_matches('_')
+                .trim()
+                .to_string();
+            out.assets.push(ParsedAsset {
+                kind: "service_info".into(),
+                key: detail,
+                attrs: host_attr(&current_host),
+            });
             continue;
         }
         if tt.starts_with("|") || tt.starts_with("|_") {
             // keep other script output as evidence assets only when meaningful
-            let detail = tt.trim_start_matches('|').trim_start_matches('_').trim().to_string();
+            let detail = tt
+                .trim_start_matches('|')
+                .trim_start_matches('_')
+                .trim()
+                .to_string();
             if detail.len() > 6 && !lower.contains("warning") {
-                out.assets.push(ParsedAsset { kind: "service_info".into(), key: detail, attrs: host_attr(&current_host) });
+                out.assets.push(ParsedAsset {
+                    kind: "service_info".into(),
+                    key: detail,
+                    attrs: host_attr(&current_host),
+                });
             }
             continue;
         }
-        if tt.starts_with("SF-Port") || tt.starts_with("SF:") || tt.starts_with("Fingerprint-Strings:") || tt.starts_with("Service Info:") || tt.starts_with("OS details:") || tt.starts_with("Running:") || tt.starts_with("Device type:") {
-            out.assets.push(ParsedAsset { kind: "service_info".into(), key: tt.to_string(), attrs: host_attr(&current_host) });
+        if tt.starts_with("SF-Port")
+            || tt.starts_with("SF:")
+            || tt.starts_with("Fingerprint-Strings:")
+            || tt.starts_with("Service Info:")
+            || tt.starts_with("OS details:")
+            || tt.starts_with("Running:")
+            || tt.starts_with("Device type:")
+        {
+            out.assets.push(ParsedAsset {
+                kind: "service_info".into(),
+                key: tt.to_string(),
+                attrs: host_attr(&current_host),
+            });
             continue;
         }
         // fallback to generic line parsing for URLs/hosts/ips
         if looks_like_url(tt) || looks_like_ip(tt) || looks_like_domain(tt) {
-            let kind = if looks_like_url(tt) { "url" } else if looks_like_ip(tt) { "ip" } else { "domain" };
-            out.assets.push(ParsedAsset { kind: kind.into(), key: tt.to_string(), attrs: BTreeMap::new() });
+            let kind = if looks_like_url(tt) {
+                "url"
+            } else if looks_like_ip(tt) {
+                "ip"
+            } else {
+                "domain"
+            };
+            out.assets.push(ParsedAsset {
+                kind: kind.into(),
+                key: tt.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
     }
     if out.assets.is_empty() && out.findings.is_empty() {
@@ -199,61 +303,168 @@ fn parse_nmap(raw: &str) -> ParseOutcome {
 
 fn host_attr(host: &str) -> BTreeMap<String, serde_json::Value> {
     let mut attrs = BTreeMap::<String, serde_json::Value>::new();
-    if !host.trim().is_empty() { attrs.insert("host".into(), serde_json::Value::String(host.trim().to_string())); }
+    if !host.trim().is_empty() {
+        attrs.insert(
+            "host".into(),
+            serde_json::Value::String(host.trim().to_string()),
+        );
+    }
     attrs
 }
 
 fn parse_nmap_port_line(line: &str, host: &str) -> Option<ParsedAsset> {
     // 80/tcp open http nginx 1.18.0
     let parts: Vec<&str> = line.split_whitespace().collect();
-    if parts.len() < 3 { return None; }
+    if parts.len() < 3 {
+        return None;
+    }
     let port_proto = parts[0];
     let state = parts[1];
-    if !port_proto.contains('/') { return None; }
-    if !matches!(state, "open" | "open|filtered" | "filtered") { return None; }
+    if !port_proto.contains('/') {
+        return None;
+    }
+    if !matches!(state, "open" | "open|filtered" | "filtered") {
+        return None;
+    }
     let mut attrs = BTreeMap::<String, serde_json::Value>::new();
     attrs.insert("state".into(), serde_json::Value::String(state.to_string()));
-    if let Some(service) = parts.get(2) { attrs.insert("service".into(), serde_json::Value::String((*service).to_string())); }
+    if let Some(service) = parts.get(2) {
+        attrs.insert(
+            "service".into(),
+            serde_json::Value::String((*service).to_string()),
+        );
+    }
     if parts.len() > 3 {
         let version = parts[3..].join(" ");
-        if !version.trim().is_empty() { attrs.insert("version".into(), serde_json::Value::String(version)); }
+        if !version.trim().is_empty() {
+            attrs.insert("version".into(), serde_json::Value::String(version));
+        }
     }
-    if !host.trim().is_empty() { attrs.insert("host".into(), serde_json::Value::String(host.trim().to_string())); }
-    Some(ParsedAsset { kind: "port".into(), key: port_proto.to_string(), attrs })
+    if !host.trim().is_empty() {
+        attrs.insert(
+            "host".into(),
+            serde_json::Value::String(host.trim().to_string()),
+        );
+    }
+    Some(ParsedAsset {
+        kind: "port".into(),
+        key: port_proto.to_string(),
+        attrs,
+    })
 }
 
 fn ingest_json_value(value: &serde_json::Value, out: &mut ParseOutcome) {
     match value {
-        serde_json::Value::Array(items) => { for item in items { ingest_json_value(item, out); } }
+        serde_json::Value::Array(items) => {
+            for item in items {
+                ingest_json_value(item, out);
+            }
+        }
         serde_json::Value::Object(obj) => {
             // nuclei style
-            if obj.get("template-id").is_some() || obj.get("templateID").is_some() || obj.get("matched-at").is_some() || obj.get("matched_at").is_some() {
-                let title = obj.get("template-id").or_else(|| obj.get("templateID")).and_then(|v| v.as_str()).unwrap_or("nuclei finding").to_string();
-                let matched = obj.get("matched-at").or_else(|| obj.get("matched_at")).or_else(|| obj.get("host")).and_then(|v| v.as_str()).unwrap_or("").to_string();
-                let severity = obj.get("info").and_then(|i| i.get("severity")).and_then(|v| v.as_str())
-                    .or_else(|| obj.get("severity").and_then(|v| v.as_str())).unwrap_or("info").to_string();
-                out.findings.push(ParsedFinding { title, detail: matched.clone(), severity, confidence: 0.9, mitre: vec![], category: "vuln".to_string(), references: vec![], evidence: matched.clone(), asset_ref: matched.clone(), attrs: BTreeMap::new() });
-                if !matched.is_empty() { out.assets.push(ParsedAsset { kind: if looks_like_url(&matched) { "url".into() } else { "host".into() }, key: matched, attrs: BTreeMap::new() }); }
+            if obj.get("template-id").is_some()
+                || obj.get("templateID").is_some()
+                || obj.get("matched-at").is_some()
+                || obj.get("matched_at").is_some()
+            {
+                let title = obj
+                    .get("template-id")
+                    .or_else(|| obj.get("templateID"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("nuclei finding")
+                    .to_string();
+                let matched = obj
+                    .get("matched-at")
+                    .or_else(|| obj.get("matched_at"))
+                    .or_else(|| obj.get("host"))
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("")
+                    .to_string();
+                let severity = obj
+                    .get("info")
+                    .and_then(|i| i.get("severity"))
+                    .and_then(|v| v.as_str())
+                    .or_else(|| obj.get("severity").and_then(|v| v.as_str()))
+                    .unwrap_or("info")
+                    .to_string();
+                out.findings.push(ParsedFinding {
+                    title,
+                    detail: matched.clone(),
+                    severity,
+                    confidence: 0.9,
+                    mitre: vec![],
+                    category: "vuln".to_string(),
+                    references: vec![],
+                    evidence: matched.clone(),
+                    asset_ref: matched.clone(),
+                    attrs: BTreeMap::new(),
+                });
+                if !matched.is_empty() {
+                    out.assets.push(ParsedAsset {
+                        kind: if looks_like_url(&matched) {
+                            "url".into()
+                        } else {
+                            "host".into()
+                        },
+                        key: matched,
+                        attrs: BTreeMap::new(),
+                    });
+                }
                 return;
             }
 
             // explicit asset
-            if let (Some(kind), Some(key)) = (obj.get("kind").and_then(|v| v.as_str()), obj.get("key").and_then(|v| v.as_str())) {
+            if let (Some(kind), Some(key)) = (
+                obj.get("kind").and_then(|v| v.as_str()),
+                obj.get("key").and_then(|v| v.as_str()),
+            ) {
                 let mut attrs = BTreeMap::<String, serde_json::Value>::new();
-                for (k,v) in obj.iter() { if k != "kind" && k != "key" { attrs.insert(k.clone(), v.clone()); } }
-                out.assets.push(ParsedAsset { kind: kind.to_string(), key: key.to_string(), attrs });
+                for (k, v) in obj.iter() {
+                    if k != "kind" && k != "key" {
+                        attrs.insert(k.clone(), v.clone());
+                    }
+                }
+                out.assets.push(ParsedAsset {
+                    kind: kind.to_string(),
+                    key: key.to_string(),
+                    attrs,
+                });
                 return;
             }
 
             // explicit finding
-            if let Some(title) = obj.get("title").and_then(|v| v.as_str()).or_else(|| obj.get("name").and_then(|v| v.as_str())) {
-                if let Some(detail) = obj.get("detail").and_then(|v| v.as_str()).or_else(|| obj.get("description").and_then(|v| v.as_str())).or_else(|| obj.get("matched-at").and_then(|v| v.as_str())) {
+            if let Some(title) = obj
+                .get("title")
+                .and_then(|v| v.as_str())
+                .or_else(|| obj.get("name").and_then(|v| v.as_str()))
+            {
+                if let Some(detail) = obj
+                    .get("detail")
+                    .and_then(|v| v.as_str())
+                    .or_else(|| obj.get("description").and_then(|v| v.as_str()))
+                    .or_else(|| obj.get("matched-at").and_then(|v| v.as_str()))
+                {
                     out.findings.push(ParsedFinding {
                         title: title.to_string(),
                         detail: detail.to_string(),
-                        severity: obj.get("severity").and_then(|v| v.as_str()).unwrap_or("info").to_string(),
-                        confidence: obj.get("confidence").and_then(|v| v.as_f64()).unwrap_or(0.5) as f32,
-                        mitre: obj.get("mitre").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default(),
+                        severity: obj
+                            .get("severity")
+                            .and_then(|v| v.as_str())
+                            .unwrap_or("info")
+                            .to_string(),
+                        confidence: obj
+                            .get("confidence")
+                            .and_then(|v| v.as_f64())
+                            .unwrap_or(0.5) as f32,
+                        mitre: obj
+                            .get("mitre")
+                            .and_then(|v| v.as_array())
+                            .map(|a| {
+                                a.iter()
+                                    .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                                    .collect()
+                            })
+                            .unwrap_or_default(),
                         category: "vuln".to_string(),
                         references: vec![],
                         evidence: detail.to_string(),
@@ -266,47 +477,125 @@ fn ingest_json_value(value: &serde_json::Value, out: &mut ParseOutcome) {
 
             // common url/host/ip fields
             let mut found = false;
-            for (field, kind) in [("url","url"),("matched-at","url"),("host","host"),("ip","ip"),("domain","domain"),("input","url")] {
+            for (field, kind) in [
+                ("url", "url"),
+                ("matched-at", "url"),
+                ("host", "host"),
+                ("ip", "ip"),
+                ("domain", "domain"),
+                ("input", "url"),
+            ] {
                 if let Some(v) = obj.get(field).and_then(|v| v.as_str()) {
                     let v = v.trim();
-                    if !v.is_empty() && (kind != "url" || looks_like_url(v) || looks_like_domain(v)) {
-                        out.assets.push(ParsedAsset { kind: kind.to_string(), key: v.to_string(), attrs: BTreeMap::new() });
+                    if !v.is_empty() && (kind != "url" || looks_like_url(v) || looks_like_domain(v))
+                    {
+                        out.assets.push(ParsedAsset {
+                            kind: kind.to_string(),
+                            key: v.to_string(),
+                            attrs: BTreeMap::new(),
+                        });
                         found = true;
                     }
                 }
             }
             if let Some(port) = obj.get("port") {
-                let port_s = port.as_i64().map(|n| n.to_string()).or_else(|| port.as_str().map(|s| s.to_string()));
+                let port_s = port
+                    .as_i64()
+                    .map(|n| n.to_string())
+                    .or_else(|| port.as_str().map(|s| s.to_string()));
                 if let Some(p) = port_s {
-                    let host = obj.get("host").or_else(|| obj.get("ip")).and_then(|v| v.as_str()).unwrap_or("");
-                    let key = if host.is_empty() { p.clone() } else { format!("{}:{}", host, p) };
-                    let mut attrs = BTreeMap::<String, serde_json::Value>::new(); attrs.insert("port".into(), serde_json::Value::String(p));
-                    out.assets.push(ParsedAsset { kind: "service".into(), key, attrs });
+                    let host = obj
+                        .get("host")
+                        .or_else(|| obj.get("ip"))
+                        .and_then(|v| v.as_str())
+                        .unwrap_or("");
+                    let key = if host.is_empty() {
+                        p.clone()
+                    } else {
+                        format!("{}:{}", host, p)
+                    };
+                    let mut attrs = BTreeMap::<String, serde_json::Value>::new();
+                    attrs.insert("port".into(), serde_json::Value::String(p));
+                    out.assets.push(ParsedAsset {
+                        kind: "service".into(),
+                        key,
+                        attrs,
+                    });
                     found = true;
                 }
             }
-            if let Some(assets) = obj.get("assets").and_then(|v| v.as_array()) { for a in assets { ingest_json_value(a, out); } found = true; }
-            if let Some(findings) = obj.get("findings").and_then(|v| v.as_array()) { for f in findings { ingest_json_value(f, out); } found = true; }
-            if !found { out.unparsed_count += 1; }
+            if let Some(assets) = obj.get("assets").and_then(|v| v.as_array()) {
+                for a in assets {
+                    ingest_json_value(a, out);
+                }
+                found = true;
+            }
+            if let Some(findings) = obj.get("findings").and_then(|v| v.as_array()) {
+                for f in findings {
+                    ingest_json_value(f, out);
+                }
+                found = true;
+            }
+            if !found {
+                out.unparsed_count += 1;
+            }
         }
         _ => out.unparsed_count += 1,
     }
 }
 
 fn classify_line_asset(t: &str) -> Option<ParsedAsset> {
-    if looks_like_url(t) { return Some(ParsedAsset { kind: "url".into(), key: t.to_string(), attrs: BTreeMap::new() }); }
-    if looks_like_ip(t) { return Some(ParsedAsset { kind: "ip".into(), key: t.to_string(), attrs: BTreeMap::new() }); }
-    if looks_like_host_port(t) { return Some(ParsedAsset { kind: "service".into(), key: t.to_string(), attrs: BTreeMap::new() }); }
-    if looks_like_domain(t) { return Some(ParsedAsset { kind: "domain".into(), key: t.to_string(), attrs: BTreeMap::new() }); }
-    if looks_like_email(t) { return Some(ParsedAsset { kind: "email".into(), key: t.to_string(), attrs: BTreeMap::new() }); }
-    if looks_like_cve(t) { return Some(ParsedAsset { kind: "cve".into(), key: t.to_uppercase(), attrs: BTreeMap::new() }); }
+    if looks_like_url(t) {
+        return Some(ParsedAsset {
+            kind: "url".into(),
+            key: t.to_string(),
+            attrs: BTreeMap::new(),
+        });
+    }
+    if looks_like_ip(t) {
+        return Some(ParsedAsset {
+            kind: "ip".into(),
+            key: t.to_string(),
+            attrs: BTreeMap::new(),
+        });
+    }
+    if looks_like_host_port(t) {
+        return Some(ParsedAsset {
+            kind: "service".into(),
+            key: t.to_string(),
+            attrs: BTreeMap::new(),
+        });
+    }
+    if looks_like_domain(t) {
+        return Some(ParsedAsset {
+            kind: "domain".into(),
+            key: t.to_string(),
+            attrs: BTreeMap::new(),
+        });
+    }
+    if looks_like_email(t) {
+        return Some(ParsedAsset {
+            kind: "email".into(),
+            key: t.to_string(),
+            attrs: BTreeMap::new(),
+        });
+    }
+    if looks_like_cve(t) {
+        return Some(ParsedAsset {
+            kind: "cve".into(),
+            key: t.to_uppercase(),
+            attrs: BTreeMap::new(),
+        });
+    }
     None
 }
 
 fn extract_url(t: &str) -> Option<String> {
     for token in t.split_whitespace() {
         let tok = token.trim_matches(|c: char| "\"'()[]<>,;".contains(c));
-        if looks_like_url(tok) { return Some(tok.to_string()); }
+        if looks_like_url(tok) {
+            return Some(tok.to_string());
+        }
     }
     None
 }
@@ -319,9 +608,17 @@ fn extract_flag_token(t: &str) -> Option<String> {
         if bytes[i] == b'{' {
             // walk back for prefix
             let mut start = i;
-            while start > 0 && (bytes[start-1].is_ascii_alphanumeric() || bytes[start-1] == b'_' || bytes[start-1] == b'-') { start -= 1; }
-            let mut end = i+1;
-            while end < bytes.len() && bytes[end] != b'}' && end - i < 140 { end += 1; }
+            while start > 0
+                && (bytes[start - 1].is_ascii_alphanumeric()
+                    || bytes[start - 1] == b'_'
+                    || bytes[start - 1] == b'-')
+            {
+                start -= 1;
+            }
+            let mut end = i + 1;
+            while end < bytes.len() && bytes[end] != b'}' && end - i < 140 {
+                end += 1;
+            }
             if end < bytes.len() && bytes[end] == b'}' && i > start && end - i > 3 {
                 let prefix = &t[start..i];
                 if prefix.chars().any(|c| c.is_ascii_alphabetic()) {
@@ -334,27 +631,43 @@ fn extract_flag_token(t: &str) -> Option<String> {
     None
 }
 
-fn looks_like_url(s: &str) -> bool { s.starts_with("http://") || s.starts_with("https://") }
+fn looks_like_url(s: &str) -> bool {
+    s.starts_with("http://") || s.starts_with("https://")
+}
 fn looks_like_ip(s: &str) -> bool {
     let parts: Vec<&str> = s.split('.').collect();
     parts.len() == 4 && parts.iter().all(|p| p.parse::<u8>().is_ok())
 }
 fn looks_like_domain(s: &str) -> bool {
-    if !s.contains('.') || s.contains(' ') || s.contains('/') || s.contains(':') || s.contains('@') { return false; }
+    if !s.contains('.') || s.contains(' ') || s.contains('/') || s.contains(':') || s.contains('@')
+    {
+        return false;
+    }
     let parts: Vec<&str> = s.split('.').collect();
-    if parts.len() < 2 { return false; }
-    parts.iter().all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
-        && parts.last().map(|t| t.len() >= 2 && t.chars().all(|c| c.is_ascii_alphabetic())).unwrap_or(false)
+    if parts.len() < 2 {
+        return false;
+    }
+    parts
+        .iter()
+        .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric() || c == '-'))
+        && parts
+            .last()
+            .map(|t| t.len() >= 2 && t.chars().all(|c| c.is_ascii_alphabetic()))
+            .unwrap_or(false)
 }
 fn looks_like_host_port(s: &str) -> bool {
     if let Some((host, port)) = s.rsplit_once(':') {
-        if !port.chars().all(|c| c.is_ascii_digit()) { return false; }
+        if !port.chars().all(|c| c.is_ascii_digit()) {
+            return false;
+        }
         return looks_like_ip(host) || looks_like_domain(host) || host == "localhost";
     }
     false
 }
 fn looks_like_email(s: &str) -> bool {
-    if s.contains(' ') || !s.contains('@') || !s.contains('.') { return false; }
+    if s.contains(' ') || !s.contains('@') || !s.contains('.') {
+        return false;
+    }
     let mut parts = s.split('@');
     let a = parts.next().unwrap_or("");
     let b = parts.next().unwrap_or("");
@@ -373,7 +686,9 @@ fn parse_httpx_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             ingest_httpx(&v, &mut out);
         } else {
@@ -387,7 +702,11 @@ fn ingest_httpx(v: &serde_json::Value, out: &mut ParseOutcome) {
     // httpx JSON output: {"url":"http://example.com","status_code":200,"title":"Example","webserver":"nginx","tech":["nginx","php"],"a":["1.2.3.4"],"cdn":["cloudflare"]}
     let mut attrs = BTreeMap::<String, serde_json::Value>::new();
     if let Some(url) = v.get("url").and_then(|x| x.as_str()) {
-        out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::new() });
+        out.assets.push(ParsedAsset {
+            kind: "url".into(),
+            key: url.to_string(),
+            attrs: BTreeMap::new(),
+        });
         if let Some(sc) = v.get("status_code").and_then(|x| x.as_i64()) {
             attrs.insert("status_code".into(), serde_json::Value::Number(sc.into()));
         }
@@ -395,17 +714,48 @@ fn ingest_httpx(v: &serde_json::Value, out: &mut ParseOutcome) {
             attrs.insert("title".into(), serde_json::Value::String(title.to_string()));
         }
         if let Some(ws) = v.get("webserver").and_then(|x| x.as_str()) {
-            attrs.insert("webserver".into(), serde_json::Value::String(ws.to_string()));
-            out.assets.push(ParsedAsset { kind: "tech".into(), key: ws.to_string(), attrs: BTreeMap::new() });
+            attrs.insert(
+                "webserver".into(),
+                serde_json::Value::String(ws.to_string()),
+            );
+            out.assets.push(ParsedAsset {
+                kind: "tech".into(),
+                key: ws.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
         if let Some(tech) = v.get("tech").and_then(|x| x.as_array()) {
-            for t in tech { if let Some(s) = t.as_str() { out.assets.push(ParsedAsset { kind: "tech".into(), key: s.to_string(), attrs: BTreeMap::new() }); } }
+            for t in tech {
+                if let Some(s) = t.as_str() {
+                    out.assets.push(ParsedAsset {
+                        kind: "tech".into(),
+                        key: s.to_string(),
+                        attrs: BTreeMap::new(),
+                    });
+                }
+            }
         }
         if let Some(cdn) = v.get("cdn").and_then(|x| x.as_array()) {
-            for c in cdn { if let Some(s) = c.as_str() { out.assets.push(ParsedAsset { kind: "cdn".into(), key: s.to_string(), attrs: BTreeMap::new() }); } }
+            for c in cdn {
+                if let Some(s) = c.as_str() {
+                    out.assets.push(ParsedAsset {
+                        kind: "cdn".into(),
+                        key: s.to_string(),
+                        attrs: BTreeMap::new(),
+                    });
+                }
+            }
         }
         if let Some(a) = v.get("a").and_then(|x| x.as_array()) {
-            for ip in a { if let Some(s) = ip.as_str() { out.assets.push(ParsedAsset { kind: "ip".into(), key: s.to_string(), attrs: BTreeMap::new() }); } }
+            for ip in a {
+                if let Some(s) = ip.as_str() {
+                    out.assets.push(ParsedAsset {
+                        kind: "ip".into(),
+                        key: s.to_string(),
+                        attrs: BTreeMap::new(),
+                    });
+                }
+            }
         }
     }
 }
@@ -414,22 +764,40 @@ fn parse_naabu_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
-            if let (Some(ip), Some(port)) = (v.get("ip").and_then(|x| x.as_str()), v.get("port").and_then(|x| x.as_i64())) {
+            if let (Some(ip), Some(port)) = (
+                v.get("ip").and_then(|x| x.as_str()),
+                v.get("port").and_then(|x| x.as_i64()),
+            ) {
                 let key = format!("{}:{}", ip, port);
                 let mut attrs = BTreeMap::<String, serde_json::Value>::new();
                 attrs.insert("ip".into(), serde_json::Value::String(ip.to_string()));
                 attrs.insert("port".into(), serde_json::Value::Number(port.into()));
-                if let Some(proto) = v.get("protocol").and_then(|x| x.as_str()) { attrs.insert("protocol".into(), serde_json::Value::String(proto.to_string())); }
-                out.assets.push(ParsedAsset { kind: "service".into(), key, attrs });
+                if let Some(proto) = v.get("protocol").and_then(|x| x.as_str()) {
+                    attrs.insert(
+                        "protocol".into(),
+                        serde_json::Value::String(proto.to_string()),
+                    );
+                }
+                out.assets.push(ParsedAsset {
+                    kind: "service".into(),
+                    key,
+                    attrs,
+                });
             } else if let Some(host) = v.get("host").and_then(|x| x.as_str()) {
                 if let Some(port) = v.get("port").and_then(|x| x.as_i64()) {
                     let key = format!("{}:{}", host, port);
                     let mut attrs = BTreeMap::<String, serde_json::Value>::new();
                     attrs.insert("host".into(), serde_json::Value::String(host.to_string()));
                     attrs.insert("port".into(), serde_json::Value::Number(port.into()));
-                    out.assets.push(ParsedAsset { kind: "service".into(), key, attrs });
+                    out.assets.push(ParsedAsset {
+                        kind: "service".into(),
+                        key,
+                        attrs,
+                    });
                 }
             }
         } else {
@@ -443,7 +811,9 @@ fn parse_nuclei_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             ingest_nuclei(&v, &mut out);
         } else {
@@ -455,17 +825,54 @@ fn parse_nuclei_json(raw: &str) -> ParseOutcome {
 
 fn ingest_nuclei(v: &serde_json::Value, out: &mut ParseOutcome) {
     // nuclei JSON output
-    let title = v.get("template-id").or_else(|| v.get("templateID")).and_then(|x| x.as_str()).unwrap_or("nuclei finding").to_string();
-    let matched = v.get("matched-at").or_else(|| v.get("matched_at")).or_else(|| v.get("host")).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let severity = v.get("info").and_then(|i| i.get("severity")).and_then(|x| x.as_str())
-        .or_else(|| v.get("severity").and_then(|x| x.as_str())).unwrap_or("info").to_string();
+    let title = v
+        .get("template-id")
+        .or_else(|| v.get("templateID"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("nuclei finding")
+        .to_string();
+    let matched = v
+        .get("matched-at")
+        .or_else(|| v.get("matched_at"))
+        .or_else(|| v.get("host"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    let severity = v
+        .get("info")
+        .and_then(|i| i.get("severity"))
+        .and_then(|x| x.as_str())
+        .or_else(|| v.get("severity").and_then(|x| x.as_str()))
+        .unwrap_or("info")
+        .to_string();
     let mut mitre = Vec::new();
-    if let Some(m) = v.get("info").and_then(|i| i.get("mitre")).and_then(|x| x.as_array()) {
-        mitre = m.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect();
+    if let Some(m) = v
+        .get("info")
+        .and_then(|i| i.get("mitre"))
+        .and_then(|x| x.as_array())
+    {
+        mitre = m
+            .iter()
+            .filter_map(|x| x.as_str().map(|s| s.to_string()))
+            .collect();
     }
-    let description = v.get("info").and_then(|i| i.get("description")).and_then(|x| x.as_str()).unwrap_or("").to_string();
-    let reference = v.get("info").and_then(|i| i.get("reference")).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(|s| s.to_string())).collect()).unwrap_or_default();
-    
+    let description = v
+        .get("info")
+        .and_then(|i| i.get("description"))
+        .and_then(|x| x.as_str())
+        .unwrap_or("")
+        .to_string();
+    let reference = v
+        .get("info")
+        .and_then(|i| i.get("reference"))
+        .and_then(|x| x.as_array())
+        .map(|a| {
+            a.iter()
+                .filter_map(|x| x.as_str().map(|s| s.to_string()))
+                .collect()
+        })
+        .unwrap_or_default();
+
     out.findings.push(ParsedFinding {
         title,
         detail: matched.clone(),
@@ -478,9 +885,17 @@ fn ingest_nuclei(v: &serde_json::Value, out: &mut ParseOutcome) {
         asset_ref: matched.clone(),
         attrs: BTreeMap::new(),
     });
-    
+
     if !matched.is_empty() {
-        out.assets.push(ParsedAsset { kind: if looks_like_url(&matched) { "url".into() } else { "host".into() }, key: matched, attrs: BTreeMap::new() });
+        out.assets.push(ParsedAsset {
+            kind: if looks_like_url(&matched) {
+                "url".into()
+            } else {
+                "host".into()
+            },
+            key: matched,
+            attrs: BTreeMap::new(),
+        });
     }
 }
 
@@ -488,13 +903,29 @@ fn parse_subfinder_jsonl(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(host) = v.get("host").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "subdomain".into(), key: host.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("subfinder".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "subdomain".into(),
+                    key: host.to_string(),
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("subfinder".into()),
+                    )]),
+                });
             }
         } else if looks_like_domain(t) {
-            out.assets.push(ParsedAsset { kind: "subdomain".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("subfinder".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "subdomain".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("subfinder".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -508,14 +939,18 @@ fn parse_amass_json(raw: &str) -> ParseOutcome {
     let trimmed = raw.trim();
     if trimmed.starts_with('[') {
         if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(trimmed) {
-            for v in arr { ingest_amass(&v, &mut out); }
+            for v in arr {
+                ingest_amass(&v, &mut out);
+            }
             return out;
         }
     }
     // Fallback to JSONL
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             ingest_amass(&v, &mut out);
         } else {
@@ -527,12 +962,20 @@ fn parse_amass_json(raw: &str) -> ParseOutcome {
 
 fn ingest_amass(v: &serde_json::Value, out: &mut ParseOutcome) {
     if let Some(name) = v.get("name").and_then(|x| x.as_str()) {
-        out.assets.push(ParsedAsset { kind: "subdomain".into(), key: name.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("amass".into()))]) });
+        out.assets.push(ParsedAsset {
+            kind: "subdomain".into(),
+            key: name.to_string(),
+            attrs: BTreeMap::from([("source".into(), serde_json::Value::String("amass".into()))]),
+        });
     }
     if let Some(addr) = v.get("addresses").and_then(|x| x.as_array()) {
         for a in addr {
             if let Some(ip) = a.get("ip").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "ip".into(), key: ip.to_string(), attrs: BTreeMap::new() });
+                out.assets.push(ParsedAsset {
+                    kind: "ip".into(),
+                    key: ip.to_string(),
+                    attrs: BTreeMap::new(),
+                });
             }
         }
     }
@@ -542,25 +985,67 @@ fn parse_dnsx_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(host) = v.get("host").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "domain".into(), key: host.to_string(), attrs: BTreeMap::new() });
+                out.assets.push(ParsedAsset {
+                    kind: "domain".into(),
+                    key: host.to_string(),
+                    attrs: BTreeMap::new(),
+                });
             }
             if let Some(a) = v.get("a").and_then(|x| x.as_array()) {
-                for ip in a { if let Some(s) = ip.as_str() { out.assets.push(ParsedAsset { kind: "ip".into(), key: s.to_string(), attrs: BTreeMap::new() }); } }
+                for ip in a {
+                    if let Some(s) = ip.as_str() {
+                        out.assets.push(ParsedAsset {
+                            kind: "ip".into(),
+                            key: s.to_string(),
+                            attrs: BTreeMap::new(),
+                        });
+                    }
+                }
             }
             if let Some(cname) = v.get("cname").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "cname".into(), key: cname.to_string(), attrs: BTreeMap::new() });
+                out.assets.push(ParsedAsset {
+                    kind: "cname".into(),
+                    key: cname.to_string(),
+                    attrs: BTreeMap::new(),
+                });
             }
             if let Some(ns) = v.get("ns").and_then(|x| x.as_array()) {
-                for n in ns { if let Some(s) = n.as_str() { out.assets.push(ParsedAsset { kind: "ns_record".into(), key: s.to_string(), attrs: BTreeMap::new() }); } }
+                for n in ns {
+                    if let Some(s) = n.as_str() {
+                        out.assets.push(ParsedAsset {
+                            kind: "ns_record".into(),
+                            key: s.to_string(),
+                            attrs: BTreeMap::new(),
+                        });
+                    }
+                }
             }
             if let Some(mx) = v.get("mx").and_then(|x| x.as_array()) {
-                for m in mx { if let Some(s) = m.as_str() { out.assets.push(ParsedAsset { kind: "mx_record".into(), key: s.to_string(), attrs: BTreeMap::new() }); } }
+                for m in mx {
+                    if let Some(s) = m.as_str() {
+                        out.assets.push(ParsedAsset {
+                            kind: "mx_record".into(),
+                            key: s.to_string(),
+                            attrs: BTreeMap::new(),
+                        });
+                    }
+                }
             }
             if let Some(txt) = v.get("txt").and_then(|x| x.as_array()) {
-                for t in txt { if let Some(s) = t.as_str() { out.assets.push(ParsedAsset { kind: "txt_record".into(), key: s.to_string(), attrs: BTreeMap::new() }); } }
+                for t in txt {
+                    if let Some(s) = t.as_str() {
+                        out.assets.push(ParsedAsset {
+                            kind: "txt_record".into(),
+                            key: s.to_string(),
+                            attrs: BTreeMap::new(),
+                        });
+                    }
+                }
             }
         } else {
             out.unparsed_count += 1;
@@ -576,7 +1061,14 @@ fn parse_findomain_json(raw: &str) -> ParseOutcome {
     if trimmed.starts_with('[') {
         if let Ok(arr) = serde_json::from_str::<Vec<String>>(trimmed) {
             for host in arr {
-                out.assets.push(ParsedAsset { kind: "subdomain".into(), key: host, attrs: BTreeMap::from([("source".into(), serde_json::Value::String("findomain".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "subdomain".into(),
+                    key: host,
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("findomain".into()),
+                    )]),
+                });
             }
             return out;
         }
@@ -584,13 +1076,29 @@ fn parse_findomain_json(raw: &str) -> ParseOutcome {
     // Fallback to JSONL
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(host) = v.get("host").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "subdomain".into(), key: host.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("findomain".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "subdomain".into(),
+                    key: host.to_string(),
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("findomain".into()),
+                    )]),
+                });
             }
         } else if looks_like_domain(t) {
-            out.assets.push(ParsedAsset { kind: "subdomain".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("findomain".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "subdomain".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("findomain".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -602,9 +1110,18 @@ fn parse_assetfinder_lines(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if looks_like_domain(t) {
-            out.assets.push(ParsedAsset { kind: "subdomain".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("assetfinder".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "subdomain".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("assetfinder".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -616,13 +1133,29 @@ fn parse_shuffledns_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(host) = v.get("host").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "subdomain".into(), key: host.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("shuffledns".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "subdomain".into(),
+                    key: host.to_string(),
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("shuffledns".into()),
+                    )]),
+                });
             }
         } else if looks_like_domain(t) {
-            out.assets.push(ParsedAsset { kind: "subdomain".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("shuffledns".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "subdomain".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("shuffledns".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -634,13 +1167,29 @@ fn parse_puredns_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(host) = v.get("host").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "subdomain".into(), key: host.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("puredns".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "subdomain".into(),
+                    key: host.to_string(),
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("puredns".into()),
+                    )]),
+                });
             }
         } else if looks_like_domain(t) {
-            out.assets.push(ParsedAsset { kind: "subdomain".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("puredns".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "subdomain".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("puredns".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -656,9 +1205,23 @@ fn parse_gobuster_json(raw: &str) -> ParseOutcome {
             for r in results {
                 if let Some(found) = r.get("found").and_then(|x| x.as_str()) {
                     if looks_like_domain(found) {
-                        out.assets.push(ParsedAsset { kind: "subdomain".into(), key: found.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gobuster".into()))]) });
+                        out.assets.push(ParsedAsset {
+                            kind: "subdomain".into(),
+                            key: found.to_string(),
+                            attrs: BTreeMap::from([(
+                                "source".into(),
+                                serde_json::Value::String("gobuster".into()),
+                            )]),
+                        });
                     } else if looks_like_url(found) {
-                        out.assets.push(ParsedAsset { kind: "url".into(), key: found.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gobuster".into()))]) });
+                        out.assets.push(ParsedAsset {
+                            kind: "url".into(),
+                            key: found.to_string(),
+                            attrs: BTreeMap::from([(
+                                "source".into(),
+                                serde_json::Value::String("gobuster".into()),
+                            )]),
+                        });
                     }
                 }
             }
@@ -667,11 +1230,20 @@ fn parse_gobuster_json(raw: &str) -> ParseOutcome {
     // Also try JSONL
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(found) = v.get("found").and_then(|x| x.as_str()) {
                 if looks_like_domain(found) {
-                    out.assets.push(ParsedAsset { kind: "subdomain".into(), key: found.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gobuster".into()))]) });
+                    out.assets.push(ParsedAsset {
+                        kind: "subdomain".into(),
+                        key: found.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("gobuster".into()),
+                        )]),
+                    });
                 }
             }
         }
@@ -685,7 +1257,10 @@ fn parse_masscan_json(raw: &str) -> ParseOutcome {
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(results) = v.get("results").and_then(|x| x.as_array()) {
             for r in results {
-                if let (Some(ip), Some(ports)) = (r.get("ip").and_then(|x| x.as_str()), r.get("ports").and_then(|x| x.as_array())) {
+                if let (Some(ip), Some(ports)) = (
+                    r.get("ip").and_then(|x| x.as_str()),
+                    r.get("ports").and_then(|x| x.as_array()),
+                ) {
                     for p in ports {
                         if let Some(port) = p.get("port").and_then(|x| x.as_i64()) {
                             let proto = p.get("proto").and_then(|x| x.as_str()).unwrap_or("tcp");
@@ -693,8 +1268,15 @@ fn parse_masscan_json(raw: &str) -> ParseOutcome {
                             let mut attrs = BTreeMap::<String, serde_json::Value>::new();
                             attrs.insert("ip".into(), serde_json::Value::String(ip.to_string()));
                             attrs.insert("port".into(), serde_json::Value::Number(port.into()));
-                            attrs.insert("protocol".into(), serde_json::Value::String(proto.to_string()));
-                            out.assets.push(ParsedAsset { kind: "service".into(), key, attrs });
+                            attrs.insert(
+                                "protocol".into(),
+                                serde_json::Value::String(proto.to_string()),
+                            );
+                            out.assets.push(ParsedAsset {
+                                kind: "service".into(),
+                                key,
+                                attrs,
+                            });
                         }
                     }
                 }
@@ -714,9 +1296,13 @@ fn parse_nmap_xml(raw: &str) -> ParseOutcome {
             if let Some(addr_start) = t.find("addr=\"") {
                 let addr_start = addr_start + 6;
                 if let Some(addr_end) = t[addr_start..].find('"') {
-                    let ip = &t[addr_start..addr_start+addr_end];
+                    let ip = &t[addr_start..addr_start + addr_end];
                     if looks_like_ip(ip) {
-                        out.assets.push(ParsedAsset { kind: "host".into(), key: ip.to_string(), attrs: BTreeMap::new() });
+                        out.assets.push(ParsedAsset {
+                            kind: "host".into(),
+                            key: ip.to_string(),
+                            attrs: BTreeMap::new(),
+                        });
                     }
                 }
             }
@@ -724,16 +1310,24 @@ fn parse_nmap_xml(raw: &str) -> ParseOutcome {
             if let Some(port_start) = t.find("portid=\"") {
                 let port_start = port_start + 8;
                 if let Some(port_end) = t[port_start..].find('"') {
-                    let port = &t[port_start..port_start+port_end];
+                    let port = &t[port_start..port_start + port_end];
                     if let Some(proto_start) = t.find("protocol=\"") {
                         let proto_start = proto_start + 10;
                         if let Some(proto_end) = t[proto_start..].find('"') {
-                            let proto = &t[proto_start..proto_start+proto_end];
+                            let proto = &t[proto_start..proto_start + proto_end];
                             let key = format!("{}:{}/{}", "", port, proto); // host would need context
                             let mut attrs = BTreeMap::<String, serde_json::Value>::new();
-                            attrs.insert("port".into(), serde_json::Value::String(port.to_string()));
-                            attrs.insert("protocol".into(), serde_json::Value::String(proto.to_string()));
-                            out.assets.push(ParsedAsset { kind: "service".into(), key, attrs });
+                            attrs
+                                .insert("port".into(), serde_json::Value::String(port.to_string()));
+                            attrs.insert(
+                                "protocol".into(),
+                                serde_json::Value::String(proto.to_string()),
+                            );
+                            out.assets.push(ParsedAsset {
+                                kind: "service".into(),
+                                key,
+                                attrs,
+                            });
                         }
                     }
                 }
@@ -751,13 +1345,28 @@ fn parse_whatweb_json(raw: &str) -> ParseOutcome {
         if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(trimmed) {
             for v in arr {
                 if let Some(target) = v.get("target").and_then(|x| x.as_str()) {
-                    out.assets.push(ParsedAsset { kind: "url".into(), key: target.to_string(), attrs: BTreeMap::new() });
+                    out.assets.push(ParsedAsset {
+                        kind: "url".into(),
+                        key: target.to_string(),
+                        attrs: BTreeMap::new(),
+                    });
                 }
                 if let Some(plugins) = v.get("plugins").and_then(|x| x.as_object()) {
                     for (name, info) in plugins {
                         let version = info.get("version").and_then(|x| x.as_str()).unwrap_or("");
-                        let key = if version.is_empty() { name.clone() } else { format!("{} {}", name, version) };
-                        out.assets.push(ParsedAsset { kind: "tech".into(), key, attrs: BTreeMap::from([("source".into(), serde_json::Value::String("whatweb".into()))]) });
+                        let key = if version.is_empty() {
+                            name.clone()
+                        } else {
+                            format!("{} {}", name, version)
+                        };
+                        out.assets.push(ParsedAsset {
+                            kind: "tech".into(),
+                            key,
+                            attrs: BTreeMap::from([(
+                                "source".into(),
+                                serde_json::Value::String("whatweb".into()),
+                            )]),
+                        });
                     }
                 }
             }
@@ -774,8 +1383,19 @@ fn parse_webanalyze_json(raw: &str) -> ParseOutcome {
             for m in matches {
                 if let Some(name) = m.get("name").and_then(|x| x.as_str()) {
                     let version = m.get("version").and_then(|x| x.as_str()).unwrap_or("");
-                    let key = if version.is_empty() { name.to_string() } else { format!("{} {}", name, version) };
-                    out.assets.push(ParsedAsset { kind: "tech".into(), key, attrs: BTreeMap::from([("source".into(), serde_json::Value::String("webanalyze".into()))]) });
+                    let key = if version.is_empty() {
+                        name.to_string()
+                    } else {
+                        format!("{} {}", name, version)
+                    };
+                    out.assets.push(ParsedAsset {
+                        kind: "tech".into(),
+                        key,
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("webanalyze".into()),
+                        )]),
+                    });
                 }
             }
         }
@@ -789,11 +1409,22 @@ fn parse_wafw00f_json(raw: &str) -> ParseOutcome {
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(waf) = v.get("waf").and_then(|x| x.as_str()) {
             if waf != "None" && !waf.is_empty() {
-                out.assets.push(ParsedAsset { kind: "waf".into(), key: waf.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("wafw00f".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "waf".into(),
+                    key: waf.to_string(),
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("wafw00f".into()),
+                    )]),
+                });
             }
         }
         if let Some(url) = v.get("url").and_then(|x| x.as_str()) {
-            out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::new() });
+            out.assets.push(ParsedAsset {
+                kind: "url".into(),
+                key: url.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
     }
     out
@@ -803,20 +1434,38 @@ fn parse_tlsx_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(san) = v.get("san").and_then(|x| x.as_array()) {
-                for s in san { if let Some(d) = s.as_str() { out.assets.push(ParsedAsset { kind: "san".into(), key: d.to_string(), attrs: BTreeMap::new() }); } }
+                for s in san {
+                    if let Some(d) = s.as_str() {
+                        out.assets.push(ParsedAsset {
+                            kind: "san".into(),
+                            key: d.to_string(),
+                            attrs: BTreeMap::new(),
+                        });
+                    }
+                }
             }
             if let Some(host) = v.get("host").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "domain".into(), key: host.to_string(), attrs: BTreeMap::new() });
+                out.assets.push(ParsedAsset {
+                    kind: "domain".into(),
+                    key: host.to_string(),
+                    attrs: BTreeMap::new(),
+                });
             }
             if let Some(port) = v.get("port").and_then(|x| x.as_i64()) {
                 if let Some(ip) = v.get("ip").and_then(|x| x.as_str()) {
                     let key = format!("{}:{}", ip, port);
                     let mut attrs = BTreeMap::<String, serde_json::Value>::new();
                     attrs.insert("port".into(), serde_json::Value::Number(port.into()));
-                    out.assets.push(ParsedAsset { kind: "service".into(), key, attrs });
+                    out.assets.push(ParsedAsset {
+                        kind: "service".into(),
+                        key,
+                        attrs,
+                    });
                 }
             }
         } else {
@@ -831,7 +1480,11 @@ fn parse_openssl_lines(raw: &str) -> ParseOutcome {
     for line in raw.lines() {
         let t = line.trim();
         if t.starts_with("subject=") || t.starts_with("issuer=") {
-            out.assets.push(ParsedAsset { kind: "cert".into(), key: t.to_string(), attrs: BTreeMap::new() });
+            out.assets.push(ParsedAsset {
+                kind: "cert".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
     }
     out
@@ -841,10 +1494,32 @@ fn parse_theharvester_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(emails) = v.get("emails").and_then(|x| x.as_array()) {
-            for e in emails { if let Some(s) = e.as_str() { out.assets.push(ParsedAsset { kind: "email".into(), key: s.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("theharvester".into()))]) }); } }
+            for e in emails {
+                if let Some(s) = e.as_str() {
+                    out.assets.push(ParsedAsset {
+                        kind: "email".into(),
+                        key: s.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("theharvester".into()),
+                        )]),
+                    });
+                }
+            }
         }
         if let Some(hosts) = v.get("hosts").and_then(|x| x.as_array()) {
-            for h in hosts { if let Some(s) = h.as_str() { out.assets.push(ParsedAsset { kind: "subdomain".into(), key: s.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("theharvester".into()))]) }); } }
+            for h in hosts {
+                if let Some(s) = h.as_str() {
+                    out.assets.push(ParsedAsset {
+                        kind: "subdomain".into(),
+                        key: s.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("theharvester".into()),
+                        )]),
+                    });
+                }
+            }
         }
     }
     out
@@ -857,7 +1532,14 @@ fn parse_sherlock_json(raw: &str) -> ParseOutcome {
             if let Some(exists) = info.get("exists").and_then(|x| x.as_bool()) {
                 if exists {
                     if let Some(url) = info.get("url").and_then(|x| x.as_str()) {
-                        out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String(site.into()))]) });
+                        out.assets.push(ParsedAsset {
+                            kind: "url".into(),
+                            key: url.to_string(),
+                            attrs: BTreeMap::from([(
+                                "source".into(),
+                                serde_json::Value::String(site.into()),
+                            )]),
+                        });
                     }
                 }
             }
@@ -870,13 +1552,29 @@ fn parse_katana_jsonl(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(url) = v.get("url").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("katana".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "url".into(),
+                    key: url.to_string(),
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("katana".into()),
+                    )]),
+                });
             }
         } else if looks_like_url(t) {
-            out.assets.push(ParsedAsset { kind: "url".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("katana".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "url".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("katana".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -891,7 +1589,14 @@ fn parse_gospider_json(raw: &str) -> ParseOutcome {
         if let Some(output) = v.get("output").and_then(|x| x.as_str()) {
             for line in output.lines() {
                 if looks_like_url(line.trim()) {
-                    out.assets.push(ParsedAsset { kind: "url".into(), key: line.trim().to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gospider".into()))]) });
+                    out.assets.push(ParsedAsset {
+                        kind: "url".into(),
+                        key: line.trim().to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("gospider".into()),
+                        )]),
+                    });
                 }
             }
         }
@@ -903,9 +1608,18 @@ fn parse_waybackurls_lines(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if looks_like_url(t) {
-            out.assets.push(ParsedAsset { kind: "url".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("waybackurls".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "url".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("waybackurls".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -917,13 +1631,26 @@ fn parse_gau_jsonl(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
             if let Some(url) = v.get("url").and_then(|x| x.as_str()) {
-                out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gau".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "url".into(),
+                    key: url.to_string(),
+                    attrs: BTreeMap::from([(
+                        "source".into(),
+                        serde_json::Value::String("gau".into()),
+                    )]),
+                });
             }
         } else if looks_like_url(t) {
-            out.assets.push(ParsedAsset { kind: "url".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gau".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "url".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gau".into()))]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -939,9 +1666,29 @@ fn parse_exiftool_json(raw: &str) -> ParseOutcome {
             for (k, val) in v.as_object().unwrap_or(&serde_json::Map::new()) {
                 if let Some(s) = val.as_str() {
                     if looks_like_email(s) {
-                        out.assets.push(ParsedAsset { kind: "email".into(), key: s.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("exiftool".into())), ("field".into(), serde_json::Value::String(k.into()))]) });
+                        out.assets.push(ParsedAsset {
+                            kind: "email".into(),
+                            key: s.to_string(),
+                            attrs: BTreeMap::from([
+                                (
+                                    "source".into(),
+                                    serde_json::Value::String("exiftool".into()),
+                                ),
+                                ("field".into(), serde_json::Value::String(k.into())),
+                            ]),
+                        });
                     } else if looks_like_url(s) {
-                        out.assets.push(ParsedAsset { kind: "url".into(), key: s.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("exiftool".into())), ("field".into(), serde_json::Value::String(k.into()))]) });
+                        out.assets.push(ParsedAsset {
+                            kind: "url".into(),
+                            key: s.to_string(),
+                            attrs: BTreeMap::from([
+                                (
+                                    "source".into(),
+                                    serde_json::Value::String("exiftool".into()),
+                                ),
+                                ("field".into(), serde_json::Value::String(k.into())),
+                            ]),
+                        });
                     }
                 }
             }
@@ -955,7 +1702,11 @@ fn parse_gitleaks_json(raw: &str) -> ParseOutcome {
     // gitleaks JSON output: array of findings
     if let Ok(arr) = serde_json::from_str::<Vec<serde_json::Value>>(raw) {
         for v in arr {
-            if let (Some(rule), Some(secret), Some(file)) = (v.get("RuleID").and_then(|x| x.as_str()), v.get("Secret").and_then(|x| x.as_str()), v.get("File").and_then(|x| x.as_str())) {
+            if let (Some(rule), Some(secret), Some(file)) = (
+                v.get("RuleID").and_then(|x| x.as_str()),
+                v.get("Secret").and_then(|x| x.as_str()),
+                v.get("File").and_then(|x| x.as_str()),
+            ) {
                 out.findings.push(ParsedFinding {
                     title: format!("Secret: {}", rule),
                     detail: format!("File: {}", file),
@@ -966,7 +1717,10 @@ fn parse_gitleaks_json(raw: &str) -> ParseOutcome {
                     references: vec![],
                     evidence: secret.chars().take(50).collect(),
                     asset_ref: file.to_string(),
-                    attrs: BTreeMap::from([("rule".into(), serde_json::Value::String(rule.into())), ("file".into(), serde_json::Value::String(file.into()))]),
+                    attrs: BTreeMap::from([
+                        ("rule".into(), serde_json::Value::String(rule.into())),
+                        ("file".into(), serde_json::Value::String(file.into())),
+                    ]),
                 });
             }
         }
@@ -978,9 +1732,15 @@ fn parse_trufflehog_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
-            if let (Some(detector), Some(raw_secret), Some(path)) = (v.get("detector_type").and_then(|x| x.as_str()), v.get("raw").and_then(|x| x.as_str()), v.get("path").and_then(|x| x.as_str())) {
+            if let (Some(detector), Some(raw_secret), Some(path)) = (
+                v.get("detector_type").and_then(|x| x.as_str()),
+                v.get("raw").and_then(|x| x.as_str()),
+                v.get("path").and_then(|x| x.as_str()),
+            ) {
                 out.findings.push(ParsedFinding {
                     title: format!("Secret: {}", detector),
                     detail: format!("File: {}", path),
@@ -991,7 +1751,13 @@ fn parse_trufflehog_json(raw: &str) -> ParseOutcome {
                     references: vec![],
                     evidence: raw_secret.chars().take(50).collect(),
                     asset_ref: path.to_string(),
-                    attrs: BTreeMap::from([("detector".into(), serde_json::Value::String(detector.into())), ("file".into(), serde_json::Value::String(path.into()))]),
+                    attrs: BTreeMap::from([
+                        (
+                            "detector".into(),
+                            serde_json::Value::String(detector.into()),
+                        ),
+                        ("file".into(), serde_json::Value::String(path.into())),
+                    ]),
                 });
             }
         } else {
@@ -1007,7 +1773,10 @@ fn parse_subzy_json(raw: &str) -> ParseOutcome {
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(results) = v.get("results").and_then(|x| x.as_array()) {
             for r in results {
-                if let (Some(subdomain), Some(takeover)) = (r.get("subdomain").and_then(|x| x.as_str()), r.get("takeover").and_then(|x| x.as_bool())) {
+                if let (Some(subdomain), Some(takeover)) = (
+                    r.get("subdomain").and_then(|x| x.as_str()),
+                    r.get("takeover").and_then(|x| x.as_bool()),
+                ) {
                     if takeover {
                         out.findings.push(ParsedFinding {
                             title: "Subdomain Takeover".to_string(),
@@ -1019,7 +1788,10 @@ fn parse_subzy_json(raw: &str) -> ParseOutcome {
                             references: vec![],
                             evidence: subdomain.to_string(),
                             asset_ref: subdomain.to_string(),
-                            attrs: BTreeMap::from([("subdomain".into(), serde_json::Value::String(subdomain.into()))]),
+                            attrs: BTreeMap::from([(
+                                "subdomain".into(),
+                                serde_json::Value::String(subdomain.into()),
+                            )]),
                         });
                     }
                 }
@@ -1034,10 +1806,18 @@ fn parse_gowitness_json(raw: &str) -> ParseOutcome {
     // gowitness JSON output
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(url) = v.get("url").and_then(|x| x.as_str()) {
-            out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::new() });
+            out.assets.push(ParsedAsset {
+                kind: "url".into(),
+                key: url.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
         if let Some(screenshot) = v.get("screenshot_path").and_then(|x| x.as_str()) {
-            out.assets.push(ParsedAsset { kind: "screenshot".into(), key: screenshot.to_string(), attrs: BTreeMap::new() });
+            out.assets.push(ParsedAsset {
+                kind: "screenshot".into(),
+                key: screenshot.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
     }
     out
@@ -1050,9 +1830,20 @@ fn parse_ffuf_json(raw: &str) -> ParseOutcome {
         if let Some(results) = v.get("results").and_then(|x| x.as_array()) {
             for r in results {
                 if let Some(url) = r.get("url").and_then(|x| x.as_str()) {
-                    out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("ffuf".into()))]) });
+                    out.assets.push(ParsedAsset {
+                        kind: "url".into(),
+                        key: url.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("ffuf".into()),
+                        )]),
+                    });
                     if let Some(status) = r.get("status").and_then(|x| x.as_i64()) {
-                        out.assets.last_mut().unwrap().attrs.insert("status".into(), serde_json::Value::Number(status.into()));
+                        out.assets
+                            .last_mut()
+                            .unwrap()
+                            .attrs
+                            .insert("status".into(), serde_json::Value::Number(status.into()));
                     }
                 }
             }
@@ -1066,10 +1857,25 @@ fn parse_arjun_json(raw: &str) -> ParseOutcome {
     // arjun JSON output: {"params": ["param1", "param2"], "url": "..."}
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(url) = v.get("url").and_then(|x| x.as_str()) {
-            out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::new() });
+            out.assets.push(ParsedAsset {
+                kind: "url".into(),
+                key: url.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
         if let Some(params) = v.get("params").and_then(|x| x.as_array()) {
-            for p in params { if let Some(s) = p.as_str() { out.assets.push(ParsedAsset { kind: "parameter".into(), key: s.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("arjun".into()))]) }); } }
+            for p in params {
+                if let Some(s) = p.as_str() {
+                    out.assets.push(ParsedAsset {
+                        kind: "parameter".into(),
+                        key: s.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("arjun".into()),
+                        )]),
+                    });
+                }
+            }
         }
     }
     out
@@ -1079,9 +1885,18 @@ fn parse_crtndstry_lines(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if looks_like_domain(t) {
-            out.assets.push(ParsedAsset { kind: "subdomain".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("crtndstry".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "subdomain".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("crtndstry".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -1093,9 +1908,18 @@ fn parse_sublist3r_lines(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if looks_like_domain(t) {
-            out.assets.push(ParsedAsset { kind: "subdomain".into(), key: t.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("sublist3r".into()))]) });
+            out.assets.push(ParsedAsset {
+                kind: "subdomain".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::from([(
+                    "source".into(),
+                    serde_json::Value::String("sublist3r".into()),
+                )]),
+            });
         } else {
             out.unparsed_count += 1;
         }
@@ -1107,7 +1931,9 @@ fn parse_dig_lines(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() || t.starts_with(';') { continue; }
+        if t.is_empty() || t.starts_with(';') {
+            continue;
+        }
         // dig output: example.com. 300 IN A 1.2.3.4
         let parts: Vec<&str> = t.split_whitespace().collect();
         if parts.len() >= 5 {
@@ -1115,12 +1941,54 @@ fn parse_dig_lines(raw: &str) -> ParseOutcome {
             let rectype = parts[3];
             let value = parts[4];
             match rectype {
-                "A" | "AAAA" => out.assets.push(ParsedAsset { kind: "ip".into(), key: value.to_string(), attrs: BTreeMap::from([("domain".into(), serde_json::Value::String(name.into())), ("type".into(), serde_json::Value::String(rectype.into()))]) }),
-                "CNAME" => out.assets.push(ParsedAsset { kind: "cname".into(), key: value.trim_end_matches('.').to_string(), attrs: BTreeMap::from([("domain".into(), serde_json::Value::String(name.into()))]) }),
-                "MX" => out.assets.push(ParsedAsset { kind: "mx_record".into(), key: value.to_string(), attrs: BTreeMap::from([("domain".into(), serde_json::Value::String(name.into()))]) }),
-                "NS" => out.assets.push(ParsedAsset { kind: "ns_record".into(), key: value.trim_end_matches('.').to_string(), attrs: BTreeMap::from([("domain".into(), serde_json::Value::String(name.into()))]) }),
-                "TXT" => out.assets.push(ParsedAsset { kind: "txt_record".into(), key: value.to_string(), attrs: BTreeMap::from([("domain".into(), serde_json::Value::String(name.into()))]) }),
-                "SOA" => out.assets.push(ParsedAsset { kind: "soa_record".into(), key: value.to_string(), attrs: BTreeMap::from([("domain".into(), serde_json::Value::String(name.into()))]) }),
+                "A" | "AAAA" => out.assets.push(ParsedAsset {
+                    kind: "ip".into(),
+                    key: value.to_string(),
+                    attrs: BTreeMap::from([
+                        ("domain".into(), serde_json::Value::String(name.into())),
+                        ("type".into(), serde_json::Value::String(rectype.into())),
+                    ]),
+                }),
+                "CNAME" => out.assets.push(ParsedAsset {
+                    kind: "cname".into(),
+                    key: value.trim_end_matches('.').to_string(),
+                    attrs: BTreeMap::from([(
+                        "domain".into(),
+                        serde_json::Value::String(name.into()),
+                    )]),
+                }),
+                "MX" => out.assets.push(ParsedAsset {
+                    kind: "mx_record".into(),
+                    key: value.to_string(),
+                    attrs: BTreeMap::from([(
+                        "domain".into(),
+                        serde_json::Value::String(name.into()),
+                    )]),
+                }),
+                "NS" => out.assets.push(ParsedAsset {
+                    kind: "ns_record".into(),
+                    key: value.trim_end_matches('.').to_string(),
+                    attrs: BTreeMap::from([(
+                        "domain".into(),
+                        serde_json::Value::String(name.into()),
+                    )]),
+                }),
+                "TXT" => out.assets.push(ParsedAsset {
+                    kind: "txt_record".into(),
+                    key: value.to_string(),
+                    attrs: BTreeMap::from([(
+                        "domain".into(),
+                        serde_json::Value::String(name.into()),
+                    )]),
+                }),
+                "SOA" => out.assets.push(ParsedAsset {
+                    kind: "soa_record".into(),
+                    key: value.to_string(),
+                    attrs: BTreeMap::from([(
+                        "domain".into(),
+                        serde_json::Value::String(name.into()),
+                    )]),
+                }),
                 _ => out.unparsed_count += 1,
             }
         } else {
@@ -1134,10 +2002,21 @@ fn parse_whois_lines(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         let lower = t.to_lowercase();
-        if lower.starts_with("domain name:") || lower.starts_with("registrar:") || lower.starts_with("creation date:") || lower.starts_with("expiry date:") || lower.starts_with("name server:") {
-            out.assets.push(ParsedAsset { kind: "whois".into(), key: t.to_string(), attrs: BTreeMap::new() });
+        if lower.starts_with("domain name:")
+            || lower.starts_with("registrar:")
+            || lower.starts_with("creation date:")
+            || lower.starts_with("expiry date:")
+            || lower.starts_with("name server:")
+        {
+            out.assets.push(ParsedAsset {
+                kind: "whois".into(),
+                key: t.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
     }
     out
@@ -1160,7 +2039,18 @@ fn parse_dnsrecon_json(raw: &str) -> ParseOutcome {
                             "SOA" => "soa_record",
                             _ => "dns_record",
                         };
-                        out.assets.push(ParsedAsset { kind: kind.into(), key: value.to_string(), attrs: BTreeMap::from([("name".into(), serde_json::Value::String(name.into())), ("type".into(), serde_json::Value::String(record_type.into())), ("source".into(), serde_json::Value::String("dnsrecon".into()))]) });
+                        out.assets.push(ParsedAsset {
+                            kind: kind.into(),
+                            key: value.to_string(),
+                            attrs: BTreeMap::from([
+                                ("name".into(), serde_json::Value::String(name.into())),
+                                ("type".into(), serde_json::Value::String(record_type.into())),
+                                (
+                                    "source".into(),
+                                    serde_json::Value::String("dnsrecon".into()),
+                                ),
+                            ]),
+                        });
                     }
                 }
             }
@@ -1173,16 +2063,37 @@ fn parse_asnmap_json(raw: &str) -> ParseOutcome {
     let mut out = ParseOutcome::default();
     for line in raw.lines() {
         let t = line.trim();
-        if t.is_empty() { continue; }
+        if t.is_empty() {
+            continue;
+        }
         if let Ok(v) = serde_json::from_str::<serde_json::Value>(t) {
-            if let (Some(asn), Some(prefix)) = (v.get("asn").and_then(|x| x.as_str()), v.get("prefix").and_then(|x| x.as_str())) {
-                out.assets.push(ParsedAsset { kind: "asn".into(), key: format!("{} {}", asn, prefix), attrs: BTreeMap::from([("asn".into(), serde_json::Value::String(asn.into())), ("prefix".into(), serde_json::Value::String(prefix.into())), ("source".into(), serde_json::Value::String("asnmap".into()))]) });
+            if let (Some(asn), Some(prefix)) = (
+                v.get("asn").and_then(|x| x.as_str()),
+                v.get("prefix").and_then(|x| x.as_str()),
+            ) {
+                out.assets.push(ParsedAsset {
+                    kind: "asn".into(),
+                    key: format!("{} {}", asn, prefix),
+                    attrs: BTreeMap::from([
+                        ("asn".into(), serde_json::Value::String(asn.into())),
+                        ("prefix".into(), serde_json::Value::String(prefix.into())),
+                        ("source".into(), serde_json::Value::String("asnmap".into())),
+                    ]),
+                });
             }
         } else {
             // asnmap line format: AS12345 1.2.3.0/24
             let parts: Vec<&str> = t.split_whitespace().collect();
             if parts.len() >= 2 && parts[0].starts_with("AS") {
-                out.assets.push(ParsedAsset { kind: "asn".into(), key: format!("{} {}", parts[0], parts[1]), attrs: BTreeMap::from([("asn".into(), serde_json::Value::String(parts[0].into())), ("prefix".into(), serde_json::Value::String(parts[1].into())), ("source".into(), serde_json::Value::String("asnmap".into()))]) });
+                out.assets.push(ParsedAsset {
+                    kind: "asn".into(),
+                    key: format!("{} {}", parts[0], parts[1]),
+                    attrs: BTreeMap::from([
+                        ("asn".into(), serde_json::Value::String(parts[0].into())),
+                        ("prefix".into(), serde_json::Value::String(parts[1].into())),
+                        ("source".into(), serde_json::Value::String("asnmap".into())),
+                    ]),
+                });
             } else {
                 out.unparsed_count += 1;
             }
@@ -1196,10 +2107,36 @@ fn parse_awscli_json(raw: &str) -> ParseOutcome {
     // aws s3api list-buckets, aws ec2 describe-instances, etc.
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(buckets) = v.get("Buckets").and_then(|x| x.as_array()) {
-            for b in buckets { if let Some(name) = b.get("Name").and_then(|x| x.as_str()) { out.assets.push(ParsedAsset { kind: "bucket".into(), key: name.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("awscli".into()))]) }); } }
+            for b in buckets {
+                if let Some(name) = b.get("Name").and_then(|x| x.as_str()) {
+                    out.assets.push(ParsedAsset {
+                        kind: "bucket".into(),
+                        key: name.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("awscli".into()),
+                        )]),
+                    });
+                }
+            }
         }
         if let Some(reservations) = v.get("Reservations").and_then(|x| x.as_array()) {
-            for r in reservations { if let Some(instances) = r.get("Instances").and_then(|x| x.as_array()) { for i in instances { if let Some(id) = i.get("InstanceId").and_then(|x| x.as_str()) { out.assets.push(ParsedAsset { kind: "instance".into(), key: id.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("awscli".into()))]) }); } } } }
+            for r in reservations {
+                if let Some(instances) = r.get("Instances").and_then(|x| x.as_array()) {
+                    for i in instances {
+                        if let Some(id) = i.get("InstanceId").and_then(|x| x.as_str()) {
+                            out.assets.push(ParsedAsset {
+                                kind: "instance".into(),
+                                key: id.to_string(),
+                                attrs: BTreeMap::from([(
+                                    "source".into(),
+                                    serde_json::Value::String("awscli".into()),
+                                )]),
+                            });
+                        }
+                    }
+                }
+            }
         }
     }
     out
@@ -1210,7 +2147,18 @@ fn parse_gsutil_json(raw: &str) -> ParseOutcome {
     // gsutil ls -L output as JSON
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(items) = v.get("items").and_then(|x| x.as_array()) {
-            for item in items { if let Some(name) = item.get("name").and_then(|x| x.as_str()) { out.assets.push(ParsedAsset { kind: "bucket".into(), key: name.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("gsutil".into()))]) }); } }
+            for item in items {
+                if let Some(name) = item.get("name").and_then(|x| x.as_str()) {
+                    out.assets.push(ParsedAsset {
+                        kind: "bucket".into(),
+                        key: name.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("gsutil".into()),
+                        )]),
+                    });
+                }
+            }
         }
     }
     out
@@ -1223,7 +2171,14 @@ fn parse_az_json(raw: &str) -> ParseOutcome {
         if let Some(arr) = v.as_array() {
             for item in arr {
                 if let Some(name) = item.get("name").and_then(|x| x.as_str()) {
-                    out.assets.push(ParsedAsset { kind: "resource".into(), key: name.to_string(), attrs: BTreeMap::from([("source".into(), serde_json::Value::String("az".into()))]) });
+                    out.assets.push(ParsedAsset {
+                        kind: "resource".into(),
+                        key: name.to_string(),
+                        attrs: BTreeMap::from([(
+                            "source".into(),
+                            serde_json::Value::String("az".into()),
+                        )]),
+                    });
                 }
             }
         }
@@ -1236,10 +2191,17 @@ fn parse_curl_json(raw: &str) -> ParseOutcome {
     // curl -w "@format.json" output
     if let Ok(v) = serde_json::from_str::<serde_json::Value>(raw) {
         if let Some(url) = v.get("url_effective").and_then(|x| x.as_str()) {
-            out.assets.push(ParsedAsset { kind: "url".into(), key: url.to_string(), attrs: BTreeMap::new() });
+            out.assets.push(ParsedAsset {
+                kind: "url".into(),
+                key: url.to_string(),
+                attrs: BTreeMap::new(),
+            });
         }
         if let Some(code) = v.get("http_code").and_then(|x| x.as_str()) {
-            out.assets.last_mut().map(|a| a.attrs.insert("http_code".into(), serde_json::Value::String(code.into())));
+            out.assets.last_mut().map(|a| {
+                a.attrs
+                    .insert("http_code".into(), serde_json::Value::String(code.into()))
+            });
         }
     }
     out

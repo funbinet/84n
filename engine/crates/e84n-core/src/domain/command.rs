@@ -11,6 +11,10 @@ impl CommandSpec {
         let mut parts = Vec::with_capacity(args.len() + 1);
         parts.push(program.clone());
         parts.extend(args.iter().cloned());
-        Self { program, args, display: parts.join(" ") }
+        Self {
+            program,
+            args,
+            display: parts.join(" "),
+        }
     }
 }

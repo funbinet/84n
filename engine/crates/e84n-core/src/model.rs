@@ -32,7 +32,9 @@ pub struct InputSpec {
     #[serde(default)]
     pub help: String,
 }
-fn default_text() -> String { "text".to_string() }
+fn default_text() -> String {
+    "text".to_string()
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct PostSpec {
@@ -90,10 +92,18 @@ pub struct OperationSpec {
     #[serde(default)]
     pub noise: String,
 }
-fn default_output() -> String { "lines".to_string() }
-fn default_stage_i64() -> i64 { 1 }
-fn default_runner() -> String { "argv".to_string() }
-fn default_true() -> bool { true }
+fn default_output() -> String {
+    "lines".to_string()
+}
+fn default_stage_i64() -> i64 {
+    1
+}
+fn default_runner() -> String {
+    "argv".to_string()
+}
+fn default_true() -> bool {
+    true
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CapabilityDetail {
@@ -132,6 +142,8 @@ pub struct ExecutionPlan {
     pub timeout_secs: u64,
     pub parser: String,
     pub resolved_inputs: BTreeMap<String, String>,
+    #[serde(default)]
+    pub scope: String,
     // schema 3
     #[serde(default = "default_runner")]
     pub runner: String,
@@ -224,7 +236,7 @@ pub struct RunArtifacts {
     pub out_file: String,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
 pub struct RunResult {
     pub run_id: String,
     pub capability_id: String,
@@ -253,13 +265,28 @@ pub struct RunResult {
     pub proof_status: String,
     #[serde(default)]
     pub proof_line: String,
+    #[serde(default)]
+    pub tenant_id: String,
+    #[serde(default)]
+    pub target_id: String,
+    #[serde(default)]
+    pub requested_by: String,
 }
 
 pub const SEVERITIES: &[&str] = &["critical", "high", "medium", "low", "info"];
 pub const FINDING_CATEGORIES: &[&str] = &[
-    "exposure", "misconfig", "vuln", "info_leak", "takeover", 
-    "credential_leak", "wildcard_dns", "expired_cert", "weak_cipher", 
-    "open_port", "default_cred", "debug_endpoint"
+    "exposure",
+    "misconfig",
+    "vuln",
+    "info_leak",
+    "takeover",
+    "credential_leak",
+    "wildcard_dns",
+    "expired_cert",
+    "weak_cipher",
+    "open_port",
+    "default_cred",
+    "debug_endpoint",
 ];
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -281,12 +308,37 @@ pub struct SystemInfo {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
 pub enum RunEvent {
-    Status { run_id: String, status: String },
-    Stage { run_id: String, stage: String, message: String },
-    Stdout { run_id: String, line: String },
-    Stderr { run_id: String, line: String },
-    Parsed { run_id: String, assets: usize, findings: usize, unparsed: u32 },
-    Completed { run_id: String, exit_code: i32, status: String, duration_ms: u64 },
-    Error { run_id: String, message: String },
+    Status {
+        run_id: String,
+        status: String,
+    },
+    Stage {
+        run_id: String,
+        stage: String,
+        message: String,
+    },
+    Stdout {
+        run_id: String,
+        line: String,
+    },
+    Stderr {
+        run_id: String,
+        line: String,
+    },
+    Parsed {
+        run_id: String,
+        assets: usize,
+        findings: usize,
+        unparsed: u32,
+    },
+    Completed {
+        run_id: String,
+        exit_code: i32,
+        status: String,
+        duration_ms: u64,
+    },
+    Error {
+        run_id: String,
+        message: String,
+    },
 }
-

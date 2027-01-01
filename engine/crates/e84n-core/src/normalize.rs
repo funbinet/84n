@@ -1,5 +1,5 @@
-use std::collections::BTreeSet;
 use crate::model::ParseOutcome;
+use std::collections::BTreeSet;
 
 pub fn normalize(mut outcome: ParseOutcome) -> ParseOutcome {
     let mut seen_assets = BTreeSet::new();
@@ -29,8 +29,16 @@ mod tests {
     fn dedupes_assets() {
         let out = ParseOutcome {
             assets: vec![
-                ParsedAsset { kind: "url".into(), key: "https://a".into(), attrs: Default::default() },
-                ParsedAsset { kind: "url".into(), key: "https://a".into(), attrs: Default::default() },
+                ParsedAsset {
+                    kind: "url".into(),
+                    key: "https://a".into(),
+                    attrs: Default::default(),
+                },
+                ParsedAsset {
+                    kind: "url".into(),
+                    key: "https://a".into(),
+                    attrs: Default::default(),
+                },
             ],
             findings: vec![],
             unparsed_count: 0,
@@ -44,8 +52,30 @@ mod tests {
         let out = ParseOutcome {
             assets: vec![],
             findings: vec![
-                ParsedFinding { title:"x".into(), detail:"d".into(), severity:"info".into(), confidence:0.5, mitre:vec![], category:"vuln".into(), references:vec![], evidence:"d".into(), asset_ref:"x".into(), attrs:Default::default() },
-                ParsedFinding { title:"x".into(), detail:"d".into(), severity:"info".into(), confidence:0.5, mitre:vec![], category:"vuln".into(), references:vec![], evidence:"d".into(), asset_ref:"x".into(), attrs:Default::default() },
+                ParsedFinding {
+                    title: "x".into(),
+                    detail: "d".into(),
+                    severity: "info".into(),
+                    confidence: 0.5,
+                    mitre: vec![],
+                    category: "vuln".into(),
+                    references: vec![],
+                    evidence: "d".into(),
+                    asset_ref: "x".into(),
+                    attrs: Default::default(),
+                },
+                ParsedFinding {
+                    title: "x".into(),
+                    detail: "d".into(),
+                    severity: "info".into(),
+                    confidence: 0.5,
+                    mitre: vec![],
+                    category: "vuln".into(),
+                    references: vec![],
+                    evidence: "d".into(),
+                    asset_ref: "x".into(),
+                    attrs: Default::default(),
+                },
             ],
             unparsed_count: 0,
         };

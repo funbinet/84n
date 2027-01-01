@@ -14,21 +14,54 @@ pub struct RunStore {
 
 impl RunStore {
     pub fn open(base_dir: impl AsRef<Path>, run_id: &str) -> Result<Self> {
-        let root = base_dir.as_ref().join("runs").join(run_id);
-        fs::create_dir_all(root.join("raw")).with_context(|| format!("create run dir {}", root.display()))?;
-        fs::create_dir_all(root.join("output")).with_context(|| format!("create run output dir {}", root.display()))?;
+        Self::open_scoped(base_dir, "", run_id)
+    }
+
+    pub fn open_scoped(base_dir: impl AsRef<Path>, scope: &str, run_id: &str) -> Result<Self> {
+        let clean_scope = scope.trim().trim_matches('/');
+        let root = if clean_scope.is_empty() {
+            base_dir.as_ref().join("runs").join(run_id)
+        } else {
+            base_dir
+                .as_ref()
+                .join("runs")
+                .join(clean_scope)
+                .join(run_id)
+        };
+        fs::create_dir_all(root.join("raw"))
+            .with_context(|| format!("create run dir {}", root.display()))?;
+        fs::create_dir_all(root.join("output"))
+            .with_context(|| format!("create run output dir {}", root.display()))?;
         Ok(Self { root })
     }
 
-    pub fn root(&self) -> &Path { &self.root }
-    pub fn raw_stdout_path(&self) -> PathBuf { self.root.join("raw/stdout.txt") }
-    pub fn raw_stderr_path(&self) -> PathBuf { self.root.join("raw/stderr.txt") }
-    pub fn manifest_path(&self) -> PathBuf { self.root.join("manifest.json") }
-    pub fn plan_path(&self) -> PathBuf { self.root.join("plan.json") }
-    pub fn processed_txt_path(&self) -> PathBuf { self.root.join("output/processed.txt") }
-    pub fn processed_json_path(&self) -> PathBuf { self.root.join("output/processed.json") }
-    pub fn proof_path(&self) -> PathBuf { self.root.join("proof.txt") }
-    pub fn script_path(&self) -> PathBuf { self.root.join("op.sh") }
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+    pub fn raw_stdout_path(&self) -> PathBuf {
+        self.root.join("raw/stdout.txt")
+    }
+    pub fn raw_stderr_path(&self) -> PathBuf {
+        self.root.join("raw/stderr.txt")
+    }
+    pub fn manifest_path(&self) -> PathBuf {
+        self.root.join("manifest.json")
+    }
+    pub fn plan_path(&self) -> PathBuf {
+        self.root.join("plan.json")
+    }
+    pub fn processed_txt_path(&self) -> PathBuf {
+        self.root.join("output/processed.txt")
+    }
+    pub fn processed_json_path(&self) -> PathBuf {
+        self.root.join("output/processed.json")
+    }
+    pub fn proof_path(&self) -> PathBuf {
+        self.root.join("proof.txt")
+    }
+    pub fn script_path(&self) -> PathBuf {
+        self.root.join("op.sh")
+    }
 
     pub fn artifacts(&self) -> RunArtifacts {
         RunArtifacts {
@@ -78,8 +111,10 @@ impl RunStore {
 fn write_atomic(path: &Path, bytes: &[u8]) -> Result<()> {
     let tmp = path.with_extension("tmp");
     let mut f = fs::File::create(&tmp).with_context(|| format!("create tmp {}", tmp.display()))?;
-    f.write_all(bytes).with_context(|| format!("write tmp {}", tmp.display()))?;
+    f.write_all(bytes)
+        .with_context(|| format!("write tmp {}", tmp.display()))?;
     f.sync_all().ok();
-    fs::rename(&tmp, path).with_context(|| format!("rename {} -> {}", tmp.display(), path.display()))?;
+    fs::rename(&tmp, path)
+        .with_context(|| format!("rename {} -> {}", tmp.display(), path.display()))?;
     Ok(())
 }

@@ -1,9 +1,9 @@
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
+use crate::artifact;
 use crate::error::{E84nError, Result};
 use crate::model::{CapabilityDetail, ExecutionPlan};
-use crate::artifact;
 
 pub fn plan_operation(
     cap: &CapabilityDetail,
@@ -98,18 +98,26 @@ pub fn plan_operation(
     let command_preview = build_preview(&op.binary, &argv);
 
     // Artifact gate: required artifacts must exist before planning.
-    let required_artifacts = if op.requires_artifacts.is_empty() { cap.requires_artifacts.clone() } else { op.requires_artifacts.clone() };
+    let required_artifacts = if op.requires_artifacts.is_empty() {
+        cap.requires_artifacts.clone()
+    } else {
+        op.requires_artifacts.clone()
+    };
     if let Err(msg) = artifact::check_required_artifacts(&required_artifacts) {
         return Err(E84nError::InputValidation(msg));
     }
 
     let timeout_secs = resolve_timeout_secs(cap.timeout, op.timeout, &op.timeout_class);
     let mut script = op.script.clone();
-    for (k, v) in &resolved_inputs { script = script.replace(&format!("{{{}}}", k), v); }
+    for (k, v) in &resolved_inputs {
+        script = script.replace(&format!("{{{}}}", k), v);
+    }
     script = script.replace("{artifacts}", &artifacts_dir);
     script = resolve_wordlist_token(&script)?;
     let mut out_file = op.out_file.clone();
-    for (k, v) in &resolved_inputs { out_file = out_file.replace(&format!("{{{}}}", k), v); }
+    for (k, v) in &resolved_inputs {
+        out_file = out_file.replace(&format!("{{{}}}", k), v);
+    }
     out_file = out_file.replace("{artifacts}", &artifacts_dir);
     out_file = resolve_wordlist_token(&out_file)?;
     Ok(ExecutionPlan {
@@ -121,9 +129,18 @@ pub fn plan_operation(
         argv,
         command_preview,
         timeout_secs,
-        parser: if op.output == "json" { "json".to_string() } else { cap.parser.clone() },
+        parser: if op.output == "json" {
+            "json".to_string()
+        } else {
+            cap.parser.clone()
+        },
         resolved_inputs,
-        runner: if op.runner.is_empty() { "argv".to_string() } else { op.runner.clone() },
+        scope: String::new(),
+        runner: if op.runner.is_empty() {
+            "argv".to_string()
+        } else {
+            op.runner.clone()
+        },
         script,
         out_file,
         post: op.post.clone(),
@@ -133,24 +150,46 @@ pub fn plan_operation(
         timeout_class: op.timeout_class.clone(),
         idempotent: op.idempotent,
         depth: op.depth.clone(),
-        requires_artifacts: if op.requires_artifacts.is_empty() { cap.requires_artifacts.clone() } else { op.requires_artifacts.clone() },
-        provides: if op.provides.is_empty() { cap.provides.clone() } else { op.provides.clone() },
+        requires_artifacts: if op.requires_artifacts.is_empty() {
+            cap.requires_artifacts.clone()
+        } else {
+            op.requires_artifacts.clone()
+        },
+        provides: if op.provides.is_empty() {
+            cap.provides.clone()
+        } else {
+            op.provides.clone()
+        },
         artifact_schema: op.artifact_schema.clone(),
-        noise: if op.noise.is_empty() { cap.noise.clone() } else { op.noise.clone() },
+        noise: if op.noise.is_empty() {
+            cap.noise.clone()
+        } else {
+            op.noise.clone()
+        },
     })
 }
 
 fn resolve_script_token(value: &str) -> String {
     // Normalize phase script paths like "phases/recon/recon.py" to an absolute/existing path.
-    if value.contains('{') { return value.to_string(); }
-    let is_script = value.ends_with(".py") || value.ends_with(".sh") || value.ends_with(".rb") || value.ends_with(".pl");
-    if !is_script { return value.to_string(); }
+    if value.contains('{') {
+        return value.to_string();
+    }
+    let is_script = value.ends_with(".py")
+        || value.ends_with(".sh")
+        || value.ends_with(".rb")
+        || value.ends_with(".pl");
+    if !is_script {
+        return value.to_string();
+    }
 
     let raw = std::path::PathBuf::from(value);
-    if raw.is_absolute() && raw.exists() { return value.to_string(); }
+    if raw.is_absolute() && raw.exists() {
+        return value.to_string();
+    }
 
     let scripts_dir = std::env::var("E84N_SCRIPTS_DIR").unwrap_or_else(|_| "./scripts".to_string());
-    let phases_dir = std::env::var("E84N_PHASES_DIR").unwrap_or_else(|_| "./scripts/phases".to_string());
+    let phases_dir =
+        std::env::var("E84N_PHASES_DIR").unwrap_or_else(|_| "./scripts/phases".to_string());
     let mut candidates: Vec<std::path::PathBuf> = Vec::new();
 
     // as-is relative to common roots
@@ -160,7 +199,11 @@ fn resolve_script_token(value: &str) -> String {
     // map "phases/<...>" under scripts dir or directly under phases dir
     let s = value.trim_start_matches("./");
     if let Some(rest) = s.strip_prefix("phases/") {
-        candidates.push(std::path::PathBuf::from(&scripts_dir).join("phases").join(rest));
+        candidates.push(
+            std::path::PathBuf::from(&scripts_dir)
+                .join("phases")
+                .join(rest),
+        );
         candidates.push(std::path::PathBuf::from(&phases_dir).join(rest));
         candidates.push(std::path::PathBuf::from("/app/scripts/phases").join(rest));
     } else {
@@ -170,7 +213,10 @@ fn resolve_script_token(value: &str) -> String {
 
     for pth in candidates {
         if pth.exists() {
-            return std::fs::canonicalize(&pth).unwrap_or(pth).to_string_lossy().to_string();
+            return std::fs::canonicalize(&pth)
+                .unwrap_or(pth)
+                .to_string_lossy()
+                .to_string();
         }
     }
     value.to_string()
@@ -181,7 +227,8 @@ fn resolve_wordlist_token(value: &str) -> Result<String> {
         return Ok(value.to_string());
     }
     let mut out = value.to_string();
-    let base = std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| "./data/wordlists".to_string());
+    let base =
+        std::env::var("E84N_WORDLISTS_DIR").unwrap_or_else(|_| "./data/wordlists".to_string());
     while let Some(start) = out.find("{wl:") {
         let end = out[start..]
             .find('}')
@@ -206,19 +253,22 @@ fn extract_unresolved(s: &str) -> Option<String> {
     while i < bytes.len() {
         if bytes[i] == b'{' {
             // ignore shell expansions like ${VAR...} (dollar before brace)
-            if i > 0 && bytes[i-1] == b'$' {
+            if i > 0 && bytes[i - 1] == b'$' {
                 i += 1;
                 continue;
             }
             // ignore curl format strings like %{http_code} (percent before brace)
-            if i > 0 && bytes[i-1] == b'%' {
+            if i > 0 && bytes[i - 1] == b'%' {
                 i += 1;
                 continue;
             }
             if let Some(rel) = s[i..].find('}') {
                 let end = i + rel;
-                let token = &s[i+1..end];
-                let is_simple = !token.is_empty() && token.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.' || c == ':');
+                let token = &s[i + 1..end];
+                let is_simple = !token.is_empty()
+                    && token.chars().all(|c| {
+                        c.is_ascii_alphanumeric() || c == '_' || c == '-' || c == '.' || c == ':'
+                    });
                 if is_simple {
                     // common non-input placeholders used in shell scripts/commands; not dispatch inputs
                     if token == "artifacts" || token == "wl" || token == "tmp" {
@@ -260,7 +310,9 @@ fn resolve_input_alias(key: &str, inputs: &BTreeMap<String, String>) -> Option<S
     if inputs.len() == 1 {
         if let Some((_, v)) = inputs.iter().next() {
             let vv = v.trim();
-            if !vv.is_empty() { return Some(vv.to_string()); }
+            if !vv.is_empty() {
+                return Some(vv.to_string());
+            }
         }
     }
     None
@@ -274,13 +326,21 @@ fn build_preview(binary: &str, argv: &[String]) -> String {
 }
 
 fn resolve_timeout_secs(cap_timeout: u64, op_timeout: u64, timeout_class: &str) -> u64 {
-    if op_timeout > 0 { return op_timeout; }
+    if op_timeout > 0 {
+        return op_timeout;
+    }
     match timeout_class.trim().to_lowercase().as_str() {
         "short" => 120,
         "normal" => 900,
         "long" => 7200,
         "crawl" => 1800,
-        _ => if cap_timeout > 0 { cap_timeout } else { 900 },
+        _ => {
+            if cap_timeout > 0 {
+                cap_timeout
+            } else {
+                900
+            }
+        }
     }
 }
 
@@ -291,13 +351,55 @@ mod tests {
 
     fn cap() -> CapabilityDetail {
         CapabilityDetail {
-            id: "recon.test".into(), phase: "recon".into(), label: "TEST".into(),
-            summary: "".into(), risk: "R0".into(), noise: "silent".into(),
-            mitre: vec![], platforms: vec![], privileges: vec![], network: true,
-            parser: "lines".into(), timeout: 60, opsec_safe: true,
-            schema: 2, requires_artifacts: vec![], provides: vec![],
-            inputs: vec![InputSpec { key: "domain".into(), input_type: "domain".into(), required: true, default: "".into(), help: "".into() }],
-            operations: vec![OperationSpec { index: 0, name: "Run".into(), binary: "echo".into(), args: vec!["{domain}".into()], output: "lines".into(), network: true, probe: false, stage: 1, timeout: 0, inputs: vec![], runner: "argv".into(), script: String::new(), out_file: String::new(), post: vec![], post_inputs: vec![], success_regex: String::new(), failure_regex: String::new(), timeout_class: String::new(), idempotent: true, depth: String::new(), requires_artifacts: vec![], provides: vec![], artifact_schema: String::new(), noise: String::new() }],
+            id: "recon.test".into(),
+            phase: "recon".into(),
+            label: "TEST".into(),
+            summary: "".into(),
+            risk: "R0".into(),
+            noise: "silent".into(),
+            mitre: vec![],
+            platforms: vec![],
+            privileges: vec![],
+            network: true,
+            parser: "lines".into(),
+            timeout: 60,
+            opsec_safe: true,
+            schema: 2,
+            requires_artifacts: vec![],
+            provides: vec![],
+            inputs: vec![InputSpec {
+                key: "domain".into(),
+                input_type: "domain".into(),
+                required: true,
+                default: "".into(),
+                help: "".into(),
+            }],
+            operations: vec![OperationSpec {
+                index: 0,
+                name: "Run".into(),
+                binary: "echo".into(),
+                args: vec!["{domain}".into()],
+                output: "lines".into(),
+                network: true,
+                probe: false,
+                stage: 1,
+                timeout: 0,
+                inputs: vec![],
+                runner: "argv".into(),
+                script: String::new(),
+                out_file: String::new(),
+                post: vec![],
+                post_inputs: vec![],
+                success_regex: String::new(),
+                failure_regex: String::new(),
+                timeout_class: String::new(),
+                idempotent: true,
+                depth: String::new(),
+                requires_artifacts: vec![],
+                provides: vec![],
+                artifact_schema: String::new(),
+                noise: String::new(),
+            }],
         }
     }
 
@@ -319,5 +421,3 @@ mod tests {
         assert!(err.to_string().contains("missing required input"));
     }
 }
-
-

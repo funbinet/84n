@@ -1,22 +1,47 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const KNOWN_POST_PROCESSORS: &[&str] = &[
-    "lowercase","strip_scheme","dedupe","drop_wildcard","drop_out_of_scope","keep_status",
-    "tag_provenance","unfurl","jq","merge_json","score","sort_unique","truncate_lines",
-    "extract_cidr","extract_asn","extract_tech","extract_emails","extract_secrets",
-    "extract_ips","extract_hosts","extract_urls",
+    "lowercase",
+    "strip_scheme",
+    "dedupe",
+    "drop_wildcard",
+    "drop_out_of_scope",
+    "keep_status",
+    "tag_provenance",
+    "unfurl",
+    "jq",
+    "merge_json",
+    "score",
+    "sort_unique",
+    "truncate_lines",
+    "extract_cidr",
+    "extract_asn",
+    "extract_tech",
+    "extract_emails",
+    "extract_secrets",
+    "extract_ips",
+    "extract_hosts",
+    "extract_urls",
 ];
 
 pub fn is_known_processor(name: &str) -> bool {
-    KNOWN_POST_PROCESSORS.iter().any(|p| *p == name)
+    KNOWN_POST_PROCESSORS.contains(&name)
 }
 
 pub fn validate_processors(names: &[String]) -> Result<(), String> {
-    for n in names { if !is_known_processor(n) { return Err(format!("unknown post processor: {n}")); } }
+    for n in names {
+        if !is_known_processor(n) {
+            return Err(format!("unknown post processor: {n}"));
+        }
+    }
     Ok(())
 }
 
-pub fn apply_processors(lines: Vec<String>, processors: &[String], ctx: &PostContext) -> Vec<String> {
+pub fn apply_processors(
+    lines: Vec<String>,
+    processors: &[String],
+    ctx: &PostContext,
+) -> Vec<String> {
     let mut out = lines;
     for p in processors {
         out = match p.as_str() {
@@ -105,9 +130,9 @@ pub fn apply_processors(lines: Vec<String>, processors: &[String], ctx: &PostCon
                     let mut out = Vec::new();
                     // ASN pattern: AS12345 or asn:12345
                     for part in l.split_whitespace() {
-                        if part.to_uppercase().starts_with("AS") && part[2..].chars().all(|c| c.is_ascii_digit()) {
-                            out.push(part.to_string());
-                        } else if part.to_lowercase().starts_with("asn:") {
+                        let asn_like = (part.to_uppercase().starts_with("AS") && part.len() > 2 && part[2..].chars().all(|c| c.is_ascii_digit()))
+                            || part.to_lowercase().starts_with("asn:");
+                        if asn_like {
                             out.push(part.to_string());
                         }
                     }
@@ -176,7 +201,9 @@ pub struct PostContext {
 }
 
 fn in_scope(line: &str, scope: &[String]) -> bool {
-    if scope.is_empty() { return true; }
+    if scope.is_empty() {
+        return true;
+    }
     let l = line.to_lowercase();
     scope.iter().any(|s| {
         let s = s.to_lowercase();
@@ -185,7 +212,9 @@ fn in_scope(line: &str, scope: &[String]) -> bool {
 }
 
 fn is_wildcard_hit(line: &str, wildcard_ips: &[String]) -> bool {
-    if wildcard_ips.is_empty() { return false; }
+    if wildcard_ips.is_empty() {
+        return false;
+    }
     wildcard_ips.iter().any(|ip| line.contains(ip))
 }
 
@@ -196,14 +225,24 @@ fn extract_domains(line: &str) -> Vec<String> {
         let t = token.trim_matches(|c: char| "\"'()[]<>,;".contains(c));
         if t.starts_with("http://") || t.starts_with("https://") {
             if let Some(rest) = t.split("//").nth(1) {
-                let host = rest.split('/').next().unwrap_or("").split(':').next().unwrap_or("");
-                if !host.is_empty() { out.push(host.to_lowercase()); }
+                let host = rest
+                    .split('/')
+                    .next()
+                    .unwrap_or("")
+                    .split(':')
+                    .next()
+                    .unwrap_or("");
+                if !host.is_empty() {
+                    out.push(host.to_lowercase());
+                }
             }
         } else if t.contains('.') && !t.contains('/') && !t.contains(':') {
             out.push(t.to_lowercase());
         }
     }
-    if out.is_empty() { out.push(line.to_string()); }
+    if out.is_empty() {
+        out.push(line.to_string());
+    }
     out
 }
 
@@ -213,51 +252,130 @@ mod tests {
 
     #[test]
     fn processors_basic() {
-        let ctx = PostContext { source: "subfinder".into(), depth: "passive".into(), ts: "2026-01-01T00:00:00Z".into(), scope: vec!["example.com".into()], wildcard_ips: vec!["1.2.3.4".into()], truncate_lines: Some(10) };
-        let lines = vec!["HTTPS://WWW.Example.com/".into(), "https://www.example.com/".into(), "out.other.com".into()];
-        let out = apply_processors(lines, &["lowercase".into(),"strip_scheme".into(),"sort_unique".into(),"drop_out_of_scope".into()], &ctx);
+        let ctx = PostContext {
+            source: "subfinder".into(),
+            depth: "passive".into(),
+            ts: "2026-01-01T00:00:00Z".into(),
+            scope: vec!["example.com".into()],
+            wildcard_ips: vec!["1.2.3.4".into()],
+            truncate_lines: Some(10),
+        };
+        let lines = vec![
+            "HTTPS://WWW.Example.com/".into(),
+            "https://www.example.com/".into(),
+            "out.other.com".into(),
+        ];
+        let out = apply_processors(
+            lines,
+            &[
+                "lowercase".into(),
+                "strip_scheme".into(),
+                "sort_unique".into(),
+                "drop_out_of_scope".into(),
+            ],
+            &ctx,
+        );
         assert_eq!(out, vec!["www.example.com"]);
     }
 
     #[test]
     fn tag_provenance_adds_fields() {
-        let ctx = PostContext { source: "crt.sh".into(), depth: "passive".into(), ts: "t".into(), ..Default::default() };
-        let out = apply_processors(vec!["a.example.com".into()], &["tag_provenance".into()], &ctx);
+        let ctx = PostContext {
+            source: "crt.sh".into(),
+            depth: "passive".into(),
+            ts: "t".into(),
+            ..Default::default()
+        };
+        let out = apply_processors(
+            vec!["a.example.com".into()],
+            &["tag_provenance".into()],
+            &ctx,
+        );
         assert!(out[0].contains("source=crt.sh"));
         assert!(out[0].contains("depth=passive"));
     }
 
     #[test]
     fn drop_wildcard_and_scope() {
-        let ctx = PostContext { source: "dnsx".into(), depth: "confirm".into(), ts: "t".into(), scope: vec!["example.com".into()], wildcard_ips: vec!["1.2.3.4".into()], truncate_lines: None };
-        let lines = vec!["a.example.com 1.2.3.4".into(), "b.example.com 5.6.7.8".into(), "evil.other.com 5.6.7.8".into()];
-        let out = apply_processors(lines, &["drop_wildcard".into(),"drop_out_of_scope".into(),"sort_unique".into()], &ctx);
+        let ctx = PostContext {
+            source: "dnsx".into(),
+            depth: "confirm".into(),
+            ts: "t".into(),
+            scope: vec!["example.com".into()],
+            wildcard_ips: vec!["1.2.3.4".into()],
+            truncate_lines: None,
+        };
+        let lines = vec![
+            "a.example.com 1.2.3.4".into(),
+            "b.example.com 5.6.7.8".into(),
+            "evil.other.com 5.6.7.8".into(),
+        ];
+        let out = apply_processors(
+            lines,
+            &[
+                "drop_wildcard".into(),
+                "drop_out_of_scope".into(),
+                "sort_unique".into(),
+            ],
+            &ctx,
+        );
         assert_eq!(out, vec!["b.example.com 5.6.7.8"]);
     }
 
     #[test]
     fn unfurl_extracts_hosts() {
         let ctx = PostContext::default();
-        let out = apply_processors(vec!["https://api.example.com/v1?q=1".into()], &["unfurl".into(),"sort_unique".into()], &ctx);
+        let out = apply_processors(
+            vec!["https://api.example.com/v1?q=1".into()],
+            &["unfurl".into(), "sort_unique".into()],
+            &ctx,
+        );
         assert_eq!(out, vec!["api.example.com".to_string()]);
     }
 
     #[test]
     fn fixture_processors_golden() {
-        let base = std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/recon");
-        if !base.exists() { return; }
+        let base =
+            std::path::PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures/recon");
+        if !base.exists() {
+            return;
+        }
         let cases: Vec<(&str, Vec<&str>, PostContext)> = vec![
             ("lowercase", vec!["lowercase"], PostContext::default()),
             ("sort_unique", vec!["sort_unique"], PostContext::default()),
-            ("drop_out_of_scope", vec!["drop_out_of_scope"], PostContext { scope: vec!["example.com".into()], ..Default::default() }),
-            ("tag_provenance", vec!["tag_provenance"], PostContext { source:"subfinder".into(), depth:"passive".into(), ts:"2026-01-01T00:00:00Z".into(), ..Default::default() }),
-            ("unfurl", vec!["unfurl","sort_unique"], PostContext::default()),
+            (
+                "drop_out_of_scope",
+                vec!["drop_out_of_scope"],
+                PostContext {
+                    scope: vec!["example.com".into()],
+                    ..Default::default()
+                },
+            ),
+            (
+                "tag_provenance",
+                vec!["tag_provenance"],
+                PostContext {
+                    source: "subfinder".into(),
+                    depth: "passive".into(),
+                    ts: "2026-01-01T00:00:00Z".into(),
+                    ..Default::default()
+                },
+            ),
+            (
+                "unfurl",
+                vec!["unfurl", "sort_unique"],
+                PostContext::default(),
+            ),
         ];
         for (name, procs, ctx) in cases {
             let inp = std::fs::read_to_string(base.join(format!("{}.input", name))).unwrap();
             let exp = std::fs::read_to_string(base.join(format!("{}.expected", name))).unwrap();
             let lines: Vec<String> = inp.lines().map(|l| l.to_string()).collect();
-            let got = apply_processors(lines, &procs.iter().map(|s| s.to_string()).collect::<Vec<_>>(), &ctx);
+            let got = apply_processors(
+                lines,
+                &procs.iter().map(|s| s.to_string()).collect::<Vec<_>>(),
+                &ctx,
+            );
             let got_s = got.join("\n");
             assert_eq!(got_s, exp.trim_end(), "fixture {}", name);
         }

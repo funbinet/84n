@@ -10,7 +10,6 @@ members = [
 version = "2.0.0"
 edition = "2021"
 license = "MIT"
-authors = ["84N Contributors"]
 
 [workspace.dependencies]
 anyhow = "1"
@@ -24,6 +23,11 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 tower-http = { version = "0.6", features = ["cors", "fs", "trace"] }
 uuid = { version = "1", features = ["v4", "serde"] }
 thiserror = "2"
-sqlx = { version = "0.8", features = ["runtime-tokio", "sqlite", "migrate"] }
 rusqlite = { version = "0.32", features = ["bundled"] }
 chrono = { version = "0.4", features = ["serde"] }
+argon2 = "0.5.3"
+base64 = "0.22.1"
+chacha20poly1305 = "0.10.1"
+hex = "0.4.3"
+hmac = "0.12.1"
+sha2 = "0.10.8"
