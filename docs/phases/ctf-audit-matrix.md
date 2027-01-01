@@ -5,7 +5,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 - Capabilities: 15
 - Actions: 307
 
-## ctf.web-app-security — WEB APP SECURITY
+## ctf.web-app-security - WEB APP SECURITY
 
 - Summary: Challenge web targets: content discovery, parameter fuzzing, injection probes and flag extraction
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -40,7 +40,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 26 | Discovered Url Extract | `grep` | 60 | lines | pending |  |
 | 27 | Backup Path Sweep | `grep` | 60 | lines | pending |  |
 
-## ctf.network-recon-service — NETWORK RECON
+## ctf.network-recon-service - NETWORK RECON
 
 - Summary: Challenge network targets: port discovery, service identification and protocol probing
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -72,7 +72,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 23 | Open Service Extract | `grep` | 30 | lines | pending |  |
 | 24 | Version Banner Extract | `grep` | 30 | lines | pending |  |
 
-## ctf.active-directory — ACTIVE DIRECTORY
+## ctf.active-directory - ACTIVE DIRECTORY
 
 - Summary: Challenge directory targets: anonymous enumeration, kerberos abuse and credential extraction
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -101,7 +101,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 20 | Wmic Command Check | `wmiexec.py` | 60 | lines | pending |  |
 | 21 | Credential artefact Sweep | `grep` | 60 | lines | pending |  |
 
-## ctf.mobile-app-security — MOBILE APP SECURITY
+## ctf.mobile-app-security - MOBILE APP SECURITY
 
 - Summary: Challenge mobile packages: static analysis, manifest disassembly and embedded flag hunting
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -132,7 +132,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 22 | Extracted Tree Listing | `ls` | 15 | lines | pending |  |
 | 23 | Embedded Secret Sweep | `grep` | 60 | lines | pending |  |
 
-## ctf.cloud-security — CLOUD SECURITY
+## ctf.cloud-security - CLOUD SECURITY
 
 - Summary: Challenge cloud environments: cli enumeration, posture scans and exposed-secret hunting
 - Risk: R1 | Default timeout: 900s | Default parser: json
@@ -159,7 +159,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 18 | Node Probe | `kubeletctl` | 60 | lines | pending |  |
 | 19 | Cloud Secret Sweep | `grep` | 60 | lines | pending |  |
 
-## ctf.reverse-engineering — REVERSE ENGINEERING
+## ctf.reverse-engineering - REVERSE ENGINEERING
 
 - Summary: Challenge binaries: structure inspection, disassembly and embedded-string analysis
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -191,7 +191,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 23 | Metadata Sweep | `exiftool` | 60 | lines | pending |  |
 | 24 | Interesting String Mine | `grep` | 60 | lines | pending |  |
 
-## ctf.binary-exploitation — BINARY EXPLOITATION
+## ctf.binary-exploitation - BINARY EXPLOITATION
 
 - Summary: Challenge pwn targets: protection checks, gadget harvesting, offset discovery and exploit crafting
 - Risk: R4 | Default timeout: 900s | Default parser: lines
@@ -219,7 +219,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 19 | Interpreter Print | `patchelf` | 15 | lines | pending |  |
 | 20 | Local Service Mirror | `socat` | 60 | lines | pending |  |
 
-## ctf.network-forensics — NETWORK FORENSICS
+## ctf.network-forensics - NETWORK FORENSICS
 
 - Summary: Challenge packet captures: protocol dissection, stream reassembly and credential recovery
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -245,7 +245,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 17 | Carved Secret Sweep | `grep` | 60 | lines | pending |  |
 | 18 | Carved Object Listing | `ls` | 15 | lines | pending |  |
 
-## ctf.digital-forensics — DIGITAL FORENSICS
+## ctf.digital-forensics - DIGITAL FORENSICS
 
 - Summary: Challenge disk and memory images: volume carving, file recovery, registry and artifact analysis
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -281,7 +281,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 27 | Evidence Checksum | `md5sum` | 30 | lines | pending |  |
 | 28 | Carved Flag Sweep | `grep` | 120 | lines | pending |  |
 
-## ctf.cryptography — CRYPTO CHALLENGES
+## ctf.cryptography - CRYPTO CHALLENGES
 
 - Summary: Challenge crypto material: encoding layers, hash cracking, cipher analysis and token decoding
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -307,7 +307,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 17 | String Sweep | `strings` | 60 | lines | pending |  |
 | 18 | Key Material Sweep | `grep` | 30 | lines | pending |  |
 
-## ctf.steganography — STEGO ANALYSIS
+## ctf.steganography - STEGO ANALYSIS
 
 - Summary: Challenge media files: steganography extraction, metadata sweep and embedded payload carving
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -333,7 +333,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 17 | Hex Head | `xxd` | 30 | lines | pending |  |
 | 18 | Carved Evidence Listing | `ls` | 15 | lines | pending |  |
 
-## ctf.privilege-escalation — PRIVILEGE ESCALATION
+## ctf.privilege-escalation - PRIVILEGE ESCALATION
 
 - Summary: Challenge host footholds: suid hunting, capability audit, cron and permission misconfiguration analysis
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -359,7 +359,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 17 | Key Inspect | `openssl` | 60 | lines | pending |  |
 | 18 | Acl Audit | `getfacl` | 30 | lines | pending |  |
 
-## ctf.wireless-iot — WIRELESS IOT
+## ctf.wireless-iot - WIRELESS IOT
 
 - Summary: Challenge wireless targets: capture analysis, handshake cracking and bluetooth enumeration
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -386,7 +386,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 18 | Packet Summary | `tcpdump` | 120 | lines | pending |  |
 | 19 | Capture Summary | `capinfos` | 30 | lines | pending |  |
 
-## ctf.scripting-misc — SCRIPTING MISC
+## ctf.scripting-misc - SCRIPTING MISC
 
 - Summary: Challenge odds and ends: encoding ladders, archive layers, sql archaeology and file identification
 - Risk: R1 | Default timeout: 900s | Default parser: lines
@@ -420,7 +420,7 @@ Scope: CTF phase only. No capability/action removals. This matrix is the baselin
 | 25 | Capture Dissect | `tshark` | 60 | lines | pending |  |
 | 26 | Extracted Flag Sweep | `grep` | 30 | lines | pending |  |
 
-## ctf.flag-scanning — FLAG SCANNING
+## ctf.flag-scanning - FLAG SCANNING
 
 - Summary: Hunt the flag across finished runs: sweep recorded raw evidence for the flag value, its bare prefix, and any flag-shaped string
 - Risk: R1 | Default timeout: 900s | Default parser: lines

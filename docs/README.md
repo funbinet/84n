@@ -7,6 +7,9 @@
 4. [`84n-reengineering-reading-report.md`](84n-reengineering-reading-report.md)
 5. [`84n-reengineering-design.md`](84n-reengineering-design.md)
 6. Active release plan: [`releases/v2.0.0-plan.md`](releases/v2.0.0-plan.md)
+7. Active phase ledger: [`../changelog/v2.0.0.md`](../changelog/v2.0.0.md)
+8. Testing standard: [`END-TO-END-TESTING.md`](END-TO-END-TESTING.md)
+9. Script rewrite contract: [`PHASE-SCRIPTS-REENGINEERING.md`](PHASE-SCRIPTS-REENGINEERING.md)
 
 ## Baseline (v1.5.0)
 - Runnable local console: Rust/Axum + Vite/React + SQLite + 11 phase scripts.
@@ -14,9 +17,9 @@
 - Legacy docs retained as evidence: `84n-plan.md`, `1-5-0-state.md`, `1-5-0-implementation-plan.md`, `phase-1-recon-current-state.md`, `phases/*`.
 
 ## Re-engineering releases
-- `releases/v2.0.0-plan.md` — foundation (graph/orchestrator/auth/egress/containers/CI)
-- `releases/v3.0.0-plan.md` — platform (AI operator/console/workers/k8s/observability)
-- `releases/v3.5.0-plan.md` — lethal (C2/post-exploitation/approvals/kill-switch)
+- `releases/v2.0.0-plan.md` - foundation (graph/orchestrator/auth/egress/containers/CI)
+- `releases/v3.0.0-plan.md` - platform (AI operator/console/workers/k8s/observability)
+- `releases/v3.5.0-plan.md` - lethal (C2/post-exploitation/approvals/kill-switch)
 
 ## Tickets / ADRs
 - Tickets: `docs/tickets/V*.yaml` (machine-readable)

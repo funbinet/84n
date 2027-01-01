@@ -978,7 +978,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `target` (url, required) — Target URL
+- `target` (url, required) - Target URL
 
 **Expected output / how to interpret**
 
@@ -1827,7 +1827,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `target` (target, required) — Target host/IP
+- `target` (target, required) - Target host/IP
 
 **Expected output / how to interpret**
 
@@ -2578,7 +2578,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `target` (target, required) — Domain controller / target host
+- `target` (target, required) - Domain controller / target host
 
 **Expected output / how to interpret**
 
@@ -3391,7 +3391,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `apk_file` (file, required) — APK file to triage
+- `apk_file` (file, required) - APK file to triage
 
 **Expected output / how to interpret**
 
@@ -4921,7 +4921,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `challenge_file` (file, required) — Binary/challenge file to triage
+- `challenge_file` (file, required) - Binary/challenge file to triage
 
 **Expected output / how to interpret**
 
@@ -5637,7 +5637,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `challenge_file` (file, required) — Binary/challenge file to triage
+- `challenge_file` (file, required) - Binary/challenge file to triage
 
 **Expected output / how to interpret**
 
@@ -6285,7 +6285,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `pcap_file` (file, required) — PCAP/PCAPNG file
+- `pcap_file` (file, required) - PCAP/PCAPNG file
 
 **Expected output / how to interpret**
 
@@ -7263,7 +7263,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `media_file` (file, required) — Media file to triage
+- `media_file` (file, required) - Media file to triage
 
 **Expected output / how to interpret**
 
@@ -7296,7 +7296,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `evidence_file` (file, required) — Evidence file to triage
+- `evidence_file` (file, required) - Evidence file to triage
 
 **Expected output / how to interpret**
 
@@ -7946,7 +7946,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `challenge_file` (file, required) — Challenge/token file to triage
+- `challenge_file` (file, required) - Challenge/token file to triage
 
 **Expected output / how to interpret**
 
@@ -9895,8 +9895,8 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `capture_file` (file, optional) — Optional capture file
-- `interface` (interface, optional, default=`wlan0`) — Wireless interface
+- `capture_file` (file, optional) - Optional capture file
+- `interface` (interface, optional, default=`wlan0`) - Wireless interface
 
 **Expected output / how to interpret**
 
@@ -10810,7 +10810,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `challenge_file` (file, required) — File to triage
+- `challenge_file` (file, required) - File to triage
 
 **Expected output / how to interpret**
 
@@ -10998,7 +10998,7 @@ Runs a multi-step CTF triage workflow using `python3`. It executes ordered check
 
 **Inputs/defaults**
 
-- `scan_dir` (path, required) — Directory or file to scan
+- `scan_dir` (path, required) - Directory or file to scan
 - `flag_format` (ctf_flag_format, optional)
 
 **Expected output / how to interpret**

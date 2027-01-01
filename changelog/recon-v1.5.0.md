@@ -40,4 +40,4 @@ Introduces schema 3 execution foundations for recon: script runner, artifact gat
 - [x] Real catalog contract test + post-processor fixtures/golden tests + script-runner integration test pass.
 - [x] Catalog/schema/duplicate checks and structural smoke pass.
 - [x] Local lab smoke harness passes (wildcard/DNS scope fixtures, soft-404/empty_reason case, CDN/origin-style JSON fixtures, dangling-CNAME-style artifact flow) via `scripts/smoke-recon-lab.sh`.
-- [ ] Full external live-tool lab matrix (real DNS wildcard + soft-404 + CDN front + dangling CNAME on network) — requires dedicated environment/targets not available in this workspace.
+- [ ] Full external live-tool lab matrix (real DNS wildcard + soft-404 + CDN front + dangling CNAME on network) - requires dedicated environment/targets not available in this workspace.
