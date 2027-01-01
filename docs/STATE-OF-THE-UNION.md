@@ -26,3 +26,13 @@ Last updated: 2026-12-31 (session: bootstrap-reengineering-docs)
 2. Take `docs/tickets/V2-T001.yaml` (schema/migrations) on a `release/v2.0.0` branch; do not touch phase scripts.
 3. Run `cargo test --manifest-path engine/Cargo.toml` and record result before editing code; fix only ticket-scoped failures.
 4. Keep v1.5.0 runnable: any new v2 behavior lands behind compatibility paths/flags until v2 acceptance passes.
+
+## Session 2026-01-01 (v2.0.0 implementation started)
+- Documentation pass added `changelog/v2.0.0.md`, `docs/END-TO-END-TESTING.md`,
+  `docs/PHASE-SCRIPTS-REENGINEERING.md`, and
+  `docs/adr/0001-v2-runtime-storage-sqlite-with-postgres-ddl.md`.
+- Em dashes removed from the docs created in the V2-T000 pass.
+- Part A docs committed; Parts B (engine/storage/API) and C (UI/deploy/CI/E2E)
+  are in progress.
+- Baseline gate result before editing: `cargo test --manifest-path engine/Cargo.toml`
+  failed in `e84n-storage` test initializer due to missing `RunResult` fields.

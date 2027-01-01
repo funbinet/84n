@@ -15,9 +15,9 @@ This folder contains professional, action-by-action blueprints for each 84N phas
 - Output processing/harvest rules are global (parser/normalizer behavior), but each phase blueprint must explain what outputs to expect for its actions.
 
 ## Files
-- `ctf.md` — CTF phase blueprint (pilot, action-by-action).
-- `ctf-audit-matrix.md` — generated baseline inventory/matrix for CTF hardening.
-- `<phase>.md` — future phase blueprints (same structure).
+- `ctf.md` - CTF phase blueprint (pilot, action-by-action).
+- `ctf-audit-matrix.md` - generated baseline inventory/matrix for CTF hardening.
+- `<phase>.md` - future phase blueprints (same structure).
 
 ## Required Structure Per Phase Blueprint
 1. Overview / scope / workflow
