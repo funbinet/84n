@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
 import "@xterm/xterm/css/xterm.css";
+import { wsUrl } from "../lib/api";
 
-type Props = { open: boolean; onClose: () => void };
+type Props = { open: boolean; enabled?: boolean; onClose: () => void };
 
-export function TerminalPopup({ open, onClose }: Props) {
+export function TerminalPopup({ open, enabled = true, onClose }: Props) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const termRef = useRef<Terminal | null>(null);
   const fitRef = useRef<FitAddon | null>(null);
@@ -18,8 +19,7 @@ export function TerminalPopup({ open, onClose }: Props) {
     if (!term) return;
     try { wsRef.current?.close(); } catch {}
     setStatus("connecting");
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}/api/v1/ws/terminal`);
+    const ws = new WebSocket(wsUrl("/api/v1/ws/terminal"));
     wsRef.current = ws;
 
     ws.onopen = () => {
@@ -40,6 +40,7 @@ export function TerminalPopup({ open, onClose }: Props) {
 
   useEffect(() => {
     if (openedRef.current) return;
+    if (!enabled) return;
     if (!hostRef.current) return;
     openedRef.current = true;
 
@@ -119,7 +120,7 @@ export function TerminalPopup({ open, onClose }: Props) {
           </div>
         </div>
         <div className="terminal-modal-body">
-          <div ref={hostRef} className="terminal-host" />
+          {enabled ? <div ref={hostRef} className="terminal-host" /> : <div className="terminal-disabled">TERMINAL IS OWNER-ONLY AND DISABLED BY DEFAULT.</div>}
         </div>
       </div>
     </div>

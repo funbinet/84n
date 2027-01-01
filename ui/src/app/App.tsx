@@ -10,6 +10,8 @@ import { Jobs } from "../screens/Jobs";
 import { RunDetail } from "../screens/RunDetail";
 import { GearIcon, SearchIcon, DashboardIcon, ReportsIcon, ProvidersIcon, JobsIcon, CollapseIcon, ExpandIcon, ChevronDown, ChevronRight, XIcon, ReconIcon, SurfaceIcon, VulnIcon, ExploitIcon, PayloadIcon, EscalationIcon, CredsIcon, LateralIcon, PersistenceIcon, WirelessIcon, CtfIcon, CapabilityIcon, iconForCapability, EyeIcon } from "../components/Icons";
 import { TerminalPopup } from "../components/TerminalPopup";
+import { Login } from "../screens/Login";
+import { Dossier } from "../screens/Dossier";
 
 function TerminalIcon({ size = 18 }: { size?: number }) {
   return (
@@ -20,7 +22,7 @@ function TerminalIcon({ size = 18 }: { size?: number }) {
   );
 }
 
-type Screen = "dashboard" | "capability" | "reports" | "payloads" | "providers" | "jobs" | "run";
+type Screen = "dashboard" | "capability" | "reports" | "payloads" | "providers" | "jobs" | "run" | "dossier";
 type RunOrigin = { type: "jobs" } | { type: "capability"; capabilityId: string } | null;
 type FontChoice = "jetbrains" | "iosevka" | "cascadia";
 
@@ -36,13 +38,27 @@ function loadUiState() {
 }
 
 export function App() {
+  const [authUser, setAuthUser] = useState<any>(null);
+  const [authChecking, setAuthChecking] = useState(true);
+  const [dossierFlag, setDossierFlag] = useState<boolean>(() => {
+    const envFlag = (import.meta as any).env?.VITE_V2_DOSSIER_UI === "true";
+    return envFlag || localStorage.getItem("84n.dossier") === "1";
+  });
+  useEffect(() => {
+    const onUnauth = () => { api.logout().catch(() => {}); setAuthUser(null); };
+    window.addEventListener("84n:unauthorized", onUnauth);
+    if (api.hasToken()) {
+      api.me().then((u) => setAuthUser(u)).catch(() => setAuthUser(null)).finally(() => setAuthChecking(false));
+    } else setAuthChecking(false);
+    return () => window.removeEventListener("84n:unauthorized", onUnauth);
+  }, []);
   const init = loadUiState();
   const [theme, setTheme] = useState<"dark" | "light">(() => (localStorage.getItem("84n-theme") === "light" ? "light" : "dark"));
   const [font, setFont] = useState<FontChoice>(() => {
     const v = localStorage.getItem("84n-font") as FontChoice;
     return (["jetbrains","iosevka","cascadia"] as string[]).includes(v) ? v : "jetbrains";
   });
-  const [screen, setScreen] = useState<Screen>(() => (["dashboard","capability","reports","payloads","providers","jobs","run"].includes(init.screen) ? init.screen : "dashboard"));
+  const [screen, setScreen] = useState<Screen>(() => (["dashboard","capability","reports","payloads","providers","jobs","run","dossier"].includes(init.screen) ? init.screen : "dashboard"));
   const [phases, setPhases] = useState<PhaseSummary[]>([]);
   const [caps, setCaps] = useState<CapabilitySummary[]>([]);
   const [providers, setProviders] = useState<any[]>([]);
@@ -137,6 +153,9 @@ export function App() {
     try { await api.patchSettings({ [key]: value }); } catch {}
   }
 
+  if (authChecking) return <div className="login-wrap"><div className="panel login-panel">CHECKING SESSION...</div></div>;
+  if (!authUser) return <Login onLogin={(u) => { setAuthUser(u); }} />;
+
   return (
     <div className={`app ${collapsed ? "sidebar-collapsed" : ""}`}>
       <header className="header">
@@ -157,14 +176,26 @@ export function App() {
         </div>
 
         <div className="header-actions" ref={gearRef}>
-          <button className={`icon-btn ${terminalOpen ? "active" : ""}`} onClick={() => setTerminalOpen((v) => !v)} aria-label="TERMINAL" title="TERMINAL">
-            <TerminalIcon size={18} />
-          </button>
+          {authUser?.role === "owner" && (
+            <button className={`icon-btn ${terminalOpen ? "active" : ""}`} onClick={() => setTerminalOpen((v) => !v)} aria-label="TERMINAL" title="TERMINAL">
+              <TerminalIcon size={18} />
+            </button>
+          )}
           <button className={`icon-btn ${gearOpen ? "active" : ""}`} onClick={() => setGearOpen((v) => !v)} aria-label="SETTINGS" title="SETTINGS">
             <GearIcon size={18} />
           </button>
           {gearOpen && (
             <div className="dropdown">
+              <div className="drop-section">SESSION</div>
+              <div className="drop-row"><span>{String(authUser?.email || "").toUpperCase()} / {String(authUser?.role || "").toUpperCase()}</span></div>
+              <div className="drop-row">
+                <span>DOSSIER UI</span>
+                <button className="toggle-btn" onClick={() => { const v = !dossierFlag; setDossierFlag(v); localStorage.setItem("84n.dossier", v ? "1" : "0"); }}>{dossierFlag ? "ON" : "OFF"}</button>
+              </div>
+              <div className="drop-row">
+                <span>LOGOUT</span>
+                <button className="toggle-btn" onClick={async () => { await api.logout(); setAuthUser(null); setScreen("dashboard"); }}>SIGN OUT</button>
+              </div>
               <div className="drop-section">APPEARANCE</div>
               <div className="drop-row">
                 <span>THEME</span>
@@ -238,7 +269,7 @@ export function App() {
         </div>
       )}
 
-      <TerminalPopup open={terminalOpen} onClose={() => setTerminalOpen(false)} />
+      <TerminalPopup open={terminalOpen} enabled={authUser?.role === "owner"} onClose={() => setTerminalOpen(false)} />
 
       <div className="shell">
         {!collapsed && <div className="sidebar-overlay" onClick={() => setCollapsed(true)} />}
@@ -247,6 +278,11 @@ export function App() {
             <button className={`side-item ${screen === "dashboard" ? "active" : ""}`} onClick={() => { setScreen("dashboard"); setCollapsed(true); }} title="DASHBOARD">
               <DashboardIcon size={18} /><span className="side-label">DASHBOARD</span>
             </button>
+            {dossierFlag && (
+              <button className={`side-item ${screen === "dossier" ? "active" : ""}`} onClick={() => { setScreen("dossier"); setCollapsed(true); }} title="DOSSIER">
+                <CapabilityIcon size={18} /><span className="side-label">DOSSIER</span>
+              </button>
+            )}
           </div>
 
           <div className="side-mid">
@@ -289,6 +325,7 @@ export function App() {
             </div>
           )}
           {screen === "capability" && !selectedCap && <div className="panel"><p className="muted">SELECT A CAPABILITY FROM THE SIDEBAR.</p></div>}
+          {screen === "dossier" && <Dossier />}
           {screen === "reports" && <Reports />}
           {screen === "payloads" && <Payloads />}
           {screen === "providers" && <Providers />}

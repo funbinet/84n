@@ -10,6 +10,15 @@ pub fn plan_operation(
     operation_index: usize,
     inputs: &BTreeMap<String, String>,
 ) -> Result<ExecutionPlan> {
+    plan_operation_with_scope(cap, operation_index, inputs, "")
+}
+
+pub fn plan_operation_with_scope(
+    cap: &CapabilityDetail,
+    operation_index: usize,
+    inputs: &BTreeMap<String, String>,
+    scope: &str,
+) -> Result<ExecutionPlan> {
     let op = cap
         .operations
         .iter()
@@ -73,9 +82,9 @@ pub fn plan_operation(
     // Symmetric fill: if target exists, also expose it under common missing alias keys
     // only when those keys are referenced later? No - cheap and safe to leave as-is.
 
-    let artifacts_dir = std::env::var("E84N_DATA_DIR")
-        .map(|d| format!("{}/artifacts", d))
-        .unwrap_or_else(|_| "./data/artifacts".to_string());
+    let artifacts_dir = artifact::artifacts_root_for_scope(scope)
+        .to_string_lossy()
+        .to_string();
 
     let mut argv = Vec::with_capacity(op.args.len());
     for arg in &op.args {
@@ -103,7 +112,7 @@ pub fn plan_operation(
     } else {
         op.requires_artifacts.clone()
     };
-    if let Err(msg) = artifact::check_required_artifacts(&required_artifacts) {
+    if let Err(msg) = artifact::check_required_artifacts_scoped(&required_artifacts, scope) {
         return Err(E84nError::InputValidation(msg));
     }
 
@@ -135,7 +144,7 @@ pub fn plan_operation(
             cap.parser.clone()
         },
         resolved_inputs,
-        scope: String::new(),
+        scope: scope.to_string(),
         runner: if op.runner.is_empty() {
             "argv".to_string()
         } else {

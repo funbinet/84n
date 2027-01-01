@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../lib/api";
+import { api, wsUrl } from "../lib/api";
 import type { CapabilityDetail, InputSpec, OperationSpec, RunEvent, RunResult } from "../lib/types";
 import { PlayIcon, CopyIcon, RefreshIcon, ResumeIcon, StopIcon, CopySmallIcon } from "../components/Icons";
 
@@ -262,8 +262,7 @@ export function CapabilityWorkspace({ capabilityId, onOpenRun }: Props) {
   function subscribe(id: string, restoring: boolean, opIdx = opIndex) {
     wsRef.current?.close();
     if (!restoring) setOpStates((prev)=>({ ...prev, [opIdx]: { ...(prev[opIdx]||emptyOp()), providerStatus: {} } }));
-    const proto = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${proto}://${location.host}/api/v1/ws/runs/${encodeURIComponent(id)}`);
+    const ws = new WebSocket(wsUrl(`/api/v1/ws/runs/${encodeURIComponent(id)}`));
     wsRef.current = ws;
     const patchOp = (patch: Partial<OpState> | ((prev: OpState)=>Partial<OpState>)) => {
       setOpStates((prev)=>{ const base = prev[opIdx] || emptyOp(); const p = typeof patch==='function'?patch(base):patch; return { ...prev, [opIdx]: { ...base, ...p } }; });

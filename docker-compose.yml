@@ -1,0 +1,85 @@
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: 84n-api:2.0.0
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+    user: "10001:10001"
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      E84N_BIND: 0.0.0.0:8411
+      E84N_DATA_DIR: /app/data
+      E84N_DB_PATH: /app/data/db/84n.db
+      E84N_BOOTSTRAP_EMAIL: ${E84N_BOOTSTRAP_EMAIL:?set E84N_BOOTSTRAP_EMAIL}
+      E84N_BOOTSTRAP_PASSWORD: ${E84N_BOOTSTRAP_PASSWORD:?set E84N_BOOTSTRAP_PASSWORD}
+      E84N_JWT_SECRET: ${E84N_JWT_SECRET:?set E84N_JWT_SECRET}
+      E84N_MASTER_KEY: ${E84N_MASTER_KEY:?set E84N_MASTER_KEY}
+      E84N_EGRESS_ALLOW_DIRECT: "false"
+      TERMINAL_ENABLED: "false"
+      E84N_LOG_LEVEL: info
+    volumes:
+      - 84n-data:/app/data
+    expose:
+      - "8411"
+    networks:
+      - 84n-net
+
+  proxy:
+    image: caddy:2.8.4-alpine
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp
+      - /data
+      - /config
+    cap_drop:
+      - ALL
+    cap_add:
+      - NET_BIND_SERVICE
+    security_opt:
+      - no-new-privileges:true
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      E84N_DOMAIN: ${E84N_DOMAIN:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    networks:
+      - 84n-net
+
+  postgres:
+    image: postgres:16.4-alpine
+    profiles: ["postgres"]
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-84n}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD for postgres profile}
+      POSTGRES_DB: ${POSTGRES_DB:-84n}
+    volumes:
+      - 84n-postgres:/var/lib/postgresql/data
+      - ./engine/crates/e84n-storage/migrations_pg/0001_init_v2_core.sql:/docker-entrypoint-initdb.d/0001_init_v2_core.sql:ro
+    networks:
+      - 84n-net
+
+volumes:
+  84n-data:
+  caddy-data:
+  caddy-config:
+  84n-postgres:
+
+networks:
+  84n-net:
+    driver: bridge

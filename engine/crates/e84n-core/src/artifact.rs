@@ -31,12 +31,14 @@ pub fn resolve_artifact_path(name: &str) -> PathBuf {
     root.join(n)
 }
 
-fn candidate_artifact_paths(name: &str) -> Vec<PathBuf> {
+fn candidate_artifact_paths_scoped(name: &str, scope: &str) -> Vec<PathBuf> {
     let n = name.strip_prefix("artifact:").unwrap_or(name);
     let root = artifacts_root();
+    let scoped_root = artifacts_root_for_scope(scope);
     let data = std::env::var("E84N_DATA_DIR").unwrap_or_else(|_| "./data".to_string());
     let data_root = PathBuf::from(&data);
     let mut cands = vec![
+        scoped_root.join(n),
         root.join(n),
         data_root.join(n),
         data_root.join("artifacts").join(n),
@@ -129,9 +131,16 @@ fn try_materialize_live_contract() -> Option<PathBuf> {
 }
 
 pub fn check_required_artifacts(names: &[String]) -> Result<Vec<ArtifactRef>, String> {
+    check_required_artifacts_scoped(names, "")
+}
+
+pub fn check_required_artifacts_scoped(
+    names: &[String],
+    scope: &str,
+) -> Result<Vec<ArtifactRef>, String> {
     let mut out = Vec::new();
     for n in names {
-        let cands = candidate_artifact_paths(n);
+        let cands = candidate_artifact_paths_scoped(n, scope);
         let mut found: Option<PathBuf> = None;
         for p in &cands {
             let exists = p.exists() && std::fs::metadata(p).map(|m| m.is_file()).unwrap_or(false);

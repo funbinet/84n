@@ -74,6 +74,8 @@ pub fn router() -> Router<AppState> {
     Router::new()
         .route("/api/v2/auth/logout", post(logout))
         .route("/api/v2/me", get(me))
+        .route("/api/v2/tenants", get(list_tenants).post(create_tenant))
+        .route("/api/v2/users", get(list_users).post(create_user))
         .route("/api/v2/targets", get(list_targets).post(create_target))
         .route("/api/v2/targets/{id}", get(get_target).patch(patch_target))
         .route("/api/v2/targets/{id}/graph", get(get_graph))
@@ -277,6 +279,179 @@ async fn logout(
         &json!({}),
     );
     (StatusCode::OK, Json(json!({"ok": true}))).into_response()
+}
+
+async fn list_tenants(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthUser>,
+) -> Response {
+    if let Err(r) = require_owner(&auth) {
+        return r;
+    }
+    match state.storage.list_tenants() {
+        Ok(t) => (StatusCode::OK, Json(json!(t))).into_response(),
+        Err(e) => err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "DB_ERROR",
+            &e.to_string(),
+        ),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateTenantRequest {
+    #[serde(default)]
+    id: Option<String>,
+    name: String,
+    slug: String,
+}
+
+async fn create_tenant(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthUser>,
+    Json(req): Json<CreateTenantRequest>,
+) -> Response {
+    if let Err(r) = require_owner(&auth) {
+        return r;
+    }
+    let name = req.name.trim();
+    let slug = req.slug.trim().to_lowercase();
+    if name.is_empty() || slug.is_empty() {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "VALIDATION",
+            "name and slug required",
+        );
+    }
+    let id = req
+        .id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| format!("tnt_{}", Uuid::new_v4().simple()));
+    match state.storage.create_tenant(&id, name, &slug) {
+        Ok(t) => {
+            let _ = state.storage.append_audit(
+                &auth.tenant_id,
+                Some(&auth.user_id),
+                None,
+                "tenant.create",
+                "tenant",
+                &t.id,
+                &json!({"name": t.name, "slug": t.slug}),
+            );
+            (StatusCode::CREATED, Json(json!(t))).into_response()
+        }
+        Err(e) => err(StatusCode::CONFLICT, "TENANT_CREATE_ERROR", &e.to_string()),
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct CreateUserRequest {
+    email: String,
+    password: String,
+    role: String,
+    #[serde(default)]
+    display_name: String,
+    #[serde(default)]
+    tenant_id: Option<String>,
+}
+
+async fn list_users(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthUser>,
+) -> Response {
+    if let Err(r) = require_owner(&auth) {
+        return r;
+    }
+    match state.storage.list_users_for_tenant(&auth.tenant_id) {
+        Ok(users) => (StatusCode::OK, Json(json!(users))).into_response(),
+        Err(e) => err(
+            StatusCode::INTERNAL_SERVER_ERROR,
+            "DB_ERROR",
+            &e.to_string(),
+        ),
+    }
+}
+
+async fn create_user(
+    State(state): State<AppState>,
+    Extension(auth): Extension<AuthUser>,
+    Json(req): Json<CreateUserRequest>,
+) -> Response {
+    if let Err(r) = require_owner(&auth) {
+        return r;
+    }
+    let email = req.email.trim().to_lowercase();
+    if email.is_empty() || req.password.len() < 6 {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "VALIDATION",
+            "email and password (min 6 chars) required",
+        );
+    }
+    if !e84n_core::security::valid_role(req.role.trim()) {
+        return err(
+            StatusCode::BAD_REQUEST,
+            "BAD_ROLE",
+            "role must be owner, operator, or viewer",
+        );
+    }
+    let tenant_id = req
+        .tenant_id
+        .filter(|s| !s.trim().is_empty())
+        .unwrap_or_else(|| auth.tenant_id.clone());
+    match state.storage.tenant_exists(&tenant_id) {
+        Ok(true) => {}
+        Ok(false) => {
+            return err(
+                StatusCode::BAD_REQUEST,
+                "TENANT_NOT_FOUND",
+                "tenant does not exist",
+            )
+        }
+        Err(e) => {
+            return err(
+                StatusCode::INTERNAL_SERVER_ERROR,
+                "DB_ERROR",
+                &e.to_string(),
+            )
+        }
+    }
+    let display_name = if req.display_name.trim().is_empty() {
+        email.split('@').next().unwrap_or("user").to_string()
+    } else {
+        req.display_name.trim().to_string()
+    };
+    match state.storage.create_user(
+        &tenant_id,
+        &email,
+        &display_name,
+        &req.password,
+        req.role.trim(),
+    ) {
+        Ok(u) => {
+            let _ = state.storage.append_audit(
+                &auth.tenant_id,
+                Some(&auth.user_id),
+                None,
+                "user.create",
+                "user",
+                &u.id,
+                &json!({"email": u.email, "role": u.role, "tenant_id": u.tenant_id}),
+            );
+            (
+                StatusCode::CREATED,
+                Json(json!({
+                    "id": u.id,
+                    "tenant_id": u.tenant_id,
+                    "email": u.email,
+                    "display_name": u.display_name,
+                    "role": u.role,
+                })),
+            )
+                .into_response()
+        }
+        Err(e) => err(StatusCode::CONFLICT, "USER_CREATE_ERROR", &e.to_string()),
+    }
 }
 
 async fn me(Extension(auth): Extension<AuthUser>) -> Response {

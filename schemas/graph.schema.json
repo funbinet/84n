@@ -4,14 +4,25 @@
   "type": "object",
   "required": ["nodes", "edges"],
   "properties": {
+    "schema_version": { "type": "string", "default": "v1" },
+    "tenant_id": { "type": "string" },
+    "target_id": { "type": "string" },
     "nodes": {
       "type": "array",
       "items": {
         "type": "object",
         "required": ["id", "type"],
         "properties": {
-          "id": {"type": "string"},
-          "type": {"type": "string"}
+          "id": { "type": "string" },
+          "type": { "type": "string" },
+          "kind": { "type": "string" },
+          "key": { "type": "string" },
+          "label": { "type": "string" },
+          "attrs": { "type": "object" },
+          "confidence": { "type": ["number", "integer"], "minimum": 0, "maximum": 1 },
+          "evidence_ref": { "type": "string" },
+          "first_seen": { "type": "string" },
+          "last_seen": { "type": "string" }
         }
       }
     },
@@ -19,11 +30,17 @@
       "type": "array",
       "items": {
         "type": "object",
-        "required": ["from", "to"],
+        "required": ["from", "to", "type"],
         "properties": {
-          "from": {"type": "string"},
-          "to": {"type": "string"},
-          "type": {"type": "string"}
+          "id": { "type": "string" },
+          "from": { "type": "string" },
+          "to": { "type": "string" },
+          "type": { "type": "string" },
+          "kind": { "type": "string" },
+          "weight": { "type": ["number", "integer"] },
+          "confidence": { "type": ["number", "integer"], "minimum": 0, "maximum": 1 },
+          "evidence_ref": { "type": "string" },
+          "created_at": { "type": "string" }
         }
       }
     }

@@ -190,6 +190,33 @@ impl Storage {
         })
     }
 
+    pub fn tenant_exists(&self, id: &str) -> Result<bool> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let n: i64 = conn.query_row("SELECT COUNT(*) FROM tenants WHERE id=?1", [id], |r| {
+            r.get(0)
+        })?;
+        Ok(n > 0)
+    }
+
+    pub fn list_tenants(&self) -> Result<Vec<Tenant>> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt =
+            conn.prepare("SELECT id, name, slug, created_at FROM tenants ORDER BY created_at ASC")?;
+        let rows = stmt.query_map([], |r| {
+            Ok(Tenant {
+                id: r.get(0)?,
+                name: r.get(1)?,
+                slug: r.get(2)?,
+                created_at: r.get(3)?,
+            })
+        })?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
+    }
+
     pub fn create_user(
         &self,
         tenant_id: &str,
@@ -238,6 +265,20 @@ impl Storage {
             }
         }
         self.create_user(&tenant_id, email, "Owner", password, security::ROLE_OWNER)
+    }
+
+    pub fn list_users_for_tenant(&self, tenant_id: &str) -> Result<Vec<AuthUserRecord>> {
+        let conn = self.conn.lock().map_err(|_| lock_err())?;
+        let mut stmt = conn.prepare(
+            "SELECT id, tenant_id, email, display_name, role, disabled, password_hash, created_at
+             FROM users WHERE tenant_id=?1 ORDER BY created_at ASC",
+        )?;
+        let rows = stmt.query_map([tenant_id], row_to_user)?;
+        let mut out = Vec::new();
+        for r in rows {
+            out.push(r?);
+        }
+        Ok(out)
     }
 
     pub fn find_user_by_email(&self, email: &str) -> Result<Option<AuthUserRecord>> {

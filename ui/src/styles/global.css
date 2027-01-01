@@ -344,3 +344,11 @@ h1 { font-size: 22px; } h2 { font-size: 13px; }
   .output-head-centered { justify-content: center; }
   .output-title-center-main { flex: 0 0 auto; }
 }
+
+.login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.login-panel { width: min(420px, 100%); display: grid; gap: 14px; padding: 20px; border: 1px solid var(--border); }
+.login-error { color: var(--negative); font-size: 12px; letter-spacing: 0.5px; }
+.dossier-row { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+.dossier-row input, .dossier-row select { border: 1px solid var(--border); padding: 8px 10px; background: transparent; color: var(--fg); flex: 1; min-width: 160px; }
+.dossier-json { margin-top: 12px; border: 1px solid var(--border); padding: 12px; font-size: 12px; overflow: auto; max-height: 360px; }
+.terminal-disabled { padding: 24px; color: var(--muted); font-size: 12px; letter-spacing: 1px; }

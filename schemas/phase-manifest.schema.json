@@ -1,0 +1,125 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://84n.local/schemas/phase-manifest.schema.json",
+  "title": "84n Phase Script Manifest",
+  "type": "object",
+  "required": ["schema", "phase", "capabilities"],
+  "properties": {
+    "schema": { "type": "integer", "minimum": 3 },
+    "engine_min_version": { "type": "string", "default": "2.0.0" },
+    "phase": {
+      "type": "object",
+      "required": ["id", "name"],
+      "properties": {
+        "id": { "type": "string" },
+        "name": { "type": "string" },
+        "order": { "type": "integer" }
+      }
+    },
+    "parsers": {
+      "type": "array",
+      "items": { "type": "string" },
+      "description": "Parser identifiers used by this phase. Must match engine parser registry."
+    },
+    "wordlists": {
+      "type": "object",
+      "additionalProperties": { "type": "string" },
+      "description": "Logical wordlist name to unpacked relative path or inline fallback name."
+    },
+    "providers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name", "binary"],
+        "properties": { "name": { "type": "string" }, "binary": { "type": "string" } }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "phase", "label", "operations"],
+        "properties": {
+          "id": { "type": "string" },
+          "phase": { "type": "string" },
+          "label": { "type": "string" },
+          "summary": { "type": "string", "default": "" },
+          "risk": { "type": "string", "default": "R1" },
+          "noise": { "type": "string", "default": "medium" },
+          "parser": { "type": "string", "default": "lines_generic" },
+          "timeout": { "type": "integer", "minimum": 1 },
+          "schema": { "type": "integer", "minimum": 3 },
+          "requires_artifacts": { "type": "array", "items": { "type": "string" }, "default": [] },
+          "provides": { "type": "array", "items": { "type": "string" }, "default": [] },
+          "inputs": { "type": "array", "items": { "$ref": "#/definitions/input" } },
+          "operations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": ["index", "name", "binary"],
+              "properties": {
+                "index": { "type": "integer", "minimum": 0 },
+                "name": { "type": "string" },
+                "binary": { "type": "string" },
+                "args": { "type": "array", "items": { "type": "string" }, "default": [] },
+                "runner": { "enum": ["argv", "script"], "default": "argv" },
+                "script": { "type": "string", "default": "" },
+                "out_file": { "type": "string", "default": "" },
+                "parser": { "type": "string", "default": "lines_generic" },
+                "output": { "type": "string", "default": "lines" },
+                "post": { "type": "array", "items": { "type": "string" }, "default": [] },
+                "post_inputs": { "type": "array", "items": { "type": "string" }, "default": [] },
+                "success_regex": { "type": "string", "default": "" },
+                "failure_regex": { "type": "string", "default": "" },
+                "timeout": { "type": "integer", "minimum": 0, "default": 0 },
+                "timeout_class": { "enum": ["", "short", "normal", "long", "crawl"], "default": "" },
+                "idempotent": { "type": "boolean", "default": true },
+                "depth": { "type": "string", "default": "" },
+                "noise": { "type": "string", "default": "" },
+                "requires_artifacts": { "type": "array", "items": { "type": "string" }, "default": [] },
+                "provides": { "type": "array", "items": { "type": "string" }, "default": [] },
+                "artifact_schema": { "type": "string", "default": "" },
+                "chain": { "type": "array", "items": { "$ref": "#/definitions/chain_step" }, "default": [] },
+                "wordlist_refs": { "type": "array", "items": { "type": "string" }, "default": [] },
+                "evidence_kind": { "type": "string", "default": "" },
+                "risk": { "type": "string", "default": "" },
+                "inputs": { "type": "array", "items": { "$ref": "#/definitions/input" }, "default": [] }
+              },
+              "additionalProperties": true
+            }
+          }
+        },
+        "additionalProperties": true
+      }
+    }
+  },
+  "definitions": {
+    "input": {
+      "type": "object",
+      "required": ["key", "type"],
+      "properties": {
+        "key": { "type": "string" },
+        "type": { "type": "string" },
+        "required": { "type": "boolean", "default": false },
+        "default": { "type": "string", "default": "" },
+        "help": { "type": "string", "default": "" }
+      },
+      "additionalProperties": true
+    },
+    "chain_step": {
+      "type": "object",
+      "required": ["tool", "role"],
+      "properties": {
+        "name": { "type": "string" },
+        "tool": { "type": "string" },
+        "role": { "enum": ["resolve", "probe", "discover", "verify", "parse", "normalize", "write"] },
+        "required": { "type": "boolean", "default": true },
+        "continue_on_fail": { "type": "boolean", "default": false },
+        "in": { "type": "string", "default": "" },
+        "out": { "type": "string", "default": "" }
+      },
+      "additionalProperties": true
+    }
+  },
+  "additionalProperties": true
+}

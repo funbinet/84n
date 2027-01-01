@@ -249,15 +249,18 @@ impl JobManager {
         let cap = catalog
             .capability(&capability_id)
             .ok_or_else(|| "capability not found".to_string())?;
-        let mut plan =
-            dispatch::plan_operation(cap, operation_index, &inputs).map_err(|e| e.to_string())?;
-        if !scope.tenant_id.trim().is_empty() && !scope.target_id.trim().is_empty() {
-            plan.scope = format!(
+        let scope_path = if !scope.tenant_id.trim().is_empty() && !scope.target_id.trim().is_empty()
+        {
+            format!(
                 "{}/{}",
                 sanitize_scope_part(&scope.tenant_id),
                 sanitize_scope_part(&scope.target_id)
-            );
-        }
+            )
+        } else {
+            String::new()
+        };
+        let plan = dispatch::plan_operation_with_scope(cap, operation_index, &inputs, &scope_path)
+            .map_err(|e| e.to_string())?;
         let mut egress_env: Vec<(String, String)> = Vec::new();
         let allow_direct = std::env::var("E84N_EGRESS_ALLOW_DIRECT")
             .map(|v| !matches!(v.trim().to_lowercase().as_str(), "0" | "false" | "no"))

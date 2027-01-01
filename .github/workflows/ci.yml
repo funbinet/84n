@@ -23,12 +23,15 @@ jobs:
           test -f docs/releases/v2.0.0-plan.md
           test -f docs/releases/v3.0.0-plan.md
           test -f docs/releases/v3.5.0-plan.md
+          test -f docs/END-TO-END-TESTING.md
+          test -f docs/PHASE-SCRIPTS-REENGINEERING.md
+          test -f changelog/v2.0.0.md
       - name: Check no TODO/FIXME in release docs
         run: |
           python3 - <<'PY2'
 from pathlib import Path
 import re,sys
-paths=['docs/releases','AGENTS.md','.skills/84n-guard/SKILL.md']
+paths=['docs/releases','AGENTS.md','.skills/84n-guard/SKILL.md','docs/END-TO-END-TESTING.md','docs/PHASE-SCRIPTS-REENGINEERING.md']
 bad=[]
 for x in paths:
     p=Path(x)
@@ -59,6 +62,8 @@ PY2
         run: cargo clippy --all-targets -- -D warnings
       - name: Test
         run: cargo test
+      - name: Build API
+        run: cargo build -p e84n-api
 
   ui:
     runs-on: ubuntu-latest
@@ -84,3 +89,55 @@ PY2
           python-version: '3.12'
       - name: Python syntax check (phase scripts)
         run: python -m py_compile $(git ls-files 'scripts/phases/*/*.py')
+      - name: Validate JSON schemas
+        run: |
+          for f in schemas/*.schema.json; do python -m json.tool "$f" >/dev/null; done
+      - name: Validate phase manifests are schema 3 or 4 JSON
+        run: |
+          python3 - <<'PY2'
+import json, subprocess, sys
+from pathlib import Path
+for script in sorted(Path('scripts/phases').glob('*/*.py')):
+    out = subprocess.check_output([sys.executable, str(script), '--manifest'], text=True)
+    data = json.loads(out)
+    assert data.get('schema') in (3, 4), f"{script}: bad schema {data.get('schema')}"
+    assert data.get('phase', {}).get('id'), f"{script}: missing phase id"
+    assert isinstance(data.get('capabilities'), list) and data['capabilities'], f"{script}: no capabilities"
+print('all phase manifests valid')
+PY2
+
+  e2e:
+    runs-on: ubuntu-latest
+    needs: [engine, ui]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build UI dist for API fallback
+        run: cd ui && npm ci && npm run build
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Build API
+        run: cargo build --manifest-path engine/Cargo.toml -p e84n-api
+      - name: Run v2 end-to-end suite
+        env:
+          E2E_SKIP_BUILD: "1"
+          E84N_API_BIN: ${{ github.workspace }}/engine/target/debug/e84n-api
+        run: scripts/e2e-v2.sh
+
+  container:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate compose configuration
+        env:
+          E84N_BOOTSTRAP_EMAIL: ci@example.invalid
+          E84N_BOOTSTRAP_PASSWORD: ci-test-password
+          E84N_JWT_SECRET: ci-test-jwt-secret
+          E84N_MASTER_KEY: ci-test-master-key
+          POSTGRES_PASSWORD: ci-test-postgres
+        run: docker compose config >/dev/null
+      - name: Build container image
+        run: docker build -t 84n-api:ci .
+      - name: Verify image runs as non-root
+        run: test "$(docker run --rm --entrypoint id 84n-api:ci -u)" = "10001"

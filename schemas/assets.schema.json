@@ -4,23 +4,35 @@
   "type": "object",
   "required": ["assets"],
   "properties": {
+    "schema_version": { "type": "string", "default": "v1" },
+    "tenant_id": { "type": "string" },
+    "target_id": { "type": "string" },
+    "run_id": { "type": "string" },
+    "phase": { "type": "string" },
     "assets": {
       "type": "array",
       "items": {
         "type": "object",
         "properties": {
-          "host": {"type": "string"},
-          "ip": {"type": "string"},
-          "url": {"type": "string"},
-          "ports": {"type": "array", "items": {"type": ["integer", "string"]}},
-          "sources": {"type": "array", "items": {"type": "string"}},
-          "score": {"type": ["number", "integer"]},
-          "next": {"type": "array", "items": {"type": "string"}}
+          "kind": { "type": "string" },
+          "key": { "type": "string" },
+          "host": { "type": "string" },
+          "ip": { "type": "string" },
+          "url": { "type": "string" },
+          "ports": { "type": "array", "items": { "type": ["integer", "string"] } },
+          "sources": { "type": "array", "items": { "type": "string" } },
+          "evidence_ref": { "type": "string" },
+          "confidence": { "type": ["number", "integer"], "minimum": 0, "maximum": 1 },
+          "first_seen": { "type": "string" },
+          "last_seen": { "type": "string" },
+          "score": { "type": ["number", "integer"] },
+          "next": { "type": "array", "items": { "type": "string" } }
         },
         "anyOf": [
-          {"required": ["host"]},
-          {"required": ["ip"]},
-          {"required": ["url"]}
+          { "required": ["host"] },
+          { "required": ["ip"] },
+          { "required": ["url"] },
+          { "required": ["kind", "key"] }
         ]
       }
     }
