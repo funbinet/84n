@@ -1,8 +1,8 @@
 id: V2-T006
 release: v2.0.0
 title: Egress broker and phase policies
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - engine/crates/e84n-core/src/**
   - engine/crates/e84n-api/src/**

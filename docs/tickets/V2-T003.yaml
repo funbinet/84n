@@ -1,8 +1,8 @@
 id: V2-T003
 release: v2.0.0
 title: Tenant scoping and append-only audit log
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - engine/crates/e84n-api/src/**
   - engine/crates/e84n-core/src/**

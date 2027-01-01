@@ -37,8 +37,6 @@ services:
     read_only: true
     tmpfs:
       - /tmp
-      - /data
-      - /config
     cap_drop:
       - ALL
     cap_add:

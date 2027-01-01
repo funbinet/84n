@@ -1,8 +1,8 @@
 id: V2-T002
 release: v2.0.0
 title: Auth Argon2id JWT and RBAC middleware
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - engine/crates/e84n-api/src/**
   - engine/crates/e84n-storage/src/**

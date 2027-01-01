@@ -1,8 +1,8 @@
 id: V2-T005
 release: v2.0.0
 title: Deterministic orchestrator state machine and resume
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - engine/crates/e84n-core/src/**
   - engine/crates/e84n-api/src/**

@@ -1,6 +1,6 @@
 # State of the Union
 
-Last updated: 2026-12-31 (session: bootstrap-reengineering-docs)
+Last updated: 2026-01-01 (session: v2.0.0 implementation complete)
 
 ## Baseline
 - Branch: `main` (clean before this session).
@@ -36,3 +36,19 @@ Last updated: 2026-12-31 (session: bootstrap-reengineering-docs)
   are in progress.
 - Baseline gate result before editing: `cargo test --manifest-path engine/Cargo.toml`
   failed in `e84n-storage` test initializer due to missing `RunResult` fields.
+
+
+## Session 2026-01-01 (v2.0.0 complete)
+- Implemented v2 storage migration 005 with idempotent tracking and down migration,
+  Postgres DDL port, Argon2id auth, HS256 JWT access/refresh sessions, RBAC,
+  tenant isolation, encrypted credentials, hash-chained audit, target dossier graph,
+  orchestrator state machine, egress broker policy, scoped artifacts, and v1 compat auth.
+- Added owner/operator/viewer user and tenant administration endpoints.
+- Added UI login, token handling, 401/logout, Dossier screen behind V2_DOSSIER_UI,
+  WebSocket auth token query, owner-only terminal gate.
+- Added Dockerfile, compose stack, Caddy TLS config, CI jobs, phase manifest and
+  result schemas.
+- `scripts/e2e-v2.sh` passes all v2 scenarios including restart persistence.
+- Commit pushed to main: f76e29e (and follow-up docs commit).
+- Next: v3.0.0 platform implementation (AI operator, workers/leases, provider
+  egress plugins, reports/console, observability/Helm) then v3.5.0 lethal.

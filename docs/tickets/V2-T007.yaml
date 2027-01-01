@@ -1,8 +1,8 @@
 id: V2-T007
 release: v2.0.0
 title: Docker Compose TLS proxy hardening and runtime image
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - deploy/**
   - docker-compose.yml

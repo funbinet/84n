@@ -1,8 +1,8 @@
 id: V2-T008
 release: v2.0.0
 title: UI auth dossier shell and terminal gate
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - ui/src/**
 acceptance:

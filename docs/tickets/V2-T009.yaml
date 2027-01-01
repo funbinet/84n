@@ -1,8 +1,8 @@
 id: V2-T009
 release: v2.0.0
 title: CI SBOM scans and release gates
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - .github/workflows/**
   - engine/**

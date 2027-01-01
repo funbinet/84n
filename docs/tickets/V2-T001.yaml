@@ -1,8 +1,8 @@
 id: V2-T001
 release: v2.0.0
 title: Postgres schema migrations and storage port
-status: planned
-owner: unassigned
+status: done
+owner: implementation-agent
 scope:
   - engine/crates/e84n-storage/**
   - engine/crates/e84n-core/src/model.rs
