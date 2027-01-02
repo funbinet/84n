@@ -802,3 +802,90 @@ Recon is a staged, artifact-gated pipeline. Each capability declares inputs, art
 - Some legacy recon capabilities were deep-rewritten as script pipelines; others retain schema-3 contracts and should be further tuned per target environment/tool availability.
 - Full external lab validation (wildcard DNS, soft-404, CDN front, dangling CNAME) requires a dedicated test lab; smoke script provides deterministic local/structural validation.
 - `jq/merge_json/score` post processors are safe passthrough placeholders; complex transforms are handled in script-mode actions.
+
+---
+
+# Recon v4.0.0 Advancement Blueprint (V4-S01, 2027-01-02)
+
+This section is the current authoritative blueprint for the upgraded recon
+script. The v1.5.0 section above is retained as historical evidence.
+
+## Script contract status
+
+- File: `scripts/phases/recon/recon.py`
+- Manifest schema: `4` (`engine_min_version: 2.0.0`)
+- Preserved legacy surface: 35 capabilities, 351 legacy operations (IDs and
+  action names unchanged), plus 21 new advanced chained actions = 372 total.
+- Parsers registered in manifest: 26 `recon_*_json` parser IDs.
+- Every operation has a non-empty `chain`, `parser`, `output_contract`,
+  `evidence_kind`, `timeout_class`, risk/phase metadata, and `input_bindings`
+  where a compatible downstream output exists.
+- Runtime emits `84n.phase.result.v1` to `E84N_RESULT_PATH`/`--json-result` or
+  `result.json`, plus `outputs.json` (`84n.outputs.v1`) for DB ingestion.
+- Chain steps execute in order, write per-step `chain/<nn>_<name>/stdout.txt`
+  and `stderr.txt`, and expose `{prev}` as the previous step artifact path.
+- Bound outputs resolve from `E84N_INPUT_BINDINGS` / `--input-bindings` /
+  `--input-output` into `{bound_<key>_file}` tokens and are recorded in
+  `input_outputs` with output id/source action/timestamp.
+- Wordlist resolution checks `E84N_WORDLISTS_DIR` first, then known paths, then
+  a generated fallback; the source path is recorded in the envelope.
+
+## Advanced actions added (in addition to all legacy actions)
+
+| Capability | New advanced action(s) | Chain intent |
+|---|---|---|
+| `recon.scope-intake` | Wildcard Noise Floor, Seed Lattice Expand | Random-label wildcard DNS floor + apex variant expansion/resolution |
+| `recon.subdomain-discovery` | CT Grammar Synthesis, Takeover Graph Recombine | CT SAN grammar mining + CNAME dangling graph recombination |
+| `recon.dns-mapping` | DNS Graph Enrich | Full record dump -> host extraction -> resolution graph |
+| `recon.live-host-probe` | Live Probe Chain | Bound hosts -> httpx/curl live probe -> normalized live URLs |
+| `recon.port-discovery` | Port Service Pipeline | Bound hosts -> naabu/nmap ports -> service fingerprint |
+| `recon.service-fingerprint` | CPE Fingerprint Ladder | Bound ports -> nmap version -> CPE/product extraction |
+| `recon.url-harvesting` | Archive Delta URL Ladder | Seed -> CDX/wayback/gau -> merged historical URLs |
+| `recon.js-analysis` | JS Source Ladder, JS Secret Decode Ladder | Script fetch -> sourcemap/host extraction -> secret fetch/base64 decode |
+| `recon.parameter-discovery` | Parameter Grammar Mining | URL/JS/HTML sources -> parameter grammar -> candidate list |
+| `recon.api-discovery` | API Schema Synthesizer | Swagger/OpenAPI/GraphQL path discovery -> route extraction |
+| `recon.content-discovery` | Soft404 Noise Calibrated Discovery | Random-path baseline -> calibrated path probe -> filtered results |
+| `recon.vhost` | VHOST Differential Matrix | Baseline hash -> Host/X-Forwarded-Host matrix -> hidden vhost diff |
+| `recon.origin-discovery` | Origin Flight Correlation | DNS/MX/SPF/TLS SAN correlation -> origin candidates |
+| `recon.cloud-storage` | Cloud Bucket Grammar | Domain grammar variants -> S3/GCS response probing |
+| `recon.screenshot` | Screenshot Perceptual Cluster | Bound URLs -> screenshots -> deduped cluster metadata |
+| `recon.takeover` | Takeover Confidence Chain | Bound hosts -> CNAME -> dangling/resolves classification |
+| `recon.code-leakage` | Secret Ladder Scan | Bound URLs -> fetch -> secret pattern extraction |
+| `recon.attack-surface-graph` | Graph Confidence Merge | Artifact merge -> host/IP counts and normalized graph summary |
+
+## Output-as-input bindings (dropdown metadata)
+
+Declared bindings include:
+- subdomain/DNS/live/origin/takeover consume `scope`, `subdomains`, `dns`,
+  `certificates`, `waf_cdn`, `live_urls` outputs.
+- URL/JS/parameter/API/content/vhost/code-leakage consume `live_urls`, `urls`,
+  `js_assets`, `content`, `vhosts` outputs.
+- port/service consume `subdomains`/`live_urls`/`ports` outputs.
+- graph/report consume structured recon output kinds.
+
+The UI/API must filter the input dropdown to these accepted kinds/capabilities,
+show `ACTION NAME - timestamp`, and inject the selected output through
+`E84N_INPUT_BINDINGS` (or `--input-bindings`) so the script records provenance.
+
+## Evidence / tests run (2027-01-02)
+
+- `python3 -m py_compile scripts/phases/recon/recon.py` PASS.
+- `python3 scripts/phases/recon/recon.py --manifest` PASS: schema 4, 35 caps,
+  372 ops, 26 parsers, every op has chain, 199 ops have bindings.
+- `python3 scripts/phases/recon/recon.py --selftest` PASS:
+  `{"ok": true, "schema": 4, "capabilities": 35, "operations": 372, "parsers": 26}`.
+- Offline live test: `recon.scope-intake Normalize Scope` produced valid
+  `result.json`, `outputs.json`, 3 chain steps, parsed scope asset.
+- Binding fixture test: `recon.live-host-probe Live Probe Chain` consumed a
+  bound output path and recorded `input_outputs` provenance.
+- Advanced chain test: `recon.attack-surface-graph Graph Confidence Merge`
+  executed 4 linked chain steps and emitted output kind `graph`.
+- Advanced network test: `recon.scope-intake Wildcard Noise Floor` executed 4
+  linked steps and emitted output kind `scope`.
+
+## Remaining for V4-S01
+
+- Engine catalog compatibility gate (`cargo test`) could not run locally because
+  `cargo` is absent in this workspace; manifest shape retains legacy schema
+  fields for engine compatibility.
+- Operator review/approval required before starting `V4-S02 surface`.

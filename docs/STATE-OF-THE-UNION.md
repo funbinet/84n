@@ -108,3 +108,39 @@ Last updated: 2026-01-01 (session: v2.0.0 implementation complete)
 4. Pair script work with core tickets `V4-T001` (output graph/API/filtered
    dropdown) and `V4-T002` (envelope/parser ingestion) so the UI input picker
    and DB output selection can consume recon outputs end-to-end.
+
+## Session 2027-01-02 (V4-S01 recon script advancement)
+
+### What changed
+- Upgraded `scripts/phases/recon/recon.py` to schema 4 while preserving all 35
+  capability IDs and 351 legacy action names.
+- Added 26 registered parser IDs, non-empty chain definitions for every one of
+  the 372 operations, 21 new advanced chained actions (Wildcard Noise Floor,
+  CT Grammar Synthesis, Takeover Graph Recombine, Origin Flight Correlation,
+  JS Source Ladder/Secret Decode, Cloud Bucket Grammar, VHOST Differential
+  Matrix, Parameter Grammar Mining, Soft404 Noise Calibrated Discovery, API
+  Schema Synthesizer, Screenshot Perceptual Cluster, Takeover Confidence Chain,
+  Secret Ladder Scan, Graph Confidence Merge, Live/Port/Service/Archive/DNS
+  chains), input binding metadata on 199 operations, wordlist resolution via
+  `E84N_WORDLISTS_DIR`, chain step artifacts with `{prev}` handoff, and
+  `84n.phase.result.v1` + `outputs.json` envelope emission.
+- Appended the authoritative v4 recon blueprint and test evidence to
+  `docs/phases/recon.md`; updated `changelog/v4.0.0.md` and `V4-S01` status.
+
+### Gates run
+- `python3 -m py_compile scripts/phases/recon/recon.py` PASS.
+- `python3 scripts/phases/recon/recon.py --manifest` PASS: schema 4, 35 caps,
+  372 operations, 26 parsers, all chains present.
+- `python3 scripts/phases/recon/recon.py --selftest` PASS.
+- Live fixture runs: Normalize Scope, Wildcard Noise Floor, Graph Confidence
+  Merge, and bound-output Live Probe Chain all produced valid result/output
+  envelopes.
+- Engine `cargo test` still blocked by missing `cargo`; UI build blocked by
+  missing `ui/node_modules` (environment limitation).
+
+### In flight / next
+- V4-S01 recon is committed and pushed for operator review/approval.
+- Do not start `V4-S02 surface` until operator approves recon.
+- Next agent after approval: apply the same schema 4 chain/envelope/binding
+  pattern to `scripts/phases/surface/surface.py` per
+  `docs/PHASE-SCRIPTS-ADVANCEMENT.md` section 5.2 and `V4-S02.yaml`.

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import pathlib
@@ -7,8 +8,11 @@ import re
 import shutil
 import subprocess
 import sys
+import time
 
 PHASE = {"id": "recon", "name": "Reconnaissance", "order": 1}
+SCHEMA_VERSION = 4
+RESULT_SCHEMA = "84n.phase.result.v1"
 
 WORDLIST_FALLBACK = ["www", "api", "dev", "staging", "test", "admin", "portal", "mail", "vpn", "git", "cdn", "static", "assets", "m", "beta", "old", "app", "auth", "sso", "internal", "jenkins", "grafana", "kibana", "backup", "files", "media", "shop", "blog", "docs", "status", "monitor", "db", "sql", "s3", "bucket"]
 
@@ -20,6 +24,212 @@ WORDLIST_CANDIDATES = [
     "/usr/share/wordlists/dirb/common.txt",
     "/usr/share/dirb/wordlists/common.txt",
 ]
+
+WORDLISTS = {
+    "subdomains": "subdomains-top1million-5000.txt",
+    "dirs": "raft-medium-directories.txt",
+    "dns": "subdomains-top1million-5000.txt",
+    "params": "burp-parameter-names.txt",
+    "backup": "backup-files.txt",
+}
+
+CAP_OUTPUT_KIND = {
+    "recon.scope-intake": "scope",
+    "recon.subdomain-discovery": "subdomains",
+    "recon.dns-mapping": "dns",
+    "recon.email-harvesting": "emails",
+    "recon.whois-intelligence": "whois",
+    "recon.certificate-intel": "certificates",
+    "recon.asn-mapping": "asn",
+    "recon.ip-intelligence": "ips",
+    "recon.cloud-storage": "cloud_assets",
+    "recon.username-discovery": "usernames",
+    "recon.osint-people": "people",
+    "recon.tech-fingerprint": "technologies",
+    "recon.waf-cdn-detect": "waf_cdn",
+    "recon.origin-discovery": "origins",
+    "recon.live-host-probe": "live_urls",
+    "recon.port-discovery": "ports",
+    "recon.service-fingerprint": "services",
+    "recon.banner-grabbing": "banners",
+    "recon.network-mapping": "network",
+    "recon.url-harvesting": "urls",
+    "recon.archive-mining": "archive_urls",
+    "recon.js-analysis": "js_assets",
+    "recon.parameter-discovery": "params",
+    "recon.api-discovery": "api_schema",
+    "recon.content-discovery": "content",
+    "recon.vhost": "vhosts",
+    "recon.git-exposure": "git_exposure",
+    "recon.code-leakage": "secrets",
+    "recon.metadata-extraction": "metadata",
+    "recon.screenshot": "screenshots",
+    "recon.takeover": "takeovers",
+    "recon.snmp-smb-ldap": "netenum",
+    "recon.iot-exposure": "iot",
+    "recon.attack-surface-graph": "graph",
+    "recon.report": "report",
+}
+
+KIND_PARSER = {
+    "scope": "recon_scope_json",
+    "subdomains": "recon_subdomain_json",
+    "dns": "recon_dns_json",
+    "emails": "recon_email_json",
+    "whois": "recon_text_json",
+    "certificates": "recon_cert_json",
+    "asn": "recon_asn_json",
+    "ips": "recon_ip_json",
+    "cloud_assets": "recon_cloud_json",
+    "usernames": "recon_username_json",
+    "people": "recon_people_json",
+    "technologies": "recon_tech_json",
+    "waf_cdn": "recon_waf_json",
+    "origins": "recon_origin_json",
+    "live_urls": "recon_live_json",
+    "ports": "recon_port_json",
+    "services": "recon_service_json",
+    "banners": "recon_text_json",
+    "network": "recon_ip_json",
+    "urls": "recon_url_json",
+    "archive_urls": "recon_url_json",
+    "js_assets": "recon_js_json",
+    "params": "recon_param_json",
+    "api_schema": "recon_api_json",
+    "content": "recon_url_json",
+    "vhosts": "recon_vhost_json",
+    "git_exposure": "recon_secret_json",
+    "secrets": "recon_secret_json",
+    "metadata": "recon_text_json",
+    "screenshots": "recon_screenshot_json",
+    "takeovers": "recon_takeover_json",
+    "netenum": "recon_text_json",
+    "iot": "recon_text_json",
+    "graph": "recon_graph_json",
+    "report": "recon_text_json",
+}
+
+# Output-as-input binding declarations. The UI uses these to show only
+# compatible saved outputs (source action + timestamp) for the action input.
+CAP_BINDINGS = {
+    "recon.subdomain-discovery": [{"key": "scope_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains"], "phases": ["recon"]}}],
+    "recon.dns-mapping": [{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains"], "phases": ["recon"]}}],
+    "recon.live-host-probe": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "hosts"], "phases": ["recon"]}}],
+    "recon.port-discovery": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "live_urls", "hosts"], "phases": ["recon"]}}],
+    "recon.service-fingerprint": [{"key": "ports_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["ports", "subdomains"], "phases": ["recon"]}}],
+    "recon.url-harvesting": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "subdomains", "urls"], "phases": ["recon"]}}],
+    "recon.js-analysis": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "content"], "phases": ["recon"]}}],
+    "recon.parameter-discovery": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets", "content"], "phases": ["recon"]}}],
+    "recon.api-discovery": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets"], "phases": ["recon"]}}],
+    "recon.content-discovery": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon"]}}],
+    "recon.vhost": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "subdomains"], "phases": ["recon"]}}],
+    "recon.tech-fingerprint": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls"], "phases": ["recon"]}}],
+    "recon.origin-discovery": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "dns", "certificates", "waf_cdn"], "phases": ["recon"]}}],
+    "recon.cloud-storage": [{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains"], "phases": ["recon"]}}],
+    "recon.takeover": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "dns", "live_urls"], "phases": ["recon"]}}],
+    "recon.screenshot": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon"]}}],
+    "recon.attack-surface-graph": [{"key": "findings_from", "type": "output", "mode": "json", "required": False, "accepts": {"kinds": ["subdomains", "live_urls", "ports", "services", "technologies", "urls", "params", "secrets"], "phases": ["recon"]}}],
+    "recon.report": [{"key": "graph_from", "type": "output", "mode": "json", "required": False, "accepts": {"kinds": ["graph", "subdomains", "live_urls", "ports", "services"], "phases": ["recon"]}}],
+}
+
+
+def _wordlist_path():
+    env_dir = os.environ.get("E84N_WORDLISTS_DIR", "").strip()
+    if env_dir:
+        for name in ("subdomains-top1million-5000.txt", "raft-medium-directories.txt"):
+            p = os.path.join(env_dir, name)
+            if os.path.isfile(p):
+                return p, f"E84N_WORDLISTS_DIR/{name}", False
+            if os.path.isdir(os.path.join(env_dir, "84n-wl")):
+                p2 = os.path.join(env_dir, "84n-wl", name)
+                if os.path.isfile(p2):
+                    return p2, f"E84N_WORDLISTS_DIR/84n-wl/{name}", False
+    for c in WORDLIST_CANDIDATES:
+        if os.path.isfile(c):
+            return c, c, False
+    d = os.environ.get("E84N_RUN_DIR", os.environ.get("OUTDIR", "/tmp"))
+    ensure_dir(d)
+    p = os.path.join(d, "fallback-wordlist.txt")
+    if not os.path.isfile(p):
+        with open(p, "w", encoding="utf-8") as f:
+            f.write("\n".join(WORDLIST_FALLBACK) + "\n")
+    return p, p, True
+
+
+def _infer_kind(cap_id, action):
+    explicit = action.get("output_kind") if isinstance(action, dict) else None
+    if explicit:
+        return explicit
+    return CAP_OUTPUT_KIND.get(cap_id, "text")
+
+
+def _parse_evidence(kind, lines):
+    text = "\n".join(str(x) for x in lines)
+    assets = []
+    seen = set()
+
+    def add(k, v, attrs=None):
+        v = str(v).strip().strip('",\'')
+        if not v or (k, v) in seen:
+            return
+        seen.add((k, v))
+        assets.append({"kind": k, "key": v, "attrs": attrs or {}})
+
+    if kind in ("scope", "subdomains", "hosts", "live_urls", "vhosts", "origins", "emails", "dns", "certificates", "urls", "archive_urls", "content", "params", "api_schema", "technologies", "waf_cdn", "takeovers", "js_assets", "secrets", "git_exposure"):
+        for line in lines:
+            s = str(line).strip()
+            if not s:
+                continue
+            for m in re.findall(r"https?://[^\s'\"<>]+", s):
+                add("url", m)
+            for m in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b", s):
+                add("ip", m)
+            for m in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", s):
+                add("email", m)
+            for m in re.findall(r"\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}\b", s):
+                if not any(m == u for k, u in seen if k == "url"):
+                    add("host", m)
+        if kind in ("params", "api_schema", "js_assets", "secrets"):
+            for line in lines:
+                for m in re.findall(r"(?:api[_-]?key|token|secret|password|passwd|authorization|bearer|aws_|AKIA|gh[pousr]_|sk_live_)[^\s,;\"']{0,160}", str(line), re.I):
+                    add("secret", m)
+            for line in lines:
+                for m in re.findall(r"(?:\?|&)([a-zA-Z_][a-zA-Z0-9_]{1,40})=", str(line)):
+                    add("param", m)
+    elif kind in ("ips", "asn", "network", "ports", "services", "cloud_assets", "username", "usernames", "people"):
+        for line in lines:
+            s = str(line).strip()
+            if not s:
+                continue
+            for m in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}(?:/\d{1,2})?\b", s):
+                add("ip", m)
+            for m in re.findall(r"\bAS\d{2,7}\b", s):
+                add("asn", m)
+            if kind == "ports":
+                for m in re.findall(r"(?m)^(\d{1,5})/(?:tcp|udp)\s+open\s+(\S+)", s):
+                    add("service", m[0] + "/" + m[1], {"port": m[0], "service": m[1]})
+            if kind == "cloud_assets":
+                for m in re.findall(r"(?:s3|gs|az)://[A-Za-z0-9._-]+", s):
+                    add("bucket", m)
+            if kind in ("username", "usernames", "people"):
+                for m in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", s):
+                    add("email", m)
+                for m in re.findall(r"https?://[^\s'\"<>]+", s):
+                    add("url", m)
+    else:
+        for line in lines:
+            s = str(line).strip()
+            if s and not s.startswith(("empty_reason:", "[status]", "[provider]", "[stderr:", "[timeout:", "[error:")):
+                add("line", s[:300])
+
+    findings = []
+    for line in lines:
+        s = str(line).strip()
+        if not s:
+            continue
+        if re.search(r"(takeover|dangling|vulnerab|exposed|secret|leak|admin|login|open redirect|debug)", s, re.I):
+            findings.append({"title": s[:120], "detail": s[:500], "severity": "info", "confidence": 0.5, "evidence_ref": kind})
+    return {"schema_version": "v1", "assets": assets, "findings": findings[:200], "unparsed_count": max(0, len(lines) - len(assets))}
 
 
 def eprint(*a):
@@ -41,7 +251,7 @@ def ensure_dir(p):
 
 def parse_args(argv):
     out = {}
-    flags = {"run", "manifest", "help"}
+    flags = {"run", "manifest", "help", "selftest"}
     i = 0
     while i < len(argv):
         a = argv[i]
@@ -71,16 +281,8 @@ def pick_wordlist():
     env = os.environ.get("WL_SUBDOMAINS", "").strip()
     if env and os.path.isfile(env):
         return env
-    for c in WORDLIST_CANDIDATES:
-        if os.path.isfile(c):
-            return c
-    d = os.environ.get("E84N_RUN_DIR", os.environ.get("OUTDIR", "/tmp"))
-    ensure_dir(d)
-    p = os.path.join(d, "fallback-wordlist.txt")
-    if not os.path.isfile(p):
-        with open(p, "w", encoding="utf-8") as f:
-            f.write("\n".join(WORDLIST_FALLBACK) + "\n")
-    return p
+    path, _source, _fallback = _wordlist_path()
+    return path
 
 
 IN_TARGET = [{"key": "target", "type": "text", "required": True, "help": "domain, IP, CIDR, or URL"}]
@@ -177,8 +379,82 @@ class Ctx:
         self.inputs = inputs
         self.run_dir = os.environ.get("E84N_RUN_DIR", os.getcwd())
         ensure_dir(self.run_dir)
+        self.rawdir = os.path.join(self.run_dir, "raw")
+        self.artifacts = os.path.join(self.run_dir, "artifacts")
+        self.chain_dir = os.path.join(self.run_dir, "chain")
+        for d in (self.rawdir, self.artifacts, self.chain_dir):
+            ensure_dir(d)
         self.buf = []
         self.provider_status = []
+        self.steps = []
+        self.errors = []
+        self.input_outputs = []
+        self.bindings = {}
+        self.prev_path = ""
+        self.started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.t0 = time.time()
+        self.kind = _infer_kind(self.cap.get("id", ""), self.action)
+        self.parser_id = self.action.get("parser") if self.action.get("parser") not in ("", "lines", "json") else KIND_PARSER.get(self.kind, "recon_lines_json")
+        self.output_contract = self.action.get("output_contract") or {
+            "schema": "84n.output.v1",
+            "kind": self.kind,
+            "fields": ["key", "attrs"],
+            "artifact_roles": ["raw", "normalized", "summary"],
+        }
+        self._load_bindings()
+
+    def _load_bindings(self):
+        spec = self.inputs.get("input_bindings") or os.environ.get("E84N_INPUT_BINDINGS", "")
+        data = {}
+        if spec:
+            try:
+                if isinstance(spec, str) and os.path.isfile(spec):
+                    data = json.loads(pathlib.Path(spec).read_text(encoding="utf-8"))
+                elif isinstance(spec, str) and spec.strip().startswith("{"):
+                    data = json.loads(spec)
+            except Exception as ex:
+                self.errors.append(f"input_bindings_parse: {ex}")
+        if not data and self.inputs.get("input_output"):
+            data = {"input_output": self.inputs.get("input_output")}
+        bind_dir = os.path.join(self.run_dir, "bindings")
+        if data:
+            ensure_dir(bind_dir)
+        for key, val in (data or {}).items():
+            path = ""
+            meta = {"input_key": key}
+            try:
+                if isinstance(val, dict):
+                    meta.update({k: val.get(k) for k in ("output_id", "source_action", "source_timestamp", "source_capability", "source_phase") if val.get(k) is not None})
+                    candidate = val.get("path") or val.get("artifact_path") or val.get("file") or val.get("out_file")
+                    if candidate and os.path.isfile(str(candidate)):
+                        path = str(candidate)
+                    elif candidate and os.path.isfile(os.path.join(self.run_dir, str(candidate))):
+                        path = os.path.join(self.run_dir, str(candidate))
+                    elif isinstance(val.get("lines"), list):
+                        path = os.path.join(bind_dir, f"{slug(str(key))}.txt")
+                        pathlib.Path(path).write_text("\n".join(str(x) for x in val["lines"]) + "\n", encoding="utf-8")
+                    elif val.get("json") is not None:
+                        path = os.path.join(bind_dir, f"{slug(str(key))}.json")
+                        pathlib.Path(path).write_text(json.dumps(val["json"], indent=2), encoding="utf-8")
+                elif isinstance(val, list):
+                    path = os.path.join(bind_dir, f"{slug(str(key))}.txt")
+                    pathlib.Path(path).write_text("\n".join(str(x) for x in val) + "\n", encoding="utf-8")
+                elif isinstance(val, str):
+                    if os.path.isfile(val):
+                        path = val
+                    elif os.path.isfile(os.path.join(self.run_dir, val)):
+                        path = os.path.join(self.run_dir, val)
+                    else:
+                        path = os.path.join(bind_dir, f"{slug(str(key))}.txt")
+                        pathlib.Path(path).write_text(val + "\n", encoding="utf-8")
+            except Exception as ex:
+                self.errors.append(f"input_binding_{key}: {ex}")
+            if path:
+                self.bindings[str(key)] = path
+                meta["path"] = path
+                self.input_outputs.append(meta)
+                os.environ[f"E84N_INPUT_{re.sub(r'[^A-Za-z0-9]', '_', str(key)).upper()}"] = path
+                os.environ[f"E84N_BOUND_{re.sub(r'[^A-Za-z0-9]', '_', str(key)).upper()}"] = path
 
     def get(self, k, d=""):
         if self.inputs.get(k):
@@ -193,7 +469,8 @@ class Ctx:
         p = name.replace("{artifacts}", self.run_dir)
         return p if os.path.isabs(p) else os.path.join(self.run_dir, p)
 
-    def render(self, cmd):
+    def _render_tokens(self):
+        wl_path, wl_source, wl_fallback = _wordlist_path()
         vals = {
             "target": self.target,
             "domain": self.get("domain", self.target),
@@ -205,57 +482,111 @@ class Ctx:
             "port": self.get("port", "443"),
             "outdir": self.run_dir,
             "artifacts": self.run_dir,
-            "wordlist": pick_wordlist(),
+            "rawdir": self.rawdir,
+            "chain_dir": self.chain_dir,
+            "prev": self.prev_path or os.devnull,
+            "wordlist": wl_path,
             "targets": os.path.join(self.run_dir, slug(self.action["name"]) + "_targets.tmp.txt"),
         }
         for k, v in self.inputs.items():
             vals[k] = str(v)
+        for k, v in self.bindings.items():
+            sk = re.sub(r"[^A-Za-z0-9]+", "_", str(k)).strip("_")
+            base = re.sub(r"_from$", "", sk)
+            vals["bound_" + sk] = v
+            vals["bound_" + sk + "_file"] = v
+            vals["bound_" + base] = v
+            vals["bound_" + base + "_file"] = v
+            vals[base + "_file"] = v
+            vals[k] = v
+            vals[k + "_file"] = v
+        return vals, (wl_path, wl_source, wl_fallback)
+
+    def render(self, cmd):
+        vals, _wl = self._render_tokens()
         s = cmd
-        for k, v in vals.items():
-            s = s.replace("{" + k + "}", v)
+        # longest keys first so bound_* replaces before shorter overlaps
+        for k in sorted(vals, key=len, reverse=True):
+            s = s.replace("{" + k + "}", str(vals[k]))
         return s
 
-    def run_provider(self, name, cmd, raw, sink=None):
+    def run_provider(self, name, cmd, raw, sink=None, step_idx=0, required=True, role="discover", parser_id="", continue_on_fail=True):
+        started = time.time()
         real = self.render(cmd)
         eprint(f"[{name}] {real}")
+        step_dir = os.path.join(self.chain_dir, f"{step_idx:02d}_{slug(name) or 'step'}")
+        ensure_dir(step_dir)
+        step_out = os.path.join(step_dir, "stdout.txt")
+        step_err = os.path.join(step_dir, "stderr.txt")
+        pathlib.Path(step_out).write_text("", encoding="utf-8")
+        pathlib.Path(step_err).write_text("", encoding="utf-8")
         with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
             rf.write(f"### PROVIDER: {name}\n### CMD: {real}\n")
-        status = {"name": name, "exit": None, "error": "", "cmd": real}
+        status = {"name": name, "exit": None, "error": "", "cmd": real, "required": required, "duration_ms": 0}
         timeout = int(self.action.get("timeout") or 900)
+        exit_code = 0
         try:
             p = subprocess.run(real, shell=True, cwd=self.run_dir, text=True, capture_output=True, timeout=min(timeout, 3600))
             out = p.stdout or ""
             err = p.stderr or ""
+            exit_code = p.returncode
             status["exit"] = p.returncode
             if out:
                 with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                     rf.write(out if out.endswith("\n") else out + "\n")
+                pathlib.Path(step_out).write_text(out, encoding="utf-8")
                 self.buf.extend(out.splitlines())
                 if sink:
                     with open(sink, "a", encoding="utf-8", errors="ignore") as sf:
                         sf.write(out if out.endswith("\n") else out + "\n")
             if err:
+                pathlib.Path(step_err).write_text(err, encoding="utf-8")
                 with open(raw + ".stderr", "a", encoding="utf-8", errors="ignore") as ef:
                     ef.write(err if err.endswith("\n") else err + "\n")
                 # keep a short stderr marker in stdout buffer for evidence
                 for line in err.splitlines()[:3]:
-                    line=line.strip()
+                    line = line.strip()
                     if line:
                         self.buf.append(f"[stderr:{name}] {line[:300]}")
             with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                 rf.write(f"### END {name} exit={p.returncode}\n\n")
+            if p.returncode != 0:
+                self.errors.append(f"step {name} exit={p.returncode}")
         except subprocess.TimeoutExpired:
-            status["error"] = f"timeout>{min(timeout,3600)}s"
+            exit_code = 124
+            status["exit"] = 124
+            status["error"] = f"timeout>{min(timeout, 3600)}s"
             with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                 rf.write(f"### END {name} error=timeout\n\n")
-            self.buf.append(f"[timeout:{name}] exceeded {min(timeout,3600)}s")
+            self.buf.append(f"[timeout:{name}] exceeded {min(timeout, 3600)}s")
+            self.errors.append(f"step {name} timeout")
         except Exception as ex:
+            exit_code = 1
+            status["exit"] = 1
             status["error"] = str(ex)
             with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
                 rf.write(f"### END {name} error={ex}\n\n")
             self.buf.append(f"[error:{name}] {ex}")
+            self.errors.append(f"step {name} error={ex}")
+        duration = int((time.time() - started) * 1000)
+        status["duration_ms"] = duration
+        rel_out = os.path.relpath(step_out, self.run_dir)
+        self.steps.append({
+            "name": name,
+            "provider": name,
+            "argv": [real],
+            "role": role,
+            "required": required,
+            "continue_on_fail": continue_on_fail,
+            "exit_code": exit_code,
+            "duration_ms": duration,
+            "stderr": pathlib.Path(step_err).read_text(encoding="utf-8", errors="ignore")[:1000],
+            "output_artifact": rel_out,
+            "parser": parser_id or self.parser_id,
+        })
+        self.prev_path = step_out
         self.provider_status.append(status)
-        return 0
+        return exit_code
 
     def finalize(self, out, raw):
         lines = self.buf
@@ -287,6 +618,76 @@ class Ctx:
         with open(raw, "a", encoding="utf-8", errors="ignore") as rf:
             rf.write("\n".join(footer) + "\n")
         sys.stdout.write("\n".join(lines + footer))
+        # structured evidence + result envelope
+        parsed = _parse_evidence(self.kind, lines)
+        finished_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        duration_ms = int((time.time() - self.t0) * 1000)
+        out_bytes = pathlib.Path(out).read_bytes() if os.path.isfile(out) else b""
+        out_rel = os.path.relpath(out, self.run_dir)
+        raw_rel = os.path.relpath(raw, self.run_dir)
+        wl_path, wl_source, wl_fallback = _wordlist_path()
+        artifacts = [
+            {"kind": self.kind, "path": out_rel, "lines": len(lines), "size": len(out_bytes), "sha256": hashlib.sha256(out_bytes).hexdigest(), "parser": self.parser_id, "wordlist_source": wl_source, "fallback_used": bool(wl_fallback)},
+            {"kind": "raw", "path": raw_rel, "size": os.path.getsize(raw) if os.path.isfile(raw) else 0},
+        ]
+        outputs = [{
+            "kind": self.kind,
+            "schema": "84n.output.v1",
+            "parser_id": self.parser_id,
+            "path": out_rel,
+            "preview": "\n".join(str(x) for x in lines[:40])[:4000],
+            "tags": ["recon", self.kind],
+            "parsed": parsed,
+            "artifacts": artifacts,
+        }]
+        result_status = "done"
+        if self.errors and lines:
+            result_status = "partial"
+        if not lines:
+            result_status = "failed"
+        envelope = {
+            "schema": RESULT_SCHEMA,
+            "phase": "recon",
+            "capability_id": self.cap.get("id", ""),
+            "action": self.action.get("name", ""),
+            "target": self.target,
+            "status": result_status,
+            "exit_code": 0 if result_status != "failed" else 1,
+            "started_at": self.started_at,
+            "finished_at": finished_at,
+            "duration_ms": duration_ms,
+            "steps": self.steps,
+            "artifacts": artifacts,
+            "outputs": outputs,
+            "parsed": parsed,
+            "input_outputs": self.input_outputs,
+            "errors": self.errors,
+            "wordlists_used": [{"name": "subdomains", "path": wl_path, "source": wl_source, "fallback": bool(wl_fallback)}],
+            "output_contract": self.output_contract,
+        }
+        try:
+            result_path = os.environ.get("E84N_RESULT_PATH", "").strip()
+            json_arg = self.inputs.get("json_result")
+            if not result_path and json_arg and json_arg != "true":
+                result_path = str(json_arg)
+            if not result_path:
+                result_path = os.path.join(self.run_dir, "result.json")
+            ensure_dir(str(pathlib.Path(result_path).parent))
+            with open(result_path, "w", encoding="utf-8") as rf:
+                json.dump(envelope, rf, indent=2)
+            with open(os.path.join(self.run_dir, "outputs.json"), "w", encoding="utf-8") as of:
+                json.dump({
+                    "schema": "84n.outputs.v1",
+                    "phase": "recon",
+                    "capability_id": self.cap.get("id", ""),
+                    "action": self.action.get("name", ""),
+                    "target": self.target,
+                    "created_at": finished_at,
+                    "outputs": outputs,
+                    "input_outputs": self.input_outputs,
+                }, of, indent=2)
+        except Exception as ex:
+            self.errors.append(f"envelope_write: {ex}")
         # run metadata
         meta = {
             "capability": self.cap.get("id"),
@@ -295,7 +696,11 @@ class Ctx:
             "inputs": self.inputs,
             "out_file": out,
             "raw_file": raw,
+            "output_kind": self.kind,
+            "parser": self.parser_id,
             "providers": self.provider_status,
+            "steps": self.steps,
+            "input_outputs": self.input_outputs,
         }
         try:
             with open(os.path.join(self.run_dir, "run.json"), "w", encoding="utf-8") as mf:
@@ -306,7 +711,7 @@ class Ctx:
 
     def execute(self):
         out = self.out_path(self.action["out_file"])
-        raw = out + ".raw"
+        raw = os.path.join(self.rawdir, slug(self.action["name"]) + ".raw.txt")
         ensure_dir(str(pathlib.Path(out).parent))
         for p in (out, raw, raw + ".stderr"):
             if os.path.exists(p):
@@ -314,15 +719,20 @@ class Ctx:
         targets = os.path.join(self.run_dir, slug(self.action["name"]) + "_targets.tmp.txt")
         if os.path.exists(targets):
             os.remove(targets)
+        self.prev_path = ""
+        step_idx = 0
         if self.action.get("discover"):
             label, cmd = self.action["discover"]
-            self.run_provider(label, cmd, raw, sink=targets)
+            self.run_provider(label, cmd, raw, sink=targets, step_idx=step_idx, role="resolve", parser_id=self.parser_id)
+            self.prev_path = targets if os.path.isfile(targets) and os.path.getsize(targets) > 0 else self.prev_path
+            step_idx += 1
         for label, cmd in self.action["cmds"]:
-            self.run_provider(label, cmd, raw)
+            self.run_provider(label, cmd, raw, step_idx=step_idx, role="probe" if step_idx == 0 else "discover", parser_id=self.parser_id)
+            step_idx += 1
         return self.finalize(out, raw)
 
 
-def A(name, label, out, cmds, inputs=None, post=None, discover=None, timeout=900, tc="normal", noise="low", depth="", parser="lines", success=".+", failure="", provides=None, requires=None, idempotent=True, network=True):
+def A(name, label, out, cmds, inputs=None, post=None, discover=None, timeout=900, tc="normal", noise="low", depth="", parser="lines", success=".+", failure="", provides=None, requires=None, idempotent=True, network=True, bindings=None, output_kind=None, chain=None, wordlist_refs=None):
     name = " ".join(str(name).upper().split())
     label = " ".join(str(label).upper().split())
     return {
@@ -350,6 +760,10 @@ def A(name, label, out, cmds, inputs=None, post=None, discover=None, timeout=900
         "noise": noise,
         "discover": discover,
         "cmds": cmds,
+        "output_kind": output_kind,
+        "chain": chain or [],
+        "wordlist_refs": wordlist_refs or [],
+        "bindings": bindings or [],
     }
 
 
@@ -2343,6 +2757,167 @@ ACTIONS_REPORT = [
     ], post=["dedupe"], timeout=180, tc="short", depth="confirm"),
 ]
 
+ADVANCED_ACTIONS_BY_CAP = {
+    "recon.scope-intake": [
+        A("Wildcard Noise Floor", "Wildcard Noise Floor", "{artifacts}/scope/wildcard_noise.txt", [
+            ("seed", "python3 -c \"import random,string; [print(''.join(random.choice(string.ascii_lowercase) for _ in range(10)) + '.{domain}') for _ in range(12)]\""),
+            ("probe", "while read h; do printf '%s ' \"$h\"; dig +short A \"$h\" 2>/dev/null | head -2 | tr '\\n' ' '; echo; done < {prev} > {artifacts}/scope/wildcard_noise_probe.txt; cat {artifacts}/scope/wildcard_noise_probe.txt"),
+            ("floor", "awk 'NF>1{for(i=2;i<=NF;i++) print $i}' {artifacts}/scope/wildcard_noise_probe.txt | sort -u > {artifacts}/scope/wildcard_noise_ips.txt; cat {artifacts}/scope/wildcard_noise_ips.txt"),
+            ("summary", "printf 'noise_ips=%s\\n' \"$(wc -l < {artifacts}/scope/wildcard_noise_ips.txt 2>/dev/null || echo 0)\""),
+        ], inputs=IN_DOMAIN, timeout=180, tc="short", depth="passive", output_kind="scope", provides=["artifact:wildcard_noise_ips.txt"]),
+        A("Seed Lattice Expand", "Seed Lattice Expand", "{artifacts}/scope/seed_lattice.txt", [
+            ("seeded", "printf '%s\\n' '{target}' | sed 's#^https\\?://##;s#/.*$##' | tr '[:upper:]' '[:lower:]' | sort -u"),
+            ("variants", "while read d; do echo \"$d\"; echo \"www.$d\"; echo \"mail.$d\"; echo \"api.$d\"; done < {prev} | sort -u"),
+            ("resolve", "while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done < {prev} | head -200"),
+            ("write", "cat {prev} 2>/dev/null | head -200 > {artifacts}/scope/seed_lattice.txt; cat {artifacts}/scope/seed_lattice.txt"),
+        ], inputs=IN_TARGET, timeout=180, tc="short", depth="passive", output_kind="scope"),
+    ],
+    "recon.subdomain-discovery": [
+        A("CT Grammar Synthesis", "CT Grammar Synthesis", "{artifacts}/subdomains/ct_grammar.txt", [
+            ("ct", "curl -s --max-time 30 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | python3 -c \"import sys,json,re; d=json.load(sys.stdin); names=sorted(set(n.replace('*.','').lower() for x in d for n in re.split(r'[,\\s]+', x.get('name_value','')) if n)); [print(n) for n in names if n.endswith('{domain}')]\""),
+            ("grammar", "sed -E 's/^[^.]+//' {prev} | sort | uniq -c | sort -rn | head -30"),
+            ("predict", "while read n; do echo \"$n\"; done < {prev} > {artifacts}/subdomains/ct_grammar.txt; cat {artifacts}/subdomains/ct_grammar.txt"),
+            ("resolve", "command -v dnsx >/dev/null 2>&1 && dnsx -silent -a < {prev} 2>/dev/null | head -300 || cat {prev}"),
+        ], inputs=IN_DOMAIN, timeout=600, tc="long", depth="passive", output_kind="subdomains"),
+        A("Takeover Graph Recombine", "Takeover Graph Recombine", "{artifacts}/subdomains/takeover_graph.txt", [
+            ("hosts", "cat {bound_hosts_file} {artifacts}/subs.txt {artifacts}/subdomains/*.txt 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -300"),
+            ("cname", "while read h; do c=$(dig +short CNAME \"$h\" 2>/dev/null | head -1); [ -n \"$c\" ] && echo \"$h -> $c\"; done < {prev}"),
+            ("dangling", "while read h; do c=$(dig +short CNAME \"$h\" 2>/dev/null | head -1); if [ -n \"$c\" ] && ! host \"$c\" >/dev/null 2>&1; then echo \"DANGLING $h $c\"; fi; done < {prev} | sort -u"),
+            ("merge", "cat {prev} 2>/dev/null | head -200 > {artifacts}/subdomains/takeover_graph.txt; cat {artifacts}/subdomains/takeover_graph.txt"),
+        ], inputs=IN_DOMAIN, timeout=600, tc="normal", depth="confirm", output_kind="subdomains", bindings=[{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "live_urls"], "phases": ["recon"]}}]),
+    ],
+    "recon.dns-mapping": [
+        A("DNS Graph Enrich", "DNS Graph Enrich", "{artifacts}/dns/graph_enrich.txt", [
+            ("records", "for t in A AAAA CNAME MX NS TXT SOA CAA SRV; do echo \"## $t\"; dig +short $t '{domain}' 2>/dev/null | head -40; done"),
+            ("hosts", "grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' {prev} 2>/dev/null | sort -u | head -200"),
+            ("resolve", "while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done < {prev} | head -300"),
+            ("write", "cat {prev} 2>/dev/null | head -300 > {artifacts}/dns/graph_enrich.txt; cat {artifacts}/dns/graph_enrich.txt"),
+        ], inputs=IN_DOMAIN, timeout=300, tc="normal", depth="passive", output_kind="dns"),
+    ],
+    "recon.live-host-probe": [
+        A("Live Probe Chain", "Live Probe Chain", "{artifacts}/live/live_chain.jsonl", [
+            ("hosts", "cat {bound_hosts_file} {artifacts}/subs.txt {artifacts}/subdomains/*.txt 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -400"),
+            ("httpx", "command -v httpx >/dev/null 2>&1 && httpx -silent -status-code -title -tech-detect -json < {prev} 2>/dev/null || while read h; do c=$(curl -s -o /dev/null -w '%{http_code}' --max-time 8 \"https://$h\" 2>/dev/null); [ \"$c\" != \"000\" ] && echo \"{\\\"host\\\":\\\"$h\\\",\\\"url\\\":\\\"https://$h\\\",\\\"status_code\\\":$c}\"; done < {prev}"),
+            ("write", "cat {prev} 2>/dev/null | head -600 > {artifacts}/live/live_chain.jsonl; cat {artifacts}/live/live_chain.jsonl"),
+        ], inputs=IN_DOMAIN, timeout=600, tc="normal", depth="active", output_kind="live_urls", bindings=[{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains"], "phases": ["recon"]}}]),
+    ],
+    "recon.port-discovery": [
+        A("Port Service Pipeline", "Port Service Pipeline", "{artifacts}/ports/port_pipeline.txt", [
+            ("hosts", "cat {bound_hosts_file} {artifacts}/subs.txt 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -120"),
+            ("ports", "while read h; do echo \"== $h\"; command -v naabu >/dev/null 2>&1 && echo \"$h\" | naabu -silent -top-ports 100 2>/dev/null || nmap -Pn -n --top-ports 50 -T4 \"$h\" 2>/dev/null | grep -E '^[0-9]+/'; done < {prev} | head -400"),
+            ("services", "nmap -Pn -n -sV --version-light -p 22,80,443,445,3389,8080 '{target}' 2>/dev/null | grep -E '^[0-9]+/' | head -80 || true"),
+            ("write", "cat {prev} 2>/dev/null | head -500 > {artifacts}/ports/port_pipeline.txt; cat {artifacts}/ports/port_pipeline.txt"),
+        ], inputs=IN_TARGET, timeout=900, tc="long", depth="active", output_kind="ports", bindings=[{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "live_urls"], "phases": ["recon"]}}]),
+    ],
+    "recon.service-fingerprint": [
+        A("CPE Fingerprint Ladder", "CPE Fingerprint Ladder", "{artifacts}/service/cpe_ladder.txt", [
+            ("ports", "cat {bound_ports_file} {artifacts}/ports/*.txt 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}|([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -60"),
+            ("nmap", "head -20 {prev} | while read h; do nmap -Pn -sV --version-light -p 1-1024 \"$h\" 2>/dev/null | grep -E '^[0-9]+/'; done | head -300"),
+            ("cpe", "head -100 {prev} 2>/dev/null | grep -Eo '([a-zA-Z0-9_-]+[ /][0-9][0-9A-Za-z._-]*)' | sort -u | head -120"),
+            ("write", "cat {prev} 2>/dev/null | head -400 > {artifacts}/service/cpe_ladder.txt; cat {artifacts}/service/cpe_ladder.txt"),
+        ], inputs=IN_TARGET, timeout=1200, tc="long", depth="confirm", output_kind="services", bindings=[{"key": "ports_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["ports"], "phases": ["recon"]}}]),
+    ],
+    "recon.url-harvesting": [
+        A("Archive Delta URL Ladder", "Archive Delta URL Ladder", "{artifacts}/urls/archive_delta.txt", [
+            ("seed", "printf '%s\\n' '{url}' '{domain}' | sort -u"),
+            ("cdx", "curl -s --max-time 30 'https://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=text&fl=original&collapse=urlkey&limit=500' 2>/dev/null | head -500"),
+            ("gau", "command -v gau >/dev/null 2>&1 && echo '{domain}' | gau 2>/dev/null | head -300 || true"),
+            ("merge", "cat {prev} 2>/dev/null | sort -u > {artifacts}/urls/archive_delta.txt; cat {artifacts}/urls/archive_delta.txt"),
+        ], inputs=IN_DOMAIN, timeout=600, tc="long", depth="passive", output_kind="urls", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "scope"], "phases": ["recon"]}}]),
+    ],
+    "recon.js-analysis": [
+        A("JS Source Ladder", "JS Source Ladder", "{artifacts}/js/source_ladder.txt", [
+            ("fetch", "curl -sL --max-time 20 '{url}' 2>/dev/null | grep -Eo '<script[^>]+src=[\"'\"'][^\"'\"']+' | sed -E 's/.*src=[\"'\"']//' | head -80"),
+            ("abs", "while read s; do case \"$s\" in http*) echo \"$s\";; //*) echo \"https:$s\";; *) echo \"{url}/$s\";; esac; done < {prev} | sed 's#//+#/#g' | sort -u"),
+            ("maps", "head -30 {prev} | while read js; do curl -sL --max-time 15 \"$js\" 2>/dev/null | grep -Eo 'sourceMappingURL=[^ */]+' | head -3; echo \"$js\"; done | tee {artifacts}/js/source_ladder.txt"),
+            ("secrets", "grep -Eo '(https?://[^\"'\"' ]+|/api/[a-zA-Z0-9_/-]+|api[_-]?key|token|secret|AKIA[0-9A-Z]{16}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})' {artifacts}/js/source_ladder.txt 2>/dev/null | sort -u | head -300"),
+        ], inputs=IN_URL, timeout=900, tc="long", depth="active", output_kind="js_assets", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "content"], "phases": ["recon"]}}]),
+        A("JS Secret Decode Ladder", "JS Secret Decode Ladder", "{artifacts}/js/secret_decode.txt", [
+            ("scan", "cat {bound_urls_file} {artifacts}/js/*.txt {artifacts}/urls/*.txt 2>/dev/null | grep -Eo '(https?://[^\"'\"' ]+|/api/[a-zA-Z0-9_/-]+|(/[a-zA-Z0-9_/-]+\\.js))' | sort -u | head -100"),
+            ("fetch", "head -20 {prev} | while read u; do case \"$u\" in /*) u=\"{url}$u\";; esac; curl -sL --max-time 12 \"$u\" 2>/dev/null | head -c 50000; echo; done > {artifacts}/js/secret_decode_raw.txt; wc -c {artifacts}/js/secret_decode_raw.txt"),
+            ("decode", "grep -Eo '(?:[A-Za-z0-9+/]{24,}={0,2})' {artifacts}/js/secret_decode_raw.txt 2>/dev/null | head -40 | while read b; do echo \"$b\" | base64 -d 2>/dev/null | head -c 200; echo; done | head -200 > {artifacts}/js/secret_decode.txt; cat {artifacts}/js/secret_decode.txt"),
+        ], inputs=IN_URL, timeout=600, tc="long", depth="active", output_kind="js_assets", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "content"], "phases": ["recon"]}}]),
+    ],
+    "recon.parameter-discovery": [
+        A("Parameter Grammar Mining", "Parameter Grammar Mining", "{artifacts}/params/grammar_mine.txt", [
+            ("sources", "cat {bound_urls_file} {artifacts}/urls/*.txt {artifacts}/js/*.txt 2>/dev/null | sort -u | head -80"),
+            ("patterns", "for w in id page file path url cmd exec query search name user redirect view dir action debug lang template callback token api_key password next ref q sort filter include load src dest; do echo \"$w\"; done | sort -u"),
+            ("mine", "head -30 {prev} 2>/dev/null; curl -sL --max-time 15 '{url}' 2>/dev/null | grep -Eio '(name|id|key|param)=[\"'\"'][A-Za-z0-9_.-]+' | sed -E 's/.*=[\"'\"']//' | sort -u | head -120"),
+            ("write", "cat {prev} 2>/dev/null | sort -u | head -300 > {artifacts}/params/grammar_mine.txt; cat {artifacts}/params/grammar_mine.txt"),
+        ], inputs=IN_URL, timeout=300, tc="short", depth="active", output_kind="params", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets", "content"], "phases": ["recon"]}}]),
+    ],
+    "recon.api-discovery": [
+        A("API Schema Synthesizer", "API Schema Synthesizer", "{artifacts}/api/schema_synth.txt", [
+            ("specs", "for p in swagger.json openapi.json api-docs v2/api-docs v3/api-docs swagger-ui/index.html graphql graphql/schema .well-known/openapi.json; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 10 '{url}/$p'); [ \"$c\" != \"404\" ] && echo \"$c {url}/$p\"; done"),
+            ("paths", "head -20 {prev} | while read c u; do echo \"== $u\"; curl -sL --max-time 12 \"$u\" 2>/dev/null | grep -Eo '\"(/[a-zA-Z0-9_{}./-]+)\"' | head -30; done | tee {artifacts}/api/schema_synth.txt"),
+            ("graphql", "curl -s --max-time 12 -H 'Content-Type: application/json' -d '{\"query\":\"{__schema{types{name}}}\"}' '{url}/graphql' 2>/dev/null | head -c 1500"),
+            ("write", "cat {prev} 2>/dev/null | head -300 > {artifacts}/api/schema_synth.txt; cat {artifacts}/api/schema_synth.txt"),
+        ], inputs=IN_URL, timeout=300, tc="normal", depth="active", output_kind="api_schema", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets"], "phases": ["recon"]}}]),
+    ],
+    "recon.content-discovery": [
+        A("Soft404 Noise Calibrated Discovery", "Soft404 Noise Calibrated Discovery", "{artifacts}/content/soft404_calibrated.txt", [
+            ("calibrate", "for i in 1 2 3 4 5; do curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -m 10 '{url}/__nope_$i$(date +%s)'; done | sort -u"),
+            ("baseline", "cut -d' ' -f1 {prev} 2>/dev/null | sort -u | grep -E '200|301|302|403' | head -5"),
+            ("probe", "for p in admin api .env .git/HEAD backup.zip config.php uploads robots.txt sitemap.xml; do out=$(curl -s -o /dev/null -w '%{http_code} %{size_download}' -m 10 '{url}/$p'); echo \"$out $p\"; done | head -100"),
+            ("write", "cat {prev} 2>/dev/null | sort -u > {artifacts}/content/soft404_calibrated.txt; cat {artifacts}/content/soft404_calibrated.txt"),
+        ], inputs=IN_URL, timeout=300, tc="normal", depth="active", output_kind="content", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon"]}}]),
+    ],
+    "recon.vhost": [
+        A("VHOST Differential Matrix", "VHOST Differential Matrix", "{artifacts}/vhost/diff_matrix.txt", [
+            ("base", "curl -s -o /dev/null -w '%{http_code} %{size_download} %{title}\\n' -m 10 '{url}' 2>/dev/null; curl -s -m 10 '{url}' 2>/dev/null | md5sum | awk '{print $1}'"),
+            ("labels", "cat {artifacts}/scope/seed_lattice.txt {artifacts}/subs.txt 2>/dev/null | grep -Eo '^[a-zA-Z0-9_-]+' | sort -u | head -60; for l in dev staging test admin portal internal vpn api; do echo \"$l\"; done | sort -u"),
+            ("matrix", "while read l; do h=\"$l.{domain}\"; out=$(curl -s -o /tmp/84n-vh.$$ -w '%{http_code} %{size_download}' -m 8 -H \"Host: $h\" -H \"X-Forwarded-Host: $h\" \"{url}\"); hash=$(md5sum /tmp/84n-vh.$$ 2>/dev/null | awk '{print $1}'); echo \"$out $hash $h\"; done < {prev} | head -120; rm -f /tmp/84n-vh.$$"),
+            ("write", "grep -v '^404' {prev} 2>/dev/null | sort -u > {artifacts}/vhost/diff_matrix.txt; cat {artifacts}/vhost/diff_matrix.txt"),
+        ], inputs=IN_URL + IN_DOMAIN, timeout=600, tc="normal", depth="active", output_kind="vhosts", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "subdomains"], "phases": ["recon"]}}]),
+    ],
+    "recon.origin-discovery": [
+        A("Origin Flight Correlation", "Origin Flight Correlation", "{artifacts}/origin/flight_correlation.txt", [
+            ("dns", "dig +short A '{domain}' 2>/dev/null; dig +short CNAME '{domain}' 2>/dev/null; dig +short MX '{domain}' 2>/dev/null | awk '{print $NF}'; dig +short TXT '{domain}' 2>/dev/null | grep -Eo 'ip4:[0-9.]+' | cut -d: -f2"),
+            ("mail", "while read h; do dig +short A \"$h\" 2>/dev/null; done < {prev} | sort -u"),
+            ("tls", "echo | openssl s_client -connect {domain}:443 -servername {domain} 2>/dev/null | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -80"),
+            ("merge", "cat {prev} 2>/dev/null | sort -u > {artifacts}/origin/flight_correlation.txt; cat {artifacts}/origin/flight_correlation.txt"),
+        ], inputs=IN_DOMAIN, timeout=300, tc="normal", depth="passive", output_kind="origins", bindings=[{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "dns", "certificates", "waf_cdn"], "phases": ["recon"]}}]),
+    ],
+    "recon.cloud-storage": [
+        A("Cloud Bucket Grammar", "Cloud Bucket Grammar", "{artifacts}/cloud/grammar_scan.txt", [
+            ("base", "echo '{target}' | sed 's#^https\\?://##;s#/.*$##' | cut -d. -f1 | sort -u"),
+            ("variants", "while read b; do for s in '' '-dev' '-prod' '-stage' '-backup' '-assets' '-public' '-private' '-media' '-files' '-static' '-cdn' '-data' '-logs'; do echo \"$b$s\"; done; done < {prev} | sort -u | head -80"),
+            ("probe", "while read n; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 6 \"https://$n.s3.amazonaws.com\" 2>/dev/null); [ \"$c\" != \"404\" ] && [ \"$c\" != \"000\" ] && echo \"$c s3://$n\"; c=$(curl -s -o /dev/null -w '%{http_code}' -m 6 \"https://storage.googleapis.com/$n\" 2>/dev/null); [ \"$c\" != \"404\" ] && [ \"$c\" != \"000\" ] && echo \"$c gs://$n\"; done < {prev} | head -120"),
+            ("write", "cat {prev} 2>/dev/null | sort -u > {artifacts}/cloud/grammar_scan.txt; cat {artifacts}/cloud/grammar_scan.txt"),
+        ], inputs=IN_TARGET, timeout=600, tc="long", depth="active", output_kind="cloud_assets", bindings=[{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains"], "phases": ["recon"]}}]),
+    ],
+    "recon.screenshot": [
+        A("Screenshot Perceptual Cluster", "Screenshot Perceptual Cluster", "{artifacts}/screenshot/cluster.txt", [
+            ("urls", "cat {bound_urls_file} {artifacts}/live.txt {artifacts}/urls/*.txt 2>/dev/null | grep -Eo 'https?://[^ ]+' | sort -u | head -120"),
+            ("shots", "mkdir -p {artifacts}/screenshot/shots; head -30 {prev} | while read u; do n=$(echo \"$u\" | md5sum | cut -c1-10); command -v gowitness >/dev/null 2>&1 && gowitness scan single -u \"$u\" --screenshot-path {artifacts}/screenshot/shots >/dev/null 2>&1 || true; echo \"$n $u\"; done"),
+            ("cluster", "ls -1 {artifacts}/screenshot/shots 2>/dev/null | head -50; head -30 {prev} 2>/dev/null | awk '{print $2}' | sort -u > {artifacts}/screenshot/cluster.txt; cat {artifacts}/screenshot/cluster.txt"),
+        ], inputs=IN_URL, timeout=900, tc="long", depth="active", output_kind="screenshots", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon"]}}]),
+    ],
+    "recon.takeover": [
+        A("Takeover Confidence Chain", "Takeover Confidence Chain", "{artifacts}/takeover/confidence.txt", [
+            ("hosts", "cat {bound_hosts_file} {artifacts}/subs.txt {artifacts}/subdomains/*.txt 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -200"),
+            ("cname", "while read h; do c=$(dig +short CNAME \"$h\" 2>/dev/null | head -1); [ -n \"$c\" ] && echo \"$h -> $c\"; done < {prev}"),
+            ("fingerprint", "while read h c; do if [ -n \"$c\" ]; then if ! host \"$c\" >/dev/null 2>&1; then echo \"DANGLING $h $c\"; else echo \"RESOLVES $h $c\"; fi; fi; done < {prev} | sort -u"),
+            ("write", "cat {prev} 2>/dev/null | head -200 > {artifacts}/takeover/confidence.txt; cat {artifacts}/takeover/confidence.txt"),
+        ], inputs=IN_DOMAIN, timeout=600, tc="normal", depth="confirm", output_kind="takeovers", bindings=[{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "dns", "live_urls"], "phases": ["recon"]}}]),
+    ],
+    "recon.code-leakage": [
+        A("Secret Ladder Scan", "Secret Ladder Scan", "{artifacts}/secrets/ladder_scan.txt", [
+            ("sources", "cat {bound_urls_file} {artifacts}/urls/*.txt {artifacts}/js/*.txt 2>/dev/null | sort -u | head -100"),
+            ("grep", "head -40 {prev} 2>/dev/null | while read u; do curl -sL --max-time 10 \"$u\" 2>/dev/null | head -c 50000; echo; done | grep -Eio '(AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[0-9A-Za-z_-]{35}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})' | sort -u"),
+            ("write", "cat {prev} 2>/dev/null | head -200 > {artifacts}/secrets/ladder_scan.txt; cat {artifacts}/secrets/ladder_scan.txt"),
+        ], inputs=IN_TARGET, timeout=600, tc="normal", depth="active", output_kind="secrets", bindings=[{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["urls", "live_urls", "js_assets", "content"], "phases": ["recon"]}}]),
+    ],
+    "recon.attack-surface-graph": [
+        A("Graph Confidence Merge", "Graph Confidence Merge", "{artifacts}/graph/confidence_merge.txt", [
+            ("collect", "find {artifacts} -type f -name '*.txt' ! -name 'confidence_merge.txt' -exec cat {} + 2>/dev/null | head -5000"),
+            ("hosts", "grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' {prev} 2>/dev/null | sort -u | head -500"),
+            ("ips", "grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}' {prev} 2>/dev/null | sort -u | head -300"),
+            ("write", "printf 'hosts=%s\\nips=%s\\n' \"$(wc -l < {prev} 2>/dev/null || echo 0)\" \"$(grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}' {prev} 2>/dev/null | sort -u | wc -l)\" > {artifacts}/graph/confidence_merge.txt; cat {artifacts}/graph/confidence_merge.txt"),
+        ], inputs=IN_DOMAIN, timeout=300, tc="normal", depth="confirm", output_kind="graph", bindings=[{"key": "findings_from", "type": "output", "mode": "json", "required": False, "accepts": {"kinds": ["subdomains", "live_urls", "ports", "services", "technologies", "urls", "params", "secrets"], "phases": ["recon"]}}]),
+    ],
+}
+
 CAPABILITIES = [
     (CAP_RECON_SCOPE_INTAKE, ACTIONS_SCOPE_INTAKE),
     (CAP_RECON_SUBDOMAIN_DISCOVERY, ACTIONS_SUBDOMAIN_DISCOVERY),
@@ -2380,6 +2955,13 @@ CAPABILITIES = [
     (CAP_RECON_ATTACK_SURFACE_GRAPH, ACTIONS_ATTACK_SURFACE_GRAPH),
     (CAP_RECON_REPORT, ACTIONS_REPORT),
 ]
+
+# Append v4 advanced chained actions while preserving every legacy action.
+for _cap, _acts in CAPABILITIES:
+    _existing = {a["name"] for a in _acts}
+    for _ex in ADVANCED_ACTIONS_BY_CAP.get(_cap["id"], []):
+        if _ex["name"] not in _existing:
+            _acts.append(_ex)
 
 
 def find_capability(cid):
@@ -2433,15 +3015,71 @@ def _provider_bins():
     return sorted(bins)
 
 
+def _chain_from_action(a, cap_id, kind, parser_id):
+    steps = []
+    if a.get("discover"):
+        label, cmd = a["discover"]
+        steps.append((label, cmd))
+    for item in (a.get("cmds") or []):
+        if isinstance(item, (list, tuple)) and len(item) >= 2:
+            steps.append((item[0], item[1]))
+    if a.get("chain"):
+        return a["chain"]
+    chain = []
+    kinds = {
+        "scope": "scope", "subdomains": "subdomains", "dns": "dns", "emails": "emails",
+        "whois": "whois", "certificates": "certificates", "asn": "asn", "ips": "ips",
+        "cloud_assets": "cloud_assets", "usernames": "usernames", "people": "people",
+        "technologies": "technologies", "waf_cdn": "waf_cdn", "origins": "origins",
+        "live_urls": "live_urls", "ports": "ports", "services": "services",
+        "banners": "banners", "network": "network", "urls": "urls",
+        "archive_urls": "archive_urls", "js_assets": "js_assets", "params": "params",
+        "api_schema": "api_schema", "content": "content", "vhosts": "vhosts",
+        "git_exposure": "git_exposure", "secrets": "secrets", "metadata": "metadata",
+        "screenshots": "screenshots", "takeovers": "takeovers", "netenum": "netenum",
+        "iot": "iot", "graph": "graph", "report": "report",
+    }
+    for idx, (label, cmd) in enumerate(steps):
+        cmd_s = str(cmd).strip()
+        token = cmd_s.split()[0] if cmd_s else "shell"
+        token = token.strip("'\"")
+        if any(ch in token for ch in "{}$()`|;&<>") or token in ("for", "if", "while", "echo", "printf", "cat", "head", "grep", "find"):
+            token = "shell"
+        role = "resolve" if idx == 0 else ("discover" if "curl" in cmd_s or "dig" in cmd_s or "httpx" in cmd_s or "subfinder" in cmd_s or "cat " in cmd_s else "probe")
+        out_rel = f"chain/{idx:02d}_{slug(str(label)) or 'step'}/stdout.txt"
+        chain.append({
+            "name": str(label),
+            "tool": token,
+            "role": role,
+            "required": False,
+            "continue_on_fail": True,
+            "in": ["{prev}"] if idx > 0 else [],
+            "out": out_rel,
+            "parser": parser_id,
+        })
+    if not chain:
+        chain.append({"name": "single", "tool": "shell", "role": "probe", "required": True, "continue_on_fail": False, "in": [], "out": "chain/00_single/stdout.txt", "parser": parser_id})
+    return chain
+
+
 def build_manifest():
     caps = []
+    all_parsers = set()
     for cap, acts in CAPABILITIES:
         entry = dict(cap)
+        entry["schema"] = SCHEMA_VERSION
+        kind = CAP_OUTPUT_KIND.get(cap["id"], "text")
+        entry["parser"] = KIND_PARSER.get(kind, "recon_lines_json")
+        entry["provides"] = list(cap.get("provides") or [])
         entry["operations"] = []
         for a in acts:
             op = dict(a)
+            op_kind = _infer_kind(cap["id"], a)
+            parser_id = KIND_PARSER.get(op_kind, "recon_lines_json")
+            chain = _chain_from_action(a, cap["id"], op_kind, parser_id)
             op.pop("cmds", None)
             op.pop("discover", None)
+            op.pop("bindings", None)
             args = ["--run", "--capability", cap["id"], "--action", a["name"], "--target", "{target}"]
             # include declared inputs for contract/dispatch clarity
             for inp in (op.get("inputs") or []):
@@ -2450,18 +3088,78 @@ def build_manifest():
                     continue
                 args.extend([f"--{k}", "{" + k + "}"])
             op["args"] = args
+            op["parser"] = parser_id
+            op["output_contract"] = {
+                "schema": "84n.output.v1",
+                "kind": op_kind,
+                "fields": ["key", "attrs", "evidence_ref"],
+                "artifact_roles": ["raw", "normalized", "summary"],
+            }
+            op["evidence_kind"] = op_kind
+            bindings = list(CAP_BINDINGS.get(cap["id"], [])) + list(a.get("bindings") or [])
+            seen_b = set()
+            op_bindings = []
+            for b in bindings:
+                bk = b.get("key")
+                if bk and bk not in seen_b:
+                    seen_b.add(bk)
+                    op_bindings.append(b)
+            op["input_bindings"] = op_bindings
+            op["chain"] = chain
+            op["wordlist_refs"] = list(a.get("wordlist_refs") or (["subdomains"] if cap["id"] in ("recon.subdomain-discovery", "recon.url-harvesting", "recon.content-discovery", "recon.vhost") else []))
+            op["risk"] = cap.get("risk", "R1")
+            op["phase"] = "recon"
+            all_parsers.add(parser_id)
             entry["operations"].append(op)
         caps.append(entry)
     return {
-        "schema": 3,
+        "schema": SCHEMA_VERSION,
+        "engine_min_version": "2.0.0",
         "phase": {"id": "recon", "name": "Reconnaissance", "order": 1},
+        "parsers": sorted(all_parsers),
+        "wordlists": WORDLISTS,
         "capabilities": caps,
         "providers": [{"name": p, "binary": p} for p in _provider_bins()],
     }
 
 
+def _selftest():
+    errors = []
+    m = build_manifest()
+    if m.get("schema") != SCHEMA_VERSION:
+        errors.append("schema != 4")
+    if m.get("phase", {}).get("id") != "recon":
+        errors.append("phase id")
+    caps = m.get("capabilities", [])
+    ops = [o for c in caps for o in c.get("operations", [])]
+    if len(ops) < 351:
+        errors.append("legacy operations missing")
+    if any(not o.get("chain") for o in ops):
+        errors.append("operation missing chain")
+    if any(not o.get("input_bindings") for o in ops if o.get("name") in ("PASSIVE SWEEP", "LIVE PROBE CHAIN", "PARAMETER GRAMMAR MINING", "CLOUD BUCKET GRAMMAR")):
+        errors.append("advanced output binding missing")
+    parsers = set(m.get("parsers") or [])
+    if any(o.get("parser") not in parsers for o in ops):
+        errors.append("parser not registered")
+    names = {o.get("name") for o in ops}
+    for required in ("WILDCARD NOISE FLOOR", "CT GRAMMAR SYNTHESIS", "ORIGIN FLIGHT CORRELATION", "JS SOURCE LADDER", "CLOUD BUCKET GRAMMAR", "VHOST DIFFERENTIAL MATRIX", "PARAMETER GRAMMAR MINING", "SCREENSHOT PERCEPTUAL CLUSTER", "GRAPH CONFIDENCE MERGE"):
+        if required not in names:
+            errors.append("advanced action missing: " + required)
+    parsed = _parse_evidence("subdomains", ["api.example.com", "https://web.example.com/x", "10.0.0.5"])
+    kinds = {a["kind"] for a in parsed["assets"]}
+    if not {"host", "url", "ip"}.issubset(kinds):
+        errors.append("parser fixture failed: " + str(kinds))
+    secret_parsed = _parse_evidence("secrets", ["AKIAIOSFODNN7EXAMPLE", "https://x.test/?token=abc"])
+    if not any(a["kind"] == "secret" for a in secret_parsed["assets"]):
+        errors.append("secret parser fixture failed")
+    print(json.dumps({"ok": not errors, "schema": m.get("schema"), "capabilities": len(caps), "operations": len(ops), "parsers": len(parsers), "errors": errors}, indent=2))
+    return 0 if not errors else 1
+
+
 def main(argv):
     args = parse_args(argv)
+    if args.get("selftest") == "true":
+        return _selftest()
     if args.get("manifest") == "true":
         print(json.dumps(build_manifest(), indent=2))
         return 0
