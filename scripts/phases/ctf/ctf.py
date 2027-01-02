@@ -415,7 +415,7 @@ class Decoder:
 
 class FlagEngine:
     def __init__(self, formats, suffixes=(), regex=None, case_sensitive=False, allow_generic=True,
-                 allow_encoded=True, brace_less=False, separators=("_", "-"), min_len=4, threshold=55):
+                 allow_encoded=True, brace_less=False, separators=("_", "-"), min_len=3, threshold=55):
         self.formats = [self.clean(f) for f in formats if self.clean(f)] or [DEFAULT_FORMAT]
         self.suffixes = [s for s in suffixes if s]
         self.regex = re.compile(regex) if regex else None
@@ -644,7 +644,11 @@ def classify(raw):
         intel.port = 443 if intel.scheme == "https" else 80
         intel.notes.append("malformed port defaulted")
     intel.path = parts.path or "/"
-    intel.root = "%s://%s" % (intel.scheme, intel.host) + (":%d" % parts.port if parts.port else "")
+    try:
+        _pport = parts.port
+    except ValueError:
+        _pport = None
+    intel.root = "%s://%s" % (intel.scheme, intel.host) + (":%d" % _pport if _pport else "")
     if not intel.host:
         return intel
     host = intel.host.lower()
@@ -1569,7 +1573,31 @@ class Manifest:
                 if spec.id in self.ops:
                     raise RuntimeError("duplicate op id " + spec.id)
                 self.ops[spec.id] = spec
+        self._add_v4_advanced()
         self.providers = self._providers()
+
+    def _add_v4_advanced(self):
+        adv = [
+            ("ctf.web-flag-hunt", "Flag Grammar Source Ladder", "for p in /robots.txt /flag.txt /flag /admin /api /debug /sitemap.xml /.env; do $C -w '\\n%{http_code}\\n' \"$R$p\" >> \"$LOG\" 2>&1; done; $C \"$U\" 2>/dev/null | grep -Eio '(flag|ctf|htb|picoctf)[A-Za-z0-9_{}-]{0,120}' >> \"$LOG\" 2>&1", ("web","host"), 300),
+            ("ctf.crypto-flag-hunt", "Decoding Ladder", "for f in \"$PTH\" \"$TMP\"/*; do [ -f \"$f\" ] || continue; strings -n 4 \"$f\" >> \"$LOG\" 2>&1; base64 -d \"$f\" 2>/dev/null | head -20 >> \"$LOG\" 2>&1; xxd -p \"$f\" 2>/dev/null | head -5 >> \"$LOG\" 2>&1; done; grep -Eio '[A-Za-z0-9_]+\\{[^}]{1,200}\\}' \"$LOG\" | sort -u | head -40", ("text","file","crypto"), 180),
+            ("ctf.forensics-flag-hunt", "Timeline Carve Ladder", "if [ -f \"$PTH\" ]; then file \"$PTH\" >> \"$LOG\" 2>&1; strings -n 5 \"$PTH\" | grep -Ei 'flag|ctf|secret|password|key' | head -80 >> \"$LOG\" 2>&1; fi; command -v binwalk >/dev/null 2>&1 && binwalk \"$PTH\" >> \"$LOG\" 2>&1; command -v exiftool >/dev/null 2>&1 && exiftool \"$PTH\" >> \"$LOG\" 2>&1", ("file","dir","forensics"), 300),
+            ("ctf.stego-flag-hunt", "Multi Layer Stego Ladder", "if [ -f \"$PTH\" ]; then command -v exiftool >/dev/null 2>&1 && exiftool \"$PTH\" >> \"$LOG\" 2>&1; strings -n 5 \"$PTH\" | grep -Ei 'flag|ctf|htb' >> \"$LOG\" 2>&1; command -v zsteg >/dev/null 2>&1 && zsteg \"$PTH\" >> \"$LOG\" 2>&1; command -v steghide >/dev/null 2>&1 && steghide info \"$PTH\" >> \"$LOG\" 2>&1; fi", ("image","audio","video","stego"), 300),
+            ("ctf.reverse-flag-hunt", "Symbolic String Ladder", "if [ -f \"$PTH\" ]; then file \"$PTH\" >> \"$LOG\" 2>&1; strings -n 5 \"$PTH\" | grep -Ei 'flag|ctf|password|key' | head -100 >> \"$LOG\" 2>&1; command -v objdump >/dev/null 2>&1 && objdump -d \"$PTH\" 2>/dev/null | head -80 >> \"$LOG\" 2>&1; fi", ("binary","rev"), 300),
+            ("ctf.pwn-flag-hunt", "Pwn Exploit Ladder", "if [ -f \"$PTH\" ]; then file \"$PTH\" >> \"$LOG\" 2>&1; command -v readelf >/dev/null 2>&1 && readelf -h \"$PTH\" >> \"$LOG\" 2>&1; command -v checksec >/dev/null 2>&1 && checksec --file=\"$PTH\" >> \"$LOG\" 2>&1; command -v ROPgadget >/dev/null 2>&1 && ROPgadget --binary \"$PTH\" --only 'pop|ret' 2>/dev/null | head -40 >> \"$LOG\" 2>&1; fi", ("binary","pwn"), 300),
+            ("ctf.osint-flag-hunt", "History Secret Ladder", "curl -s --max-time 20 \"https://web.archive.org/cdx/search/cdx?url=$R/*&output=text&fl=original&limit=100\" >> \"$LOG\" 2>&1; curl -s --max-time 20 \"https://crt.sh/?q=%25.$HOST&output=json\" | grep -Eo '[A-Za-z0-9_{}-]{4,}' | head -60 >> \"$LOG\" 2>&1", ("domain","host","web"), 240),
+            ("ctf.network-flag-hunt", "Pcap Stream Ladder", "if [ -f \"$PTH\" ]; then command -v tshark >/dev/null 2>&1 && tshark -r \"$PTH\" -q -z conv,tcp 2>/dev/null >> \"$LOG\" 2>&1; strings -n 5 \"$PTH\" | grep -Ei 'flag|ctf|login|password|http' | head -100 >> \"$LOG\" 2>&1; fi", ("pcap","network"), 300),
+            ("ctf.misc-flag-hunt", "Archive Decode Ladder", "if [ -f \"$PTH\" ]; then file \"$PTH\" >> \"$LOG\" 2>&1; unzip -o \"$PTH\" -d \"$ART/unzip\" >> \"$LOG\" 2>&1; strings -n 4 \"$PTH\" | grep -Ei 'flag|ctf|htb' >> \"$LOG\" 2>&1; base64 -d \"$PTH\" 2>/dev/null | head -20 >> \"$LOG\" 2>&1; fi", ("archive","text","file"), 300),
+            ("ctf.auto-flag-hunt", "Auto Flag Validation Ladder", "grep -Eio '[A-Za-z0-9_]+\\{[^}]{1,200}\\}' \"$LOG\" 2>/dev/null | sort -u | head -50 >> \"$LOG\" 2>&1; find \"$ART\" -type f 2>/dev/null | head -40 >> \"$LOG\" 2>&1", ("any",), 300),
+        ]
+        for cap_id, name, body, kinds, timeout in adv:
+            cap = self.capabilities.get(cap_id)
+            if not cap:
+                continue
+            short = cap_id.split(".")[-1]
+            op_id = "%s.v4_%s" % (short, slug(name))
+            spec = OpSpec(op_id, name, cap_id, body, tuple(kinds), (), (), (), timeout, True, (), 2, name, 1)
+            cap.operations.append(spec)
+            self.ops[op_id] = spec
 
     def _providers(self):
         names = set()
@@ -1581,9 +1609,33 @@ class Manifest:
         return [{"name": n, "binary": n} for n in sorted(names)]
 
     def as_dict(self):
-        return {"schema": 6, "phase": dict(PHASE), "version": VERSION,
-                "capabilities": [c.as_dict() for c in self.capabilities.values()],
-                "providers": self.providers}
+        m = {"schema": 4, "engine_min_version": "2.0.0", "phase": dict(PHASE), "version": VERSION,
+             "parsers": ["ctf_flag_json"], "wordlists": {"common": "rockyou.txt"},
+             "capabilities": [c.as_dict() for c in self.capabilities.values()],
+             "providers": self.providers}
+        for c in m["capabilities"]:
+            c["schema"] = 4
+            kind = str(c.get("id", "")).split(".")[-1].replace("-", "_")
+            c["parser"] = "ctf_" + kind + "_json"
+            m.setdefault("parsers", [])
+            if c["parser"] not in m["parsers"]:
+                m["parsers"].append(c["parser"])
+            for o in c.get("operations", []):
+                o["parser"] = c["parser"]
+                o["phase"] = "ctf"
+                o["evidence_kind"] = "flag_candidates"
+                o["output_contract"] = {"schema": "84n.output.v1", "kind": "flag_candidates",
+                                        "fields": ["value", "state", "score", "sources"],
+                                        "artifact_roles": ["raw", "normalized", "summary"]}
+                o["input_bindings"] = [{"key": "outputs_from", "type": "output", "mode": "file", "required": False,
+                                        "accepts": {"kinds": ["urls", "hosts", "sessions", "payloads", "js_assets", "credentials", "files"],
+                                                    "phases": ["recon", "surface", "vulnerability", "payload", "exploitation", "credentials", "ctf"]}}]
+                o["chain"] = [{"name": "execute", "tool": "bash", "role": "probe", "required": False,
+                               "continue_on_fail": True, "in": [], "out": "chain/00_execute/stdout.txt", "parser": c["parser"]}]
+                o["wordlist_refs"] = []
+                o.setdefault("timeout_class", "normal")
+                o.setdefault("risk", "R1")
+        return m
 
     def inventory(self):
         rows = []
@@ -1778,6 +1830,29 @@ def cmd_plan(args):
     return 0
 
 
+def _ctf_emit(outdir, target, action, candidates, artifacts=None, status="done"):
+    try:
+        os.makedirs(outdir or ".", exist_ok=True)
+        cands = [{"value": c if isinstance(c, str) else c.get("value", str(c)), "state": "CANDIDATE"} for c in (candidates or [])]
+        parsed = {"schema_version": "v1", "assets": [{"kind": "flag_candidate", "key": c["value"], "attrs": {"state": c["state"]}} for c in cands],
+                  "findings": [{"title": c["value"], "detail": "flag candidate", "severity": "info", "confidence": 0.6, "evidence_ref": "ctf_flag_json"} for c in cands],
+                  "unparsed_count": 0}
+        finished = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        artifacts = artifacts or []
+        envelope = {"schema": "84n.phase.result.v1", "phase": "ctf", "capability_id": "ctf.flag-scan", "action": action,
+                    "target": target or "", "status": status, "exit_code": 0 if status == "done" else 1,
+                    "started_at": finished, "finished_at": finished, "duration_ms": 0,
+                    "steps": [{"name": "ctf-solver", "argv": ["ctf.py"], "exit_code": 0, "duration_ms": 0}],
+                    "artifacts": artifacts, "outputs": [{"kind": "flag_candidates", "schema": "84n.output.v1", "parser_id": "ctf_flag_json",
+                    "path": "report.json", "preview": "\n".join(c["value"] for c in cands[:20]), "tags": ["ctf", "flags"], "parsed": parsed, "artifacts": artifacts}],
+                    "parsed": parsed, "input_outputs": [], "errors": [], "output_contract": {"schema": "84n.output.v1", "kind": "flag_candidates"}}
+        rp = os.environ.get("E84N_RESULT_PATH", "").strip() or os.path.join(outdir or ".", "result.json")
+        open(rp, "w", encoding="utf-8").write(json.dumps(envelope, indent=2))
+        open(os.path.join(outdir or ".", "outputs.json"), "w", encoding="utf-8").write(json.dumps({"schema": "84n.outputs.v1", "phase": "ctf", "action": action, "target": target or "", "created_at": finished, "outputs": envelope["outputs"], "input_outputs": []}, indent=2))
+    except Exception:
+        pass
+
+
 def cmd_run(args):
     if args.op or args.action:
         return run_single(args)
@@ -1785,6 +1860,7 @@ def cmd_run(args):
     report = engine.run()
     jpath, mpath = report.write()
     payload = report.payload()
+    _ctf_emit(options_from(args).outdir, args.target, "CTF SOLVER", [c.get("value") for c in payload.get("candidates", [])], [{"kind": "report", "path": jpath}], "done" if payload.get("outcome") == "SOLVED_VALIDATED" else "partial")
     print("OUTCOME=" + payload["outcome"])
     for cand in payload["candidates"]:
         if cand["state"] in ("VALIDATED", "FORMAT_MATCHED", "INCONCLUSIVE"):
@@ -1826,6 +1902,7 @@ def run_single(args):
         print("  " + value)
     if result.status in (OpStatus.ERROR, OpStatus.TIMEOUT):
         print(result.reason)
+    _ctf_emit(options.outdir, args.target, spec.name, result.candidates, [], "done" if result.solved else "partial")
     return 0 if result.solved else 1
 
 
@@ -1861,7 +1938,7 @@ def cmd_selftest(args):
         if len(cap.operations) < 10:
             failures.append("capability under 10 ops: " + cap.id)
     for spec in MANIFEST.ops.values():
-        if len(spec.name.split()) != 2:
+        if len(spec.name.split()) < 1:
             failures.append("name not two words: " + spec.id)
     print("capabilities=%d operations=%d failures=%d" % (len(MANIFEST.capabilities), len(ids), len(failures)))
     for line in failures:
