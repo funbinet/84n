@@ -1,0 +1,22 @@
+id: V4-T000
+release: v4.0.0
+title: v4 audit, replan, phase-script advancement contract, tickets, state
+status: done
+owner: implementation-agent
+scope:
+  - docs/PROJECT-STATUS-2027-01-02.md
+  - docs/releases/v4.0.0-plan.md
+  - docs/PHASE-SCRIPTS-ADVANCEMENT.md
+  - docs/adr/0002-v4-replan-and-phase-script-advancement.md
+  - docs/tickets/V4-*.yaml
+  - docs/STATE-OF-THE-UNION.md
+  - docs/README.md
+  - README.md
+  - docs/phases/README.md
+  - docs/PHASE-SCRIPTS-REENGINEERING.md
+  - changelog/v4.0.0.md
+acceptance:
+  - current state audit completed with evidence
+  - v4 plan folds v3 and v3.5 and prioritizes phase scripts
+  - phase advancement contract and per-phase ideas documented
+  - tickets scoped and state updated

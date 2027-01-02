@@ -1,0 +1,16 @@
+id: V4-T001
+release: v4.0.0
+title: output graph database, API, filtered output input selector
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-storage/migrations/006_v4_outputs.sql
+  - engine/crates/e84n-storage/src/**
+  - engine/crates/e84n-core/src/**
+  - engine/crates/e84n-api/src/**
+  - ui/src/**
+acceptance:
+  - outputs persisted with tenant/target/source action/timestamp/parser/artifacts
+  - API filters compatible outputs per action input
+  - UI dropdown shows compatible outputs only with action name and timestamp
+  - run consumes bound output path/JSON and records provenance

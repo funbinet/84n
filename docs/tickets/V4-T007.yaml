@@ -1,0 +1,13 @@
+id: V4-T007
+release: v4.0.0
+title: worker leases, observability, and Helm completion
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-storage/**
+  - engine/crates/e84n-api/src/**
+  - deploy/**
+acceptance:
+  - worker lease/heartbeat/resume API and tests
+  - metrics/traces/health SLOs exposed
+  - Helm chart install/upgrade smoke documented

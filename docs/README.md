@@ -30,3 +30,17 @@
 ./scripts/run.sh
 # http://127.0.0.1:8411
 ```
+
+## Current status (2027-01-02, v4.0.0 active)
+The active release plan is now `releases/v4.0.0-plan.md`. It folds v3.0.0 and
+v3.5.0 into one umbrella release and makes phase-script advancement the primary
+track. Read next:
+- `PROJECT-STATUS-2027-01-02.md` (honest current state audit)
+- `PHASE-SCRIPTS-ADVANCEMENT.md` (schema 4 contract, output-as-input, per-phase blueprints)
+- `releases/v4.0.0-plan.md` (v4 backlog, output graph, payload forge, C2, AI operator, UI)
+- `../changelog/v4.0.0.md` (live ledger)
+- `adr/0002-v4-replan-and-phase-script-advancement.md`
+
+v3.0.0/v3.5.0 plan files are retained as historical inputs and are superseded
+by v4.0.0. No git tags existed before 2027-01-02; v2.0.0 core is on main but
+untagged.

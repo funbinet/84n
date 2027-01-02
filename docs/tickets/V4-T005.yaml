@@ -1,0 +1,14 @@
+id: V4-T005
+release: v4.0.0
+title: AI operator adapter, typed tool bus, approvals, budgets, UI
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-storage/migrations/008_v4_ai_approvals.sql
+  - engine/crates/e84n-api/src/**
+  - ui/src/screens/AIOperator.tsx
+  - ui/src/lib/api.ts
+acceptance:
+  - OpenAI-compatible/Ollama/llama.cpp/vLLM provider config with ABLITERATOR_API_KEY env support
+  - typed tool calls, dry-run/approval enforcement, token/cost budget, streaming
+  - prompt-injection fixture cannot execute unapproved shell/tool; kill switch works

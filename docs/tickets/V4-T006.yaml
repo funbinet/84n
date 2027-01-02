@@ -1,0 +1,11 @@
+id: V4-T006
+release: v4.0.0
+title: UI modernization, accessibility, and operator surfaces
+status: planned
+owner: unassigned
+scope:
+  - ui/src/**
+acceptance:
+  - brand colors/identity retained; modern layout and flow improved
+  - keyboard/focus/ARIA/confirm/toast/loading/empty/error states pass smoke
+  - credentials/loot/findings/approvals/run chain visibility accessible

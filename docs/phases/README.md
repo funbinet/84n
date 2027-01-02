@@ -39,3 +39,18 @@ This folder contains professional, action-by-action blueprints for each 84N phas
 7. Troubleshooting
 8. Smoke-test matrix/status
 9. Known limits
+
+## v4.0.0 advancement documentation (2027-01-02)
+- Authoritative script contract and per-phase advancement blueprints:
+  `../PHASE-SCRIPTS-ADVANCEMENT.md`.
+- Per-phase docs to be created/updated as each script is advanced, in order:
+  `recon.md`, `surface.md`, `vulnerability.md`, `payload.md`, `exploitation.md`,
+  `escalation.md`, `credentials.md`, `lateral.md`, `persistence.md`,
+  `wireless.md`, `ctf.md`.
+- Existing `ctf.md` (322 actions claimed) and `recon.md` (older schema/action
+  counts) are stale relative to current manifests (CTF 291 operations, recon 35
+  capabilities / 351 operations) and must be reconciled during their V4-S
+  updates.
+- New phase docs must include: stable capability/action IDs, chain steps,
+  parser IDs and output contracts, input binding/dropdown compatibility,
+  failure/timeout/fallback matrix, advanced methodology, and smoke status.

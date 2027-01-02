@@ -52,3 +52,59 @@ Last updated: 2026-01-01 (session: v2.0.0 implementation complete)
 - Commit pushed to main: f76e29e (and follow-up docs commit).
 - Next: v3.0.0 platform implementation (AI operator, workers/leases, provider
   egress plugins, reports/console, observability/Helm) then v3.5.0 lethal.
+
+## Session 2027-01-02 (v4.0.0 replan + phase-script advancement plan)
+
+### What changed this session (V4-T000)
+- Created evidence-based status audit: `docs/PROJECT-STATUS-2027-01-02.md`.
+  Key facts: no git tags exist; v2.0.0 core is on main (`a238531`) but untagged;
+  v3.0.0 and v3.5.0 are docs/tickets only; AI operator, worker leases, C2,
+  payload generation, and output DB/input selector are unimplemented; all 11
+  scripts parse manifests (80,281 lines, 282 capabilities, 3,573 operations)
+  but schemas drift (1/3/6), zero chain fields, no result envelopes, mostly
+  `lines` parsers; `docs/phases/ctf.md` and `recon.md` are stale; 9 phases lack
+  blueprints.
+- Created v4.0.0 umbrella plan folding v3/v3.5 scope into one release:
+  `docs/releases/v4.0.0-plan.md` (output graph, filtered output-as-input
+  dropdown, payload forge, C2 console, AI operator with `ABLITERATOR_API_KEY`,
+  UI modernization/accessibility, phase scripts, release gates).
+- Created authoritative phase-script advancement contract and per-phase
+  blueprints: `docs/PHASE-SCRIPTS-ADVANCEMENT.md`.
+- Created ADR 0002: `docs/adr/0002-v4-replan-and-phase-script-advancement.md`.
+- Created v4 ledger `changelog/v4.0.0.md`, tickets `docs/tickets/V4-T000.yaml`,
+  `V4-T001..T008.yaml`, and `V4-S01..S11.yaml`.
+- Updated pointers in `docs/README.md`, `README.md`, `docs/phases/README.md`,
+  `docs/PHASE-SCRIPTS-REENGINEERING.md` to make v4.0.0 active.
+- Added redacted `ABLITERATOR_API_KEY` placeholder to `.env.example` (real key
+  remains in local `.env` and `~/.bashrc`, never committed).
+
+### Gate / evidence results
+- `python3 scripts/phases/<phase>/<phase>.py --manifest` succeeded for all 11
+  scripts on 2027-01-02.
+- `cargo test --manifest-path engine/Cargo.toml` could not run in this workspace
+  because `cargo` is not installed (`cargo: No such file or directory`).
+- `npm --prefix ui run build` could not run because `ui/node_modules` is absent
+  (`tsc: not found`). `node`/`npm` exist under `~/.nvm/current/bin`.
+- No runtime code changed this session; no test regressions expected from docs.
+
+### In flight / blocked
+- Awaiting operator approval of the v4.0.0 plan and `V4-S01` recon advancement
+  blueprint before starting the recon script implementation.
+- Build/E2E verification is blocked in this environment by missing Rust
+  toolchain and missing UI node_modules; CI/container must run gates or
+  dependencies must be provisioned.
+
+### Next agent must do first
+1. Read `docs/PROJECT-STATUS-2027-01-02.md`,
+   `docs/releases/v4.0.0-plan.md`, `docs/PHASE-SCRIPTS-ADVANCEMENT.md`, and
+   `docs/tickets/V4-S01.yaml`.
+2. After operator approval, implement **V4-S01 recon** (`scripts/phases/recon/recon.py`):
+   schema 4 manifest, chained advanced methods from section 5.1, result envelope
+   + `outputs.json`, input bindings, parser fixtures, preserve all existing
+   35 capability IDs and 351 action names, update `docs/phases/recon.md`.
+3. Run `python3 -m py_compile`, manifest parse/validation, and recon self-tests;
+   commit and push the recon script, then stop and wait for operator approval
+   before `V4-S02 surface`.
+4. Pair script work with core tickets `V4-T001` (output graph/API/filtered
+   dropdown) and `V4-T002` (envelope/parser ingestion) so the UI input picker
+   and DB output selection can consume recon outputs end-to-end.

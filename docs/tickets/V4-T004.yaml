@@ -1,0 +1,14 @@
+id: V4-T004
+release: v4.0.0
+title: C2 control plane, adapters, and C2 console UI
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-storage/migrations/007_v4_payload_c2.sql
+  - engine/crates/e84n-api/src/**
+  - ui/src/screens/C2.tsx
+  - ui/src/lib/api.ts
+acceptance:
+  - profile/listener/session/task/event lifecycle persisted and audited
+  - mock/local adapter plus Sliver/Havoc adapter interface
+  - UI monitors sessions, re-establish/close, run tasks, stream events, kill switch

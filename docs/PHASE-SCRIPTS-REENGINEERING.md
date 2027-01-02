@@ -230,3 +230,16 @@ Safety rules while scripts are updated:
   findings from banner noise.
 - Existing target/action IDs remain stable.
 - Blueprint and audit matrix status are updated for that phase.
+
+## 9. v4.0.0 advancement expansion (2027-01-02)
+`docs/PHASE-SCRIPTS-ADVANCEMENT.md` is the authoritative schema 4 expansion of
+this contract for v4.0.0. It adds:
+- canonical schema 4 requirements for every operation (chains, parsers, output
+  contracts, input bindings, wordlist refs, risk/noise/timeouts),
+- result envelope and `outputs.json` output manifest requirements,
+- saved output graph and filtered output-as-input dropdown semantics,
+- per-phase advanced offensive methodology blueprints for all eleven phases,
+- the one-script-at-a-time commit/push/approval workflow.
+
+Legacy schema 1/3/6 manifests remain loadable by the engine during migration;
+existing capability and action IDs must not be renamed or removed.

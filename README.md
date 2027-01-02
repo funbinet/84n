@@ -40,3 +40,13 @@ Read in order:
 
 ## License
 See [LICENSE](LICENSE).
+
+## Current status (2027-01-02)
+- v2.0.0 core is implemented on `main` (commit `a238531`) but was not tagged.
+- v3.0.0 and v3.5.0 were docs/tickets only; no AI operator, C2 console, payload
+  generation, worker queue, or output database existed.
+- Active plan is now `docs/releases/v4.0.0-plan.md`, with phase-script
+  advancement as the primary track (`docs/PHASE-SCRIPTS-ADVANCEMENT.md`).
+- Honest audit: `docs/PROJECT-STATUS-2027-01-02.md`.
+- Phase scripts are upgraded one at a time (recon first), committed/pushed per
+  script, and await operator approval before the next.

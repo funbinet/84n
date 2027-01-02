@@ -1,0 +1,14 @@
+id: V4-T008
+release: v4.0.0
+title: v4 migrations, release gates, upgrade/rollback drill, tag v4.0.0
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-storage/**
+  - docs/releases/v4.0.0-plan.md
+  - changelog/v4.0.0.md
+  - .github/workflows/**
+acceptance:
+  - regression, migrations up/down/up, UI build, script tests green
+  - SBOM/security/container evidence archived
+  - upgrade/rollback drill recorded and signed tag v4.0.0 created

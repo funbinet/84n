@@ -1,0 +1,15 @@
+id: V4-S05
+release: v4.0.0
+title: advance exploitation phase script (schema 4 chained output-aware)
+status: planned
+owner: unassigned
+scope:
+  - scripts/phases/exploitation/exploitation.py
+  - docs/phases/exploitation.md
+  - docs/PHASE-SCRIPTS-ADVANCEMENT.md
+acceptance:
+  - existing capability and action IDs preserved and new advanced methods added
+  - every action has schema 4 chain, parser, timeout, output contract, input bindings
+  - result envelope and outputs.json emitted; output-as-input bindings resolved
+  - parser fixtures, manifest validation, py_compile and self-tests pass
+  - phase blueprint updated and commit pushed; wait for operator approval

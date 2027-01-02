@@ -1,0 +1,14 @@
+id: V4-T002
+release: v4.0.0
+title: parser pipeline and result envelope ingestion
+status: planned
+owner: unassigned
+scope:
+  - schemas/**
+  - engine/crates/e84n-core/src/parser.rs
+  - engine/crates/e84n-core/src/harvest.rs
+  - engine/crates/e84n-api/src/jobs.rs
+acceptance:
+  - scripts result envelopes validate and persist outputs/findings/artifacts
+  - parser registry shared with phase parsers and evidence refs retained
+  - processed output compact and human meaningful, raw preserved

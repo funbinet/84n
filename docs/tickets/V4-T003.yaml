@@ -1,0 +1,14 @@
+id: V4-T003
+release: v4.0.0
+title: payload vault, generation API, and Payload Forge UI
+status: planned
+owner: unassigned
+scope:
+  - engine/crates/e84n-storage/migrations/007_v4_payload_c2.sql
+  - engine/crates/e84n-api/src/**
+  - ui/src/screens/Payloads.tsx
+  - ui/src/lib/api.ts
+acceptance:
+  - generate payload from UI and save to vault with metadata/hash
+  - download/copy/delete/preview works and record is tenant scoped
+  - generated payload selectable as input binding in exploitation/payload actions
