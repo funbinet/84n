@@ -1,7 +1,7 @@
 id: V4-S10
 release: v4.0.0
 title: advance wireless phase script (schema 4 chained output-aware)
-status: planned
+status: review
 owner: unassigned
 scope:
   - scripts/phases/wireless/wireless.py
