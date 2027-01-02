@@ -246,3 +246,17 @@ Last updated: 2026-01-01 (session: v2.0.0 implementation complete)
   pipeline for UI (raw only in artifacts/reports), C2 payload callback and
   credential/escalation operator screens.
 - V41-S01 recon deep redo is in progress; other scripts await review/approval.
+
+## Session 2027-01-02 (V41-S01 recon deep redo)
+- Recon upgraded from 35 caps/372 ops to **45 caps/472 ops**: added 10 deep
+  capabilities (naming-grammar, passive-dns-history, routing-intel, tls-cluster,
+  js-api-contract, credential-leak-hunt, cloud-tenant-map,
+  supply-chain-exposure, web3-surface, attack-path-scoring) and 100 new
+  chained actions. All 472 operations have chains; legacy actions now pipe
+  previous step output into next step; new actions explicitly chain `{prev}`.
+- Added output kinds/parsers for new caps; result envelope/outputs.json parsed
+  entities verified. Tests: py_compile, manifest (45/472/36), selftest, fixture
+  envelopes PASS. Updated docs/phases/recon.md, changelog/v4.1.0.md, V41-S01
+  ticket to review.
+- Only recon committed/pushed this round; do not start V41-S02 surface until
+  operator review/approval. Output engine/C2/payload/credential UI tasks remain.

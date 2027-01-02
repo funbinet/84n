@@ -1,7 +1,7 @@
 id: V41-S01
 release: v4.1.0
 title: deep redo recon phase script (45+ cap target, chained actions, enriched outputs)
-status: planned
+status: review
 owner: unassigned
 scope:
   - scripts/phases/recon/recon.py

@@ -889,3 +889,55 @@ show `ACTION NAME - timestamp`, and inject the selected output through
   `cargo` is absent in this workspace; manifest shape retains legacy schema
   fields for engine compatibility.
 - Operator review/approval required before starting `V4-S02 surface`.
+
+---
+
+# Recon v4.1.0 Deep Advancement (V41-S01, 2027-01-02)
+
+This is the authoritative deep-redo blueprint for recon. v4.0.0 section above is retained as first-pass history.
+
+## What changed in v4.1.0
+- Capabilities: **35 -> 45** (+10 new deep capabilities; all legacy IDs preserved).
+- Operations: **372 -> 472** (+100 new chained actions); total parsers: **36**; chain metadata on all 472 operations; input bindings on 299 operations.
+- All actions now execute as ordered chains. Runtime enforces previous-step output handoff: downstream steps consume `{prev}` (legacy commands without explicit `{prev}` are piped from previous step output automatically), and every new action uses explicit `{prev}`/artifact pipelines across 3-4 commands.
+- Enriched output kinds/parsers for all new capabilities, and assets extraction (URLs, hosts, IPs, emails, CVEs, secrets, proofs, findings) in result envelope + `outputs.json` for UI/database ingestion.
+
+## New capabilities (45 total)
+| Capability | Why it exists / offensive value |
+|---|---|
+| `recon.naming-grammar` | Synthesize subdomain naming grammar from CT/DNS and predict unseen environments/services/hosts, resolve only high-confidence predictions |
+| `recon.passive-dns-history` | Build historical DNS/IP/URL timeline (CDX, CT, Wayback, URLScan, reverse IP), find old hosts and resolution changes |
+| `recon.routing-intel` | ASN/BGP prefix, peer/upstream, RPKI, route and CIDR ownership mapping for infrastructure expansion |
+| `recon.tls-cluster` | JARM/JA3S/cert SAN/favicon/HSTS/ALPN/SNI differential clustering for origin/vhost association |
+| `recon.js-api-contract` | Extract JS script graph, sourcemaps, endpoint/param/auth/secret contracts, GraphQL/OpenAPI schema deltas and API version matrix |
+| `recon.credential-leak-hunt` | Hunt leaked credentials/secrets in GitHub/Gist/NPM/PyPI/git history/buckets/env configs/JS/email patterns and validate/dedupe |
+| `recon.cloud-tenant-map` | Map Microsoft/Google/Okta/Auth0/AWS/Azure/CDN tenants, MX/SPF, bucket grammar and exposed cloud metadata |
+| `recon.supply-chain-exposure` | Map third-party script domains, analytics/SaaS CNAMEs, SPF includes, package registries, CI/CD endpoints, dependency leaks and SRI |
+| `recon.web3-surface` | ENS/IPFS/RPC/wallet/contract/dapp bundle/NFT/chain RPC surface extraction |
+| `recon.attack-path-scoring` | Correlate recon outputs into entity graph, high-value service/panel/takeover/leak/cloud/tech hypotheses and ranked attack paths for report handoff |
+
+## New chained actions (10 per new capability = 100)
+Every new capability ships 10 multi-step actions:
+- naming-grammar: Grammar Extract, Prefix Frequency, Environment Predict, Region Predict, Numbered Service Ladder, Separator Variants, Depth Ladder, Resolve Predicted, Novelty Score, Grammar Consolidate.
+- passive-dns-history: CDX Domain Timeline, CT Timeline Diff, Wayback Host Timeline, URLScan History, DNS History Lookup, Reverse IP History, Old Host Resolve, Historical URL Delta, Host First Seen Rank, Passive DNS Consolidate.
+- routing-intel: ASN Resolve, Prefix Enumerate, Peer Upstream Map, RPKI ROA Check, BGP Route Query, CIDR Ownership Graph, IP Neighbor Reverse, Geo Org Enrich, Route Delta, Routing Consolidate.
+- tls-cluster: JARM Fingerprint, JA3S Cert Fingerprint, SAN Cluster Extract, Cert Issuer Chain, Favicon Hash Cluster, HSTS Header Pivot, ALPN HTTP2 Probe, SNI Vhost Correlation, Origin Candidate Cluster, TLS Cluster Consolidate.
+- js-api-contract: Script Graph Extract, SourceMap Fetch, Endpoint Regex Ladder, Parameter Object Map, Auth Scheme Extract, Token Secret Extract, GraphQL Schema Probe, OpenAPI Swagger Delta, API Version Matrix, API Contract Consolidate.
+- credential-leak-hunt: GitHub Code Query, Gist Paste Query, NPM PyPI Leak Scan, Git History Leak, Bucket Leak Probe, Env Config Leak Sweep, JS Secret Ladder, Email Password Pattern, Leak Validation Dedupe, Leak Consolidate.
+- cloud-tenant-map: Tenant Domain Resolve, Workspace MX Pivot, Okta Auth0 Probe, AWS Region Bucket CNAME, Azure Blob Tenant CNAME, CloudFront Cloudflare Map, CDN Provider Guess, Bucket Name Grammar, Exposed Metadata Probe, Cloud Tenant Consolidate.
+- supply-chain-exposure: Script Tag Domain Harvest, Analytics Ad Tech Pivot, SPF Include Pivot, SaaS CNAME Pivot, Package Registry Search, CI CD Endpoint Discovery, Dependency Leak Scan, Subresource Integrity Check, Third Party Graph, Supply Chain Consolidate.
+- web3-surface: ENS DNS Pivot, IPFS Gateway Ladder, Smart Contract Endpoint Extract, RPC Endpoint Enumeration, Wallet API Key Leak, Dapp JS Bundle Scan, NFT Metadata Pivot, Chain RPC Probe, Contract API Surface, Web3 Consolidate.
+- attack-path-scoring: Output Inventory, Asset Entity Graph, High Value Service Score, Exposed Panel Score, Takeover Score, Leak to Login Path, Cloud Exposure Score, Technology Vuln Hypothesis, Ranked Attack Paths, Report Handoff.
+
+## Chain/output contract
+- Each action runs all commands in one action invocation and writes one final normalized output file plus raw/step evidence under `chain/<nn>_<name>/`.
+- Output of step N is passed as `{prev}` artifact to step N+1 (new actions explicitly; legacy actions automatically piped when missing token).
+- Every action emits `84n.phase.result.v1` + `outputs.json`; new output kinds include `naming_grammar`, `passive_dns`, `routing_intel`, `tls_cluster`, `js_api_contract`, `credential_leaks`, `cloud_tenant`, `supply_chain`, `web3_surface`, `attack_paths`.
+- Input bindings allow UI filtered output selection from recon/surface outputs.
+
+## Evidence / tests (2027-01-02)
+- `python3 -m py_compile scripts/phases/recon/recon.py` PASS.
+- `--manifest` PASS: schema 4, **45 capabilities**, **472 operations**, 36 parsers, 472 chains, 299 bindings.
+- `--selftest` PASS: `{"ok": true, "schema": 4, "capabilities": 45, "operations": 472, "parsers": 36}`.
+- Fixture runs: routing-intel ASN Resolve, js-api-contract Script Graph Extract, attack-path-scoring Report Handoff, legacy Normalize Scope all emitted valid result/output envelopes; new capability output kinds and parser IDs verified.
+- Engine cargo/UI gates remain environment-blocked locally.

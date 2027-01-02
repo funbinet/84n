@@ -69,6 +69,16 @@ CAP_OUTPUT_KIND = {
     "recon.iot-exposure": "iot",
     "recon.attack-surface-graph": "graph",
     "recon.report": "report",
+    "recon.naming-grammar": "naming_grammar",
+    "recon.passive-dns-history": "passive_dns",
+    "recon.routing-intel": "routing_intel",
+    "recon.tls-cluster": "tls_cluster",
+    "recon.js-api-contract": "js_api_contract",
+    "recon.credential-leak-hunt": "credential_leaks",
+    "recon.cloud-tenant-map": "cloud_tenant",
+    "recon.supply-chain-exposure": "supply_chain",
+    "recon.web3-surface": "web3_surface",
+    "recon.attack-path-scoring": "attack_paths",
 }
 
 KIND_PARSER = {
@@ -107,11 +117,31 @@ KIND_PARSER = {
     "iot": "recon_text_json",
     "graph": "recon_graph_json",
     "report": "recon_text_json",
+    "naming_grammar": "recon_naming_grammar_json",
+    "passive_dns": "recon_passive_dns_json",
+    "routing_intel": "recon_routing_intel_json",
+    "tls_cluster": "recon_tls_cluster_json",
+    "js_api_contract": "recon_js_api_contract_json",
+    "credential_leaks": "recon_credential_leaks_json",
+    "cloud_tenant": "recon_cloud_tenant_json",
+    "supply_chain": "recon_supply_chain_json",
+    "web3_surface": "recon_web3_surface_json",
+    "attack_paths": "recon_attack_paths_json",
 }
 
 # Output-as-input binding declarations. The UI uses these to show only
 # compatible saved outputs (source action + timestamp) for the action input.
 CAP_BINDINGS = {
+    "recon.naming-grammar": [{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "dns", "certificates"], "phases": ["recon"]}}],
+    "recon.passive-dns-history": [{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "dns"], "phases": ["recon"]}}],
+    "recon.routing-intel": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "dns", "ips"], "phases": ["recon"]}}],
+    "recon.tls-cluster": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "certificates", "live_urls"], "phases": ["recon"]}}],
+    "recon.js-api-contract": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets", "api_schema"], "phases": ["recon"]}}],
+    "recon.credential-leak-hunt": [{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "secrets", "js_assets", "urls"], "phases": ["recon"]}}],
+    "recon.cloud-tenant-map": [{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "cloud_assets", "dns"], "phases": ["recon"]}}],
+    "recon.supply-chain-exposure": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets", "technologies"], "phases": ["recon"]}}],
+    "recon.web3-surface": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets"], "phases": ["recon"]}}],
+    "recon.attack-path-scoring": [{"key": "findings_from", "type": "output", "mode": "json", "required": False, "accepts": {"kinds": ["subdomains", "live_urls", "ports", "services", "technologies", "urls", "takeovers", "secrets", "cloud_assets"], "phases": ["recon", "surface"]}}],
     "recon.subdomain-discovery": [{"key": "scope_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains"], "phases": ["recon"]}}],
     "recon.dns-mapping": [{"key": "domains_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains"], "phases": ["recon"]}}],
     "recon.live-host-probe": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "hosts"], "phases": ["recon"]}}],
@@ -175,7 +205,7 @@ def _parse_evidence(kind, lines):
         seen.add((k, v))
         assets.append({"kind": k, "key": v, "attrs": attrs or {}})
 
-    if kind in ("scope", "subdomains", "hosts", "live_urls", "vhosts", "origins", "emails", "dns", "certificates", "urls", "archive_urls", "content", "params", "api_schema", "technologies", "waf_cdn", "takeovers", "js_assets", "secrets", "git_exposure"):
+    if kind in ("scope", "subdomains", "hosts", "live_urls", "vhosts", "origins", "emails", "dns", "certificates", "urls", "archive_urls", "content", "params", "api_schema", "technologies", "waf_cdn", "takeovers", "js_assets", "secrets", "git_exposure", "naming_grammar", "passive_dns", "routing_intel", "tls_cluster", "js_api_contract", "credential_leaks", "cloud_tenant", "supply_chain", "web3_surface", "attack_paths"):
         for line in lines:
             s = str(line).strip()
             if not s:
@@ -727,6 +757,9 @@ class Ctx:
             self.prev_path = targets if os.path.isfile(targets) and os.path.getsize(targets) > 0 else self.prev_path
             step_idx += 1
         for label, cmd in self.action["cmds"]:
+            # v4.1 chain standard: downstream command consumes previous step artifact
+            if step_idx > 0 and "{prev}" not in str(cmd):
+                cmd = "cat {prev} | " + str(cmd)
             self.run_provider(label, cmd, raw, step_idx=step_idx, role="probe" if step_idx == 0 else "discover", parser_id=self.parser_id)
             step_idx += 1
         return self.finalize(out, raw)
@@ -2918,6 +2951,392 @@ ADVANCED_ACTIONS_BY_CAP = {
     ],
 }
 
+
+V41_CAPABILITIES = []
+
+def VC(cid, label, summary, provides, requires, inputs=IN_DOMAIN):
+    V41_CAPABILITIES.append(({"id": cid, "phase": "recon", "label": label, "summary": summary,
+        "risk": "R2", "noise": "low", "mitre": ["T1595"], "platforms": ["linux"], "privileges": ["none"],
+        "network": True, "parser": "lines", "timeout": 1200, "opsec_safe": True, "schema": 4,
+        "requires_artifacts": requires, "provides": provides, "inputs": inputs}, []))
+
+def VA(cid, name, out, cmds, timeout=900, tc="normal", depth="active", inputs=IN_DOMAIN):
+    a = A(name, name, out, [("v41_" + str(i) + "_" + re.sub(r"[^a-z0-9]+", "_", str(n).lower()), c) for i, (n, c) in enumerate(cmds)],
+          inputs=inputs, post=["dedupe"], timeout=timeout, tc=tc, depth=depth, provides=["artifact:" + out.replace("{artifacts}/", "")])
+    for cap, acts in V41_CAPABILITIES:
+        if cap["id"] == cid:
+            acts.append(a); break
+
+# 1. naming-grammar
+VC("recon.naming-grammar", "NAMING GRAMMAR", "Synthesize subdomain naming grammar and predict unseen hosts",
+   ["artifact:naming_grammar.txt", "artifact:predicted_hosts.txt"], ["artifact:scope.txt"])
+_ng_base = "{artifacts}/naming_grammar"
+for name, cmds in [
+ ("Grammar Extract", [("ct", "curl -s --max-time 25 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | python3 -c \"import sys,json;d=json.load(sys.stdin);print('\\n'.join(sorted(set(n.strip().lower() for x in d for n in x.get('name_value','').replace('*.','').split() if n.strip()))))\" || true"),
+   ("tokenize", "sed 's/\\.{domain}$//' {prev} 2>/dev/null | tr '-.' '\\n' | sed '/^$/d' | sort | uniq -c | sort -rn | head -80"),
+   ("grammar", "awk '{print $2, $1}' {prev} | head -60")]),
+ ("Prefix Frequency", [("ct", "curl -s --max-time 20 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | grep -Eo '\"[a-z0-9._-]+\\.{domain}\"' | tr -d '\"' | sort -u"),
+   ("prefix", "sed 's/\\.{domain}$//' {prev} | cut -d. -f1 | sort | uniq -c | sort -rn | head -60"),
+   ("write", "cat {prev}")]),
+ ("Environment Predict", [("ct", "curl -s --max-time 20 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | grep -Eo '\"[a-z0-9._-]+\\.{domain}\"' | tr -d '\"' | sort -u"),
+   ("seeds", "sed 's/\\.{domain}$//' {prev} | cut -d. -f1 | sort -u | head -30"),
+   ("predict", "while read b; do for e in dev staging stage test qa uat prod production preprod beta alpha demo sandbox admin portal internal; do echo \"$b-$e.{domain}\"; echo \"$e-$b.{domain}\"; done; done < {prev} | sort -u | head -500")]),
+ ("Region Predict", [("ct", "cat {artifacts}/subs.txt {artifacts}/subdomains/*.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+{domain}' | sort -u | head -200"),
+   ("regions", "for r in us eu apac emea us-east us-west eu-west eu-central ap-south sa-east; do echo $r; done | sort -u"),
+   ("predict", "while read h; do base=$(echo $h | cut -d. -f1); while read r; do echo \"$base-$r.{domain}\"; done < {prev}; done < /dev/null | head -300")]),
+ ("Numbered Service Ladder", [("seeds", "printf '%s\\n' api app web mail vpn git jenkins grafana portal admin"),
+   ("expand", "while read s; do for n in 1 2 3 01 02 101; do echo \"$s$n.{domain}\"; echo \"$s-$n.{domain}\"; done; done < {prev} | sort -u"),
+   ("resolve", "head -150 {prev} | while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done")]),
+ ("Separator Variants", [("seeds", "printf '%s\\n' admin api portal internal mail vpn git dev stage"),
+   ("variants", "while read s; do echo \"$s-api.{domain}\"; echo \"$s_api.{domain}\"; echo \"$sapi.{domain}\"; echo \"$s.api.{domain}\"; done < {prev} | sort -u"),
+   ("resolve", "head -200 {prev} | while read h; do dig +short A \"$h\" 2>/dev/null | sed \"s|^|$h |\"; done | head -100")]),
+ ("Depth Ladder", [("seeds", "printf '%s\\n' {domain}"),
+   ("level1", "for a in app api dev stage admin; do echo \"$a.{domain}\"; done | sort -u"),
+   ("level2", "while read h; do for b in app api dev stage admin internal; do echo \"$b.$h\"; done; done < {prev} | sort -u | head -200")]),
+ ("Resolve Predicted", [("preds", "cat {artifacts}/naming_grammar/*.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+{domain}' | sort -u | head -500"),
+   ("dns", "while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done < {prev} | head -300"),
+   ("write", "cat {prev}")]),
+ ("Novelty Score", [("preds", "cat {artifacts}/naming_grammar/*.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+{domain}' | sort -u | head -600"),
+   ("known", "cat {artifacts}/subs.txt {artifacts}/subdomains/*.txt 2>/dev/null | sort -u > {artifacts}/naming_grammar/known.tmp"),
+   ("score", "grep -vFf {artifacts}/naming_grammar/known.tmp {prev} 2>/dev/null | sort -u | head -300")]),
+ ("Grammar Consolidate", [("merge", "find {artifacts}/naming_grammar -type f -name '*.txt' 2>/dev/null | sort"),
+   ("stats", "cat {artifacts}/naming_grammar/*.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+{domain}' | sort -u | wc -l"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.naming-grammar", name, f"{_ng_base}/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds)
+
+# 2. passive-dns-history
+VC("recon.passive-dns-history", "PASSIVE DNS HISTORY", "Historical DNS/IP/URL timeline and resolution changes",
+   ["artifact:passive_dns.txt"], ["artifact:scope.txt"])
+for name, cmds in [
+ ("CDX Domain Timeline", [("cdx", "curl -s --max-time 25 'https://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=text&fl=original,timestamp&collapse=urlkey&limit=300' 2>/dev/null | head -300"),
+   ("hosts", "awk '{print $1}' {prev} | sed -E 's#https?://##;s#/.*##' | sort -u | head -200"),
+   ("write", "cat {prev}")]),
+ ("CT Timeline Diff", [("ct", "curl -s --max-time 25 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | python3 -c \"import sys,json;d=json.load(sys.stdin);print('\\n'.join(sorted(set((x.get('not_before','')[:10],n.strip()) for x in d for n in x.get('name_value','').split()))))\" || true"),
+   ("dates", "sort -u {prev} | awk '{print $1}' | sort | uniq -c | sort -rn | head -30"),
+   ("write", "cat {prev}")]),
+ ("Wayback Host Timeline", [("urls", "curl -s --max-time 25 'https://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=text&fl=original,timestamp&limit=400' 2>/dev/null | head -400"),
+   ("hosts", "awk '{print $2, $1}' {prev} | sed -E 's#https?://##;s#/.*##' | sort -u | head -200"),
+   ("write", "cat {prev}")]),
+ ("URLScan History", [("search", "curl -s --max-time 20 'https://urlscan.io/api/v1/search/?q=domain:{domain}' 2>/dev/null | head -c 8000"),
+   ("parse", "grep -Eo '\"(domain|ip|url)\": ?\"[^\"]+' {prev} 2>/dev/null | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("DNS History Lookup", [("hackertarget", "curl -s --max-time 20 'https://api.hackertarget.com/hostsearch/?q={domain}' 2>/dev/null | head -100"),
+   ("extract", "grep -Eo '([a-z0-9._-]+\\.)+{domain}(,[0-9.]+)?' {prev} 2>/dev/null | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("Reverse IP History", [("ip", "dig +short A '{domain}' 2>/dev/null | head -3"),
+   ("reverse", "while read i; do curl -s --max-time 20 \"https://api.hackertarget.com/reverseiplookup/?q=$i\" 2>/dev/null; done < {prev} | head -100"),
+   ("hosts", "grep -Eo '([a-z0-9._-]+\\.)+[a-z]{2,}' {prev} 2>/dev/null | sort -u | head -100")]),
+ ("Old Host Resolve", [("hosts", "curl -s --max-time 25 'https://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=text&fl=original&collapse=urlkey&limit=250' 2>/dev/null | sed -E 's#https?://##;s#/.*##' | sort -u | head -100"),
+   ("resolve", "while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("Historical URL Delta", [("old", "cat {artifacts}/urls.txt {artifacts}/archive_urls.txt 2>/dev/null | sort -u"),
+   ("new", "curl -s --max-time 20 'https://web.archive.org/cdx/search/cdx?url=*.{domain}/*&output=text&fl=original&limit=300' 2>/dev/null | sort -u"),
+   ("delta", "comm -23 {prev} {artifacts}/passive_dns/historical_url_delta.new 2>/dev/null | head -200")]),
+ ("Host First Seen Rank", [("ct", "curl -s --max-time 20 'https://crt.sh/?q=%25.{domain}&output=json' 2>/dev/null | grep -Eo '\"not_before\":\"[^\"]+\"|\"[a-z0-9._-]+\\.{domain}\"' | head -200"),
+   ("rank", "sort -u {prev} | head -150"),
+   ("write", "cat {prev}")]),
+ ("Passive DNS Consolidate", [("merge", "find {artifacts}/passive_dns -type f -name '*.txt' 2>/dev/null | sort"),
+   ("hosts", "cat {artifacts}/passive_dns/*.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+{domain}|([0-9]{1,3}\\.){3}[0-9]{1,3}' | sort -u | head -300"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.passive-dns-history", name, f"{_ng_base}/../passive_dns/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=900)
+
+# 3. routing-intel
+VC("recon.routing-intel", "ROUTING INTEL", "BGP ASN, prefix, peer, RPKI and CIDR ownership intelligence",
+   ["artifact:routing_intel.txt"], ["artifact:scope.txt"], IN_TARGET)
+for name, cmds in [
+ ("ASN Resolve", [("ip", "dig +short A '{target}' 2>/dev/null | head -1"),
+   ("whois", "while read ip; do whois \"$ip\" 2>/dev/null | grep -Ei 'origin|asn|netname|orgname|country' | head -20; done < {prev}"),
+   ("asn", "grep -Eo 'AS[0-9]+' {prev} 2>/dev/null | sort -u | head -10")]),
+ ("Prefix Enumerate", [("asn", "whois $(dig +short A '{target}' 2>/dev/null | head -1) 2>/dev/null | grep -Eio 'origin:\\s*AS[0-9]+|AS[0-9]+' | sort -u | head -3"),
+   ("prefixes", "while read a; do curl -s --max-time 15 \"https://api.bgpview.io/asn/$(echo $a | tr -d AS)/prefixes\" 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}' | sort -u; done < {prev} | head -100"),
+   ("write", "cat {prev}")]),
+ ("Peer Upstream Map", [("asn", "whois $(dig +short A '{target}' 2>/dev/null | head -1) 2>/dev/null | grep -Eio 'AS[0-9]+' | head -1"),
+   ("peers", "while read a; do for ep in peers upstreams downstreams; do curl -s --max-time 15 \"https://api.bgpview.io/asn/$(echo $a | tr -d AS)/$ep\" 2>/dev/null | grep -Eo '\"asn\":[0-9]+|\"name\":\"[^\"]+' | head -30; done; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("RPKI ROA Check", [("asn", "whois $(dig +short A '{target}' 2>/dev/null | head -1) 2>/dev/null | grep -Eio 'AS[0-9]+' | head -1"),
+   ("roa", "while read a; do curl -s --max-time 15 \"https://rpki.cloudflare.com/api/roas?asn=$(echo $a | tr -d AS)\" 2>/dev/null | head -c 2000; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("BGP Route Query", [("ip", "dig +short A '{target}' 2>/dev/null | head -1"),
+   ("routes", "while read ip; do curl -s --max-time 15 \"https://api.bgpview.io/ip/$ip\" 2>/dev/null | head -c 3000; done < {prev}"),
+   ("parse", "grep -Eo '\"(asn|name|prefix|description|country)\": ?(\"[^\"]+\"|[0-9]+)' {prev} 2>/dev/null | head -100")]),
+ ("CIDR Ownership Graph", [("cidr", "whois $(dig +short A '{target}' 2>/dev/null | head -1) 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}' | sort -u | head -10"),
+   ("reverse", "while read c; do curl -s --max-time 15 \"https://api.hackertarget.com/reverseiplookup/?q=$c\" 2>/dev/null | head -30; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("IP Neighbor Reverse", [("ip", "dig +short A '{target}' 2>/dev/null | head -3"),
+   ("ptr", "while read ip; do dig +short -x \"$ip\" 2>/dev/null; done < {prev} | sort -u"),
+   ("write", "cat {prev}")]),
+ ("Geo Org Enrich", [("ip", "dig +short A '{target}' 2>/dev/null | head -1"),
+   ("ipinfo", "while read ip; do curl -s --max-time 12 \"https://ipinfo.io/$ip/json\" 2>/dev/null | grep -Eo '\"(city|region|country|org|asn|hostname)\": ?\"[^\"]+' | head -20; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("Route Delta", [("current", "whois $(dig +short A '{target}' 2>/dev/null | head -1) 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}/[0-9]{1,2}' | sort -u"),
+   ("bgp", "curl -s --max-time 15 'https://api.bgpview.io/prefix/{target}' 2>/dev/null | head -c 2000"),
+   ("compare", "cat {prev}")]),
+ ("Routing Consolidate", [("merge", "find {artifacts}/routing_intel -type f -name '*.txt' 2>/dev/null | sort"),
+   ("entities", "cat {artifacts}/routing_intel/*.txt 2>/dev/null | grep -Eo 'AS[0-9]+|([0-9]{1,3}\\.){3}[0-9]{1,3}(/[0-9]{1,2})?' | sort -u | head -300"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.routing-intel", name, f"{_ng_base}/../routing_intel/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=600, inputs=IN_TARGET)
+
+# 4. tls-cluster
+VC("recon.tls-cluster", "TLS CLUSTER", "JARM/JA3S/cert SAN/favicon cluster origin and vhost association",
+   ["artifact:tls_cluster.txt"], ["artifact:scope.txt"])
+for name, cmds in [
+ ("JARM Fingerprint", [("host", "printf '%s\\n' '{domain}'"),
+   ("jarm", "command -v jarm >/dev/null 2>&1 && while read h; do jarm \"$h:443\" 2>/dev/null; done < {prev} || echo jarm-missing"),
+   ("write", "cat {prev}")]),
+ ("JA3S Cert Fingerprint", [("tls", "echo | openssl s_client -connect {domain}:443 -servername {domain} 2>/dev/null | openssl x509 -noout -fingerprint -sha256 -subject -issuer 2>/dev/null"),
+   ("hash", "grep -Eo '[0-9A-F:]{32,}|CN=[^,/+]+' {prev} | head -20"),
+   ("write", "cat {prev}")]),
+ ("SAN Cluster Extract", [("san", "echo | openssl s_client -connect {domain}:443 -servername {domain} 2>/dev/null | openssl x509 -noout -ext subjectAltName 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+[a-z]{2,}' | sort -u"),
+   ("resolve", "while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done < {prev} | head -200"),
+   ("write", "cat {prev}")]),
+ ("Cert Issuer Chain", [("chain", "echo | openssl s_client -connect {domain}:443 -servername {domain} -showcerts 2>/dev/null | grep -E 's:|i:|Verify'"),
+   ("parse", "sed -E 's/^ *[0-9]+ [si]://' {prev} 2>/dev/null | sort -u | head -30"),
+   ("write", "cat {prev}")]),
+ ("Favicon Hash Cluster", [("fetch", "curl -sk -m 10 -o {artifacts}/tls_cluster/fav.ico -w '%{http_code} %{size_download}\\n' '{domain}/favicon.ico'"),
+   ("hash", "sha256sum {artifacts}/tls_cluster/fav.ico 2>/dev/null || true; md5sum {artifacts}/tls_cluster/fav.ico 2>/dev/null || true"),
+   ("write", "cat {prev}")]),
+ ("HSTS Header Pivot", [("headers", "curl -skI -m 10 'https://{domain}' 2>/dev/null | grep -Ei 'strict-transport|server|x-powered|via|alt-svc'"),
+   ("parse", "sed 's/\\r//' {prev} | sort -u | head -30"),
+   ("write", "cat {prev}")]),
+ ("ALPN HTTP2 Probe", [("alpn", "echo | openssl s_client -connect {domain}:443 -servername {domain} -alpn h2,http/1.1 2>/dev/null | grep -Ei 'ALPN|Protocol|Cipher'"),
+   ("parse", "cat {prev} | head -30"),
+   ("write", "cat {prev}")]),
+ ("SNI Vhost Correlation", [("baseline", "curl -sk -m 10 -o /dev/null -w '%{http_code} %{size_download}\\n' 'https://{domain}'"),
+   ("variants", "for h in www.{domain} api.{domain} admin.{domain} internal.{domain}; do echo \"$h\"; done"),
+   ("matrix", "while read h; do out=$(curl -sk -o /dev/null -w '%{http_code} %{size_download}' -m 8 --resolve \"$h:443:$(dig +short A {domain} 2>/dev/null | head -1)\" \"https://$h\" 2>/dev/null); echo \"$out $h\"; done < {prev} | head -60")]),
+ ("Origin Candidate Cluster", [("san", "cat {artifacts}/tls_cluster/*.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+[a-z]{2,}' | sort -u | head -100"),
+   ("resolve", "while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done < {prev} | head -120"),
+   ("write", "cat {prev}")]),
+ ("TLS Cluster Consolidate", [("merge", "find {artifacts}/tls_cluster -type f -name '*.txt' 2>/dev/null | sort"),
+   ("hosts", "cat {artifacts}/tls_cluster/*.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+[a-z]{2,}|[0-9A-F:]{40,}' | sort -u | head -200"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.tls-cluster", name, f"{_ng_base}/../tls_cluster/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=600)
+
+# 5. js-api-contract
+VC("recon.js-api-contract", "JS API CONTRACT", "Derive API contracts, auth schemes and endpoint graphs from JS/specs",
+   ["artifact:js_api_contract.txt"], ["artifact:scope.txt"], IN_URL)
+for name, cmds in [
+ ("Script Graph Extract", [("page", "curl -sL --max-time 15 '{url}' 2>/dev/null"),
+   ("scripts", "grep -Eo '<script[^>]+src=[\"'\"'][^\"'\"']+' {prev} | sed -E 's/.*src=[\"'\"']//' | sort -u | head -80"),
+   ("abs", "while read s; do case \"$s\" in http*) echo \"$s\";; //*) echo \"https:$s\";; *) echo \"{url}/$s\";; esac; done < {prev} | sed 's#//\\+#/#g' | sort -u")]),
+ ("SourceMap Fetch", [("scripts", "curl -sL --max-time 15 '{url}' 2>/dev/null | grep -Eo 'src=[\"'\"'][^\"'\"']+\\.js[^\"'\"']*' | sed -E 's/src=[\"'\"']//;s/^\"'\"'//' | head -50"),
+   ("maps", "while read s; do case \"$s\" in http*) u=$s;; *) u=\"{url}/$s\";; esac; curl -sL --max-time 12 \"$u\" 2>/dev/null | grep -Eo 'sourceMappingURL=[^ */]+' | head -3; echo \"$u\"; done < {prev} | head -80"),
+   ("write", "cat {prev}")]),
+ ("Endpoint Regex Ladder", [("scripts", "cat {artifacts}/urls.txt {artifacts}/js_files.txt 2>/dev/null | grep -Eo 'https?://[^ ]+\\.js[^ ]*' | sort -u | head -60; echo '{url}'"),
+   ("fetch", "while read u; do curl -sL --max-time 10 \"$u\" 2>/dev/null | head -c 60000; echo; done < {prev} > {artifacts}/js_api_contract/raw.js.txt; wc -c {artifacts}/js_api_contract/raw.js.txt"),
+   ("extract", "grep -Eo '(https?://[^\"'\"' ]+|/api/[A-Za-z0-9_./?&=-]+|/v[0-9]+/[A-Za-z0-9_./?&=-]+)' {artifacts}/js_api_contract/raw.js.txt 2>/dev/null | sort -u | head -300")]),
+ ("Parameter Object Map", [("raw", "cat {artifacts}/js_api_contract/raw.js.txt 2>/dev/null | head -c 120000"),
+   ("params", "grep -Eo '[A-Za-z_][A-Za-z0-9_]{1,40}[\"'\"']?\\s*[:=]' {prev} 2>/dev/null | sed -E 's/[\"'\"']?\\s*[:=]//' | sort | uniq -c | sort -rn | head -100"),
+   ("write", "cat {prev}")]),
+ ("Auth Scheme Extract", [("raw", "cat {artifacts}/js_api_contract/raw.js.txt 2>/dev/null; curl -sI -m 8 '{url}' 2>/dev/null"),
+   ("auth", "grep -Eio '(authorization|bearer|basic|oauth|api[_-]?key|csrf|jwt|x-api-key|access[_-]?token|refresh[_-]?token|cookie|session)' {prev} | sort | uniq -c | sort -rn | head -60"),
+   ("write", "cat {prev}")]),
+ ("Token Secret Extract", [("raw", "cat {artifacts}/js_api_contract/raw.js.txt 2>/dev/null"),
+   ("secrets", "grep -Eo '(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})' {prev} 2>/dev/null | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("GraphQL Schema Probe", [("probe", "for p in /graphql /api/graphql /query; do curl -s -m 8 -H 'Content-Type: application/json' -d '{\"query\":\"{__schema{types{name}}}\"}' '{url}$p' 2>/dev/null | head -c 1500; done"),
+   ("types", "grep -Eo '\"name\":\"[A-Za-z0-9_]+\"' {prev} 2>/dev/null | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("OpenAPI Swagger Delta", [("specs", "for p in swagger.json openapi.json api-docs v2/api-docs v3/api-docs; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 '{url}/$p'); [ \"$c\" = \"200\" ] && echo \"{url}/$p\"; done"),
+   ("paths", "while read u; do curl -sL -m 10 \"$u\" 2>/dev/null | grep -Eo '\"/[A-Za-z0-9_{}./-]+\"' | head -80; done < {prev} | sort -u | head -200"),
+   ("write", "cat {prev}")]),
+ ("API Version Matrix", [("probe", "sed 's#/api.*##' <<< '{url}' 2>/dev/null || echo '{url}'"),
+   ("versions", "while read b; do for v in v1 v2 v3 api v1/api v2/api; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 6 \"$b/$v\"); [ \"$c\" != \"404\" ] && echo \"$c $b/$v\"; done; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("API Contract Consolidate", [("merge", "find {artifacts}/js_api_contract -type f -name '*.txt' 2>/dev/null | sort"),
+   ("endpoints", "cat {artifacts}/js_api_contract/*.txt 2>/dev/null | grep -Eo 'https?://[^ ]+|/[A-Za-z0-9_./?&=-]+' | sort -u | head -300"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.js-api-contract", name, f"{_ng_base}/../js_api_contract/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=900, inputs=IN_URL)
+
+# 6. credential-leak-hunt
+VC("recon.credential-leak-hunt", "CREDENTIAL LEAK HUNT", "Hunt leaked credentials/secrets across code, git, packages, pastes and configs",
+   ["artifact:credential_leaks.txt"], ["artifact:scope.txt"])
+for name, cmds in [
+ ("GitHub Code Query", [("search", "curl -s --max-time 20 'https://api.github.com/search/code?q=%22{domain}%22+password&per_page=30' 2>/dev/null | head -c 6000"),
+   ("urls", "grep -Eo '\"html_url\": \"[^\"]+' {prev} 2>/dev/null | cut -d'\"' -f4 | sort -u | head -40"),
+   ("write", "cat {prev}")]),
+ ("Gist Paste Query", [("gist", "curl -s --max-time 20 'https://api.github.com/search/code?q=%22{domain}%22+extension:env&per_page=20' 2>/dev/null | head -c 5000"),
+   ("parse", "grep -Eo '\"html_url\": \"[^\"]+|\"path\": \"[^\"]+' {prev} 2>/dev/null | head -60"),
+   ("write", "cat {prev}")]),
+ ("NPM PyPI Leak Scan", [("npm", "curl -s --max-time 15 'https://registry.npmjs.org/-/v1/search?text={domain}&size=20' 2>/dev/null | head -c 4000"),
+   ("pypi", "curl -s --max-time 15 'https://pypi.org/pypi/{domain}/json' 2>/dev/null | head -c 2000"),
+   ("parse", "grep -Eo '\"name\":\"[^\"]+|\"homepage\":\"[^\"]+|\"version\":\"[^\"]+' {prev} 2>/dev/null | sort -u | head -80")]),
+ ("Git History Leak", [("probe", "for p in .git/HEAD .git/config .git/index; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 'https://{domain}/$p'); echo \"$c $p\"; done"),
+   ("dump", "command -v git-dumper >/dev/null 2>&1 && git-dumper 'https://{domain}/.git' {artifacts}/credential_leaks/git 2>/dev/null | tail -10 || true"),
+   ("secrets", "grep -RhiE '(password|secret|token|api[_-]?key|AKIA[0-9A-Z]{16})' {artifacts}/credential_leaks/git 2>/dev/null | head -80")]),
+ ("Bucket Leak Probe", [("names", "printf '{domain}\\n%s\\n' \"$(echo '{domain}' | cut -d. -f1)\" | sort -u"),
+   ("probe", "while read n; do for s in '' '-backup' '-dev' '-data' '-files' '-uploads'; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 6 \"https://$n$s.s3.amazonaws.com\" 2>/dev/null); [ \"$c\" = \"200\" ] && echo \"OPEN s3://$n$s\"; done; done < {prev} | head -80"),
+   ("write", "cat {prev}")]),
+ ("Env Config Leak Sweep", [("paths", "for p in .env .env.bak config.php config.json settings.py application.properties .gitignore; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 'https://{domain}/$p'); [ \"$c\" = \"200\" ] && echo 'https://{domain}/$p'; done"),
+   ("fetch", "while read u; do curl -sL -m 8 \"$u\" 2>/dev/null | grep -Ei 'key|secret|token|password|passwd|db_|smtp_|aws_' | head -20; done < {prev} | head -120"),
+   ("write", "cat {prev}")]),
+ ("JS Secret Ladder", [("urls", "printf '{url}\\n'; cat {artifacts}/js_files.txt {artifacts}/urls.txt 2>/dev/null | grep -Eo 'https?://[^ ]+\\.js[^ ]*' | head -40"),
+   ("fetch", "while read u; do curl -sL -m 10 \"$u\" 2>/dev/null | head -c 50000; echo; done < {prev} > {artifacts}/credential_leaks/js_raw.txt; wc -c {artifacts}/credential_leaks/js_raw.txt"),
+   ("extract", "grep -Eo '(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,})' {artifacts}/credential_leaks/js_raw.txt 2>/dev/null | sort -u | head -120")]),
+ ("Email Password Pattern", [("emails", "cat {artifacts}/email/*.txt {artifacts}/people/*.txt 2>/dev/null | grep -Eo '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+' | sort -u | head -60"),
+   ("patterns", "while read e; do echo \"$e\"; echo \"$e:password\"; echo \"$e:admin\"; done < {prev} | head -120"),
+   ("write", "cat {prev}")]),
+ ("Leak Validation Dedupe", [("merge", "find {artifacts}/credential_leaks -type f -name '*.txt' 2>/dev/null | sort"),
+   ("filter", "cat {artifacts}/credential_leaks/*.txt 2>/dev/null | grep -Ei 'key|secret|token|password|passwd|AKIA|ghp_|sk_live|eyJ' | sort -u | head -200"),
+   ("write", "cat {prev}")]),
+ ("Leak Consolidate", [("files", "find {artifacts}/credential_leaks -type f -name '*.txt' 2>/dev/null | wc -l"),
+   ("counts", "cat {artifacts}/credential_leaks/*.txt 2>/dev/null | grep -Eio '(password|secret|token|api[_-]?key|aws|github|jwt|bucket)' | sort | uniq -c | sort -rn | head -60"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.credential-leak-hunt", name, f"{_ng_base}/../credential_leaks/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=900)
+
+# 7. cloud-tenant-map
+VC("recon.cloud-tenant-map", "CLOUD TENANT MAP", "Map cloud tenants, IdP realms, MX/SPF includes and exposed cloud endpoints",
+   ["artifact:cloud_tenant_map.txt"], ["artifact:scope.txt"])
+for name, cmds in [
+ ("Tenant Domain Resolve", [("domain", "printf '%s\\n' '{domain}'"),
+   ("ms", "while read d; do curl -s --max-time 10 \"https://login.microsoftonline.com/$d/common/userrealm?user=$d\" 2>/dev/null | head -c 600; echo; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("Workspace MX Pivot", [("mx", "dig +short MX '{domain}' 2>/dev/null | awk '{print $NF}'"),
+   ("resolve", "while read m; do dig +short A \"$m\" 2>/dev/null | sed \"s|^|$m |\"; done < {prev} | head -60"),
+   ("write", "cat {prev}")]),
+ ("Okta Auth0 Probe", [("probe", "for h in '{domain}.okta.com' '{domain}.auth0.com' dev-{domain}.okta.com login.{domain}; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 \"https://$h\" 2>/dev/null); echo \"$c $h\"; done"),
+   ("write", "cat {prev}")]),
+ ("AWS Region Bucket CNAME", [("cname", "dig +short CNAME '{domain}' 2>/dev/null; dig +short CNAME www.{domain} 2>/dev/null"),
+   ("aws", "grep -Eo '[a-z0-9.-]+\\.(s3[.-][a-z0-9-]*\\.amazonaws\\.com|cloudfront\\.net)' {prev} 2>/dev/null | sort -u | head -50"),
+   ("write", "cat {prev}")]),
+ ("Azure Blob Tenant CNAME", [("cname", "dig +short CNAME '{domain}' 2>/dev/null; dig +short CNAME www.{domain} 2>/dev/null"),
+   ("azure", "grep -Eo '[a-z0-9.-]+\\.(blob\\.core\\.windows\\.net|azurewebsites\\.net|cloudapp\\.azure\\.com)' {prev} 2>/dev/null | sort -u"),
+   ("write", "cat {prev}")]),
+ ("CloudFront Cloudflare Map", [("headers", "curl -sI -m 8 'https://{domain}' 2>/dev/null | grep -Ei 'cf-ray|x-amz|server|via'"),
+   ("ips", "dig +short A '{domain}' 2>/dev/null | head -10"),
+   ("map", "for ip in $(cat {prev}); do echo $ip; done | head -20")]),
+ ("CDN Provider Guess", [("headers", "curl -sI -m 8 'https://{domain}' 2>/dev/null | head -30"),
+   ("guess", "grep -Eio 'cloudflare|akamai|fastly|cloudfront|azure|google|sucuri|incapsula|imperva|f5' {prev} | sort -u | head -20"),
+   ("write", "cat {prev}")]),
+ ("Bucket Name Grammar", [("base", "printf '%s\\n' \"$(echo '{domain}' | cut -d. -f1)\" '{domain}'"),
+   ("variants", "while read b; do for s in '' '-dev' '-prod' '-stage' '-backup' '-assets' '-public' '-private' '-media' '-files' '-static' '-cdn' '-data' '-logs'; do echo \"$b$s\"; done; done < {prev} | sort -u | head -80"),
+   ("probe", "while read n; do for host in \"$n.s3.amazonaws.com\" \"storage.googleapis.com/$n\" \"$n.blob.core.windows.net\"; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 6 \"https://$host\" 2>/dev/null); [ \"$c\" != \"404\" ] && [ \"$c\" != \"000\" ] && echo \"$c $host\"; done; done < {prev} | head -100")]),
+ ("Exposed Metadata Probe", [("urls", "printf 'https://{domain}/.well-known/openid-configuration\\nhttps://{domain}/.well-known/security.txt\\nhttps://{domain}/server-status\\nhttps://{domain}/actuator/env\\n'"),
+   ("probe", "while read u; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 \"$u\"); echo \"$c $u\"; done < {prev}"),
+   ("write", "cat {prev}")]),
+ ("Cloud Tenant Consolidate", [("files", "find {artifacts}/cloud_tenant -type f -name '*.txt' 2>/dev/null | sort"),
+   ("domains", "cat {artifacts}/cloud_tenant/*.txt 2>/dev/null | grep -Eo '([a-z0-9.-]+\\.)+(amazonaws\\.com|cloudfront\\.net|blob\\.core\\.windows\\.net|azurewebsites\\.net|okta\\.com|auth0\\.com|googleusercontent\\.com)' | sort -u | head -150"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.cloud-tenant-map", name, f"{_ng_base}/../cloud_tenant/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=600)
+
+# 8. supply-chain-exposure
+VC("recon.supply-chain-exposure", "SUPPLY CHAIN EXPOSURE", "Map third-party scripts, SaaS CNAMEs, SPF includes, CI/CD and dependency exposure",
+   ["artifact:supply_chain.txt"], ["artifact:scope.txt"], IN_URL)
+for name, cmds in [
+ ("Script Tag Domain Harvest", [("page", "curl -sL -m 15 '{url}' 2>/dev/null"),
+   ("domains", "grep -Eo 'https?://[^\"'\"' >]+' {prev} | sed -E 's#https?://##;s#/.*##' | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("Analytics Ad Tech Pivot", [("page", "curl -sL -m 15 '{url}' 2>/dev/null | grep -Eio 'googletagmanager|google-analytics|doubleclick|facebook\\.net|hotjar|segment|mixpanel|amplitude|sentry|intercom' | sort -u"),
+   ("domains", "grep -Eo '[A-Za-z0-9.-]+\\.[a-z]{2,}' {prev} | sort -u | head -60"),
+   ("write", "cat {prev}")]),
+ ("SPF Include Pivot", [("spf", "dig +short TXT '{domain}' 2>/dev/null | grep -i 'v=spf1'"),
+   ("includes", "grep -Eo 'include:[^ ]+' {prev} | cut -d: -f2 | sort -u | head -60"),
+   ("write", "cat {prev}")]),
+ ("SaaS CNAME Pivot", [("cnames", "for h in '{domain}' www.{domain} app.{domain} status.{domain}; do dig +short CNAME \"$h\" 2>/dev/null; done | sort -u"),
+   ("providers", "grep -Eio '(herokuapp|github\\.io|netlify|vercel|zendesk|statuspage|salesforce|hubspot|shopify|atlassian|okta|auth0|fastly|cloudfront)' {prev} | sort -u"),
+   ("write", "cat {prev}")]),
+ ("Package Registry Search", [("npm", "curl -s --max-time 15 'https://registry.npmjs.org/-/v1/search?text={domain}&size=15' 2>/dev/null | grep -Eo '\"name\":\"[^\"]+|\"description\":\"[^\"]+' | head -40"),
+   ("pypi", "curl -s --max-time 15 'https://pypi.org/pypi/{domain}/json' 2>/dev/null | grep -Eo '\"name\":\"[^\"]+|\"home_page\":\"[^\"]+' | head -20"),
+   ("write", "cat {prev}")]),
+ ("CI CD Endpoint Discovery", [("paths", "for p in jenkins gitlab github actions argo cd ci build api/v1; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 '{url}/$p'); [ \"$c\" != \"404\" ] && echo \"$c {url}/$p\"; done"),
+   ("parse", "grep -Eo 'https?://[^ ]+' {prev} | sort -u | head -60"),
+   ("write", "cat {prev}")]),
+ ("Dependency Leak Scan", [("files", "for p in package.json composer.json requirements.txt Gemfile go.mod pom.xml; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 '{url}/$p'); [ \"$c\" = \"200\" ] && echo \"{url}/$p\"; done"),
+   ("fetch", "while read u; do echo \"== $u\"; curl -sL -m 8 \"$u\" 2>/dev/null | head -80; done < {prev} | head -200"),
+   ("write", "cat {prev}")]),
+ ("Subresource Integrity Check", [("page", "curl -sL -m 15 '{url}' 2>/dev/null | grep -Eio '<script[^>]+integrity=[^>]+>|<link[^>]+integrity=[^>]+>' | head -40"),
+   ("parse", "grep -Eo 'src=[\"'\"'][^\"'\"']+|href=[\"'\"'][^\"'\"']+|integrity=[\"'\"'][^\"'\"']+' {prev} | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("Third Party Graph", [("sources", "cat {artifacts}/supply_chain/*.txt 2>/dev/null | grep -Eo '([a-z0-9.-]+\\.)+[a-z]{2,}' | sort -u | head -200"),
+   ("resolve", "while read h; do ip=$(dig +short A \"$h\" 2>/dev/null | head -1); [ -n \"$ip\" ] && echo \"$h $ip\"; done < {prev} | head -200"),
+   ("write", "cat {prev}")]),
+ ("Supply Chain Consolidate", [("files", "find {artifacts}/supply_chain -type f -name '*.txt' 2>/dev/null | sort"),
+   ("domains", "cat {artifacts}/supply_chain/*.txt 2>/dev/null | grep -Eo '([a-z0-9.-]+\\.)+[a-z]{2,}' | sort -u | head -300"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.supply-chain-exposure", name, f"{_ng_base}/../supply_chain/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=600, inputs=IN_URL)
+
+# 9. web3-surface
+VC("recon.web3-surface", "WEB3 SURFACE", "Discover ENS/IPFS/RPC/wallet/smart-contract surface and dapp endpoints",
+   ["artifact:web3_surface.txt"], ["artifact:scope.txt"])
+for name, cmds in [
+ ("ENS DNS Pivot", [("resolve", "dig +short TXT _ens.{domain} 2>/dev/null; dig +short A '{domain}' 2>/dev/null; curl -s --max-time 10 'https://api.ensideas.com/ens/resolve/{domain}' 2>/dev/null | head -c 1500"),
+   ("parse", "cat {prev} | head -60"),
+   ("write", "cat {prev}")]),
+ ("IPFS Gateway Ladder", [("probe", "for g in ipfs.io dweb.link cloudflare-ipfs.com gateway.pinata.cloud; do curl -s -o /dev/null -w \"%{http_code} https://$g/ipfs/{domain}\\n\" -m 8 \"https://$g/ipfs/{domain}\"; done"),
+   ("parse", "cat {prev} | sort -u | head -40"),
+   ("write", "cat {prev}")]),
+ ("Smart Contract Endpoint Extract", [("page", "curl -sL -m 15 '{url}' 2>/dev/null | head -c 120000"),
+   ("extract", "grep -Eo '(0x[a-fA-F0-9]{40}|ipfs://[A-Za-z0-9]+|https?://[^\"'\"' ]+rpc[^\"'\"' ]*|wss?://[^\"'\"' ]+)' {prev} | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("RPC Endpoint Enumeration", [("paths", "for p in rpc jsonrpc api/rpc eth rpc/v1; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 '{url}/$p'); [ \"$c\" != \"404\" ] && echo \"$c {url}/$p\"; done"),
+   ("probe", "for u in $(cat {prev} | awk '{print $2}'); do curl -s -m 8 -H 'Content-Type: application/json' -d '{\"jsonrpc\":\"2.0\",\"method\":\"eth_chainId\",\"params\":[],\"id\":1}' \"$u\" 2>/dev/null | head -c 500; echo; done | head -100"),
+   ("write", "cat {prev}")]),
+ ("Wallet API Key Leak", [("page", "curl -sL -m 15 '{url}' 2>/dev/null | head -c 120000"),
+   ("secrets", "grep -Eo '(0x[a-fA-F0-9]{40}|[A-Za-z0-9_-]{32,}|infura|alchemy|quicknode|moralis|walletconnect)' {prev} | sort -u | head -120"),
+   ("write", "cat {prev}")]),
+ ("Dapp JS Bundle Scan", [("scripts", "curl -sL -m 15 '{url}' 2>/dev/null | grep -Eo 'src=[\"'\"'][^\"'\"']+\\.js[^\"'\"']*' | sed -E 's/src=[\"'\"']//' | head -50"),
+   ("fetch", "while read s; do case \"$s\" in http*) u=$s;; *) u=\"{url}/$s\";; esac; curl -sL -m 10 \"$u\" 2>/dev/null | grep -Eio 'wallet|metamask|ethereum|web3|wagmi|viem|contract|rpc' | sort -u | head -30; done < {prev} | sort -u | head -120"),
+   ("write", "cat {prev}")]),
+ ("NFT Metadata Pivot", [("probe", "for p in metadata.json token.json nft.json api/nft collections; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 '{url}/$p'); [ \"$c\" != \"404\" ] && echo \"$c {url}/$p\"; done"),
+   ("write", "cat {prev}")]),
+ ("Chain RPC Probe", [("rpc", "for chain in eth mainnet polygon bsc arbitrum optimism; do curl -s -m 8 -H 'Content-Type: application/json' -d '{\"jsonrpc\":\"2.0\",\"method\":\"eth_blockNumber\",\"params\":[],\"id\":1}' '{url}/rpc/$chain' 2>/dev/null | head -c 300; echo; done"),
+   ("parse", "cat {prev} | sort -u | head -60"),
+   ("write", "cat {prev}")]),
+ ("Contract API Surface", [("page", "cat {artifacts}/web3_surface/*.txt 2>/dev/null | head -c 120000"),
+   ("functions", "grep -Eo 'function [A-Za-z0-9_]+|0x[a-fA-F0-9]{8,10}' {prev} | sort -u | head -100"),
+   ("write", "cat {prev}")]),
+ ("Web3 Consolidate", [("files", "find {artifacts}/web3_surface -type f -name '*.txt' 2>/dev/null | sort"),
+   ("entities", "cat {artifacts}/web3_surface/*.txt 2>/dev/null | grep -Eo '(0x[a-fA-F0-9]{40}|https?://[^ ]+|wss?://[^ ]+|ipfs://[^ ]+)' | sort -u | head -200"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.web3-surface", name, f"{_ng_base}/../web3_surface/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=600, inputs=IN_URL)
+
+# 10. attack-path-scoring
+VC("recon.attack-path-scoring", "ATTACK PATH SCORING", "Correlate recon outputs into ranked, evidence-backed attack path hypotheses",
+   ["artifact:attack_paths.txt", "artifact:recon_hypotheses.txt"], ["artifact:scope.txt"])
+for name, cmds in [
+ ("Output Inventory", [("files", "find {artifacts} -type f -name '*.txt' 2>/dev/null | sort | head -200"),
+   ("stats", "while read f; do echo \"$(wc -l < \"$f\") $f\"; done < {prev} | sort -rn | head -100"),
+   ("write", "cat {prev}")]),
+ ("Asset Entity Graph", [("hosts", "cat {artifacts}/subs.txt {artifacts}/subdomains/*.txt {artifacts}/live.txt 2>/dev/null | grep -Eo '([a-z0-9._-]+\\.)+{domain}' | sort -u | head -300"),
+   ("ips", "cat {artifacts}/dns/*.txt {artifacts}/ipintel/*.txt 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}' | sort -u | head -200"),
+   ("edges", "printf 'hosts=%s\\nips=%s\\n' \"$(wc -l < {prev})\" \"$(cat {artifacts}/dns/*.txt 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}' | sort -u | wc -l)\"")]),
+ ("High Value Service Score", [("collect", "cat {artifacts}/service/*.txt {artifacts}/ports/*.txt {artifacts}/tech/*.txt 2>/dev/null | grep -Eio '(ssh|smb|winrm|rdp|jenkins|grafana|kibana|elastic|tomcat|weblogic|jira|gitlab|admin|login|dashboard|actuator|swagger)' | sort | uniq -c | sort -rn | head -80"),
+   ("score", "awk '{print $2, $1}' {prev} | head -60"),
+   ("write", "cat {prev}")]),
+ ("Exposed Panel Score", [("paths", "cat {artifacts}/content/*.txt {artifacts}/urls/*.txt 2>/dev/null | grep -Eio '(admin|login|dashboard|console|panel|manage|debug|actuator|swagger|jenkins|grafana|kibana|gitlab)' | sort | uniq -c | sort -rn | head -80"),
+   ("score", "awk '{print $2, $1}' {prev} | head -60"),
+   ("write", "cat {prev}")]),
+ ("Takeover Score", [("takeovers", "cat {artifacts}/takeover/*.txt {artifacts}/subdomains/*.txt {artifacts}/dns/*.txt 2>/dev/null | grep -Ei 'dangling|takeover|cname|unclaimed|not found' | head -150"),
+   ("rank", "sort -u {prev} | head -80"),
+   ("write", "cat {prev}")]),
+ ("Leak to Login Path", [("emails", "cat {artifacts}/email/*.txt {artifacts}/people/*.txt {artifacts}/credential_leaks/*.txt 2>/dev/null | grep -Eo '[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+|password|token|secret' | sort -u | head -150"),
+   ("logins", "cat {artifacts}/content/*.txt {artifacts}/urls/*.txt 2>/dev/null | grep -Eio 'https?://[^ ]*(login|admin|sso|auth)[^ ]*' | sort -u | head -100"),
+   ("paths", "printf 'leaks=%s logins=%s\\n' \"$(wc -l < {prev})\" \"$(cat {artifacts}/urls/*.txt 2>/dev/null | grep -Eic 'login|admin|sso|auth')\"")]),
+ ("Cloud Exposure Score", [("buckets", "cat {artifacts}/cloud/*.txt {artifacts}/cloud_tenant/*.txt 2>/dev/null | grep -Eio '(s3://[^ ]+|gs://[^ ]+|az://[^ ]+|open|public|listable|200)' | sort | uniq -c | sort -rn | head -80"),
+   ("rank", "awk '{print $2, $1}' {prev} | head -60"),
+   ("write", "cat {prev}")]),
+ ("Technology Vuln Hypothesis", [("tech", "cat {artifacts}/tech/*.txt {artifacts}/service/*.txt 2>/dev/null | grep -Eio '(wordpress|drupal|joomla|jenkins|tomcat|weblogic|struts|spring|grafana|kibana|gitlab|phpmyadmin|apache|nginx|iis)[^ ]*' | sort | uniq -c | sort -rn | head -80"),
+   ("hypothesis", "awk '{print \"HYPOTHESIS test \" $2 \" service exposure count=\" $1}' {prev} | head -60"),
+   ("write", "cat {prev}")]),
+ ("Ranked Attack Paths", [("inputs", "find {artifacts} -type f -name '*.txt' 2>/dev/null | grep -E 'attack_path|service|tech|content|takeover|cloud|credential' | sort | head -80"),
+   ("paths", "cat {artifacts}/attack_paths/*.txt {artifacts}/content/*.txt {artifacts}/takeover/*.txt 2>/dev/null | grep -Ei 'admin|login|open|public|dangling|exposed|rce|vulnerab|secret|password' | sort -u | head -200"),
+   ("rank", "awk '{print NR, $0}' {prev} | head -80")]),
+ ("Report Handoff", [("sources", "for f in {artifacts}/attack_paths/*.txt {artifacts}/graph/*.txt {artifacts}/subs.txt {artifacts}/live.txt; do [ -f \"$f\" ] && echo \"$f $(wc -l < \"$f\")\"; done"),
+   ("summary", "cat {artifacts}/attack_paths/*.txt 2>/dev/null | head -120"),
+   ("write", "cat {prev}")]),
+]:
+    VA("recon.attack-path-scoring", name, f"{_ng_base}/../attack_paths/{re.sub(r'[^a-z0-9]+','_',name.lower())}.txt", cmds, timeout=300)
+
+
 CAPABILITIES = [
     (CAP_RECON_SCOPE_INTAKE, ACTIONS_SCOPE_INTAKE),
     (CAP_RECON_SUBDOMAIN_DISCOVERY, ACTIONS_SUBDOMAIN_DISCOVERY),
@@ -2955,6 +3374,7 @@ CAPABILITIES = [
     (CAP_RECON_ATTACK_SURFACE_GRAPH, ACTIONS_ATTACK_SURFACE_GRAPH),
     (CAP_RECON_REPORT, ACTIONS_REPORT),
 ]
+CAPABILITIES.extend(V41_CAPABILITIES)
 
 # Append v4 advanced chained actions while preserving every legacy action.
 for _cap, _acts in CAPABILITIES:
@@ -3132,8 +3552,10 @@ def _selftest():
         errors.append("phase id")
     caps = m.get("capabilities", [])
     ops = [o for c in caps for o in c.get("operations", [])]
-    if len(ops) < 351:
-        errors.append("legacy operations missing")
+    if len(ops) < 472:
+        errors.append("v4.1 operations missing")
+    if len(caps) < 45:
+        errors.append("v4.1 capabilities missing")
     if any(not o.get("chain") for o in ops):
         errors.append("operation missing chain")
     if any(not o.get("input_bindings") for o in ops if o.get("name") in ("PASSIVE SWEEP", "LIVE PROBE CHAIN", "PARAMETER GRAMMAR MINING", "CLOUD BUCKET GRAMMAR")):
@@ -3142,7 +3564,7 @@ def _selftest():
     if any(o.get("parser") not in parsers for o in ops):
         errors.append("parser not registered")
     names = {o.get("name") for o in ops}
-    for required in ("WILDCARD NOISE FLOOR", "CT GRAMMAR SYNTHESIS", "ORIGIN FLIGHT CORRELATION", "JS SOURCE LADDER", "CLOUD BUCKET GRAMMAR", "VHOST DIFFERENTIAL MATRIX", "PARAMETER GRAMMAR MINING", "SCREENSHOT PERCEPTUAL CLUSTER", "GRAPH CONFIDENCE MERGE"):
+    for required in ("WILDCARD NOISE FLOOR", "CT GRAMMAR SYNTHESIS", "ORIGIN FLIGHT CORRELATION", "JS SOURCE LADDER", "CLOUD BUCKET GRAMMAR", "VHOST DIFFERENTIAL MATRIX", "PARAMETER GRAMMAR MINING", "SCREENSHOT PERCEPTUAL CLUSTER", "GRAPH CONFIDENCE MERGE", "GRAMMAR EXTRACT", "CDX DOMAIN TIMELINE", "ASN RESOLVE", "JARM FINGERPRINT", "SCRIPT GRAPH EXTRACT", "GITHUB CODE QUERY", "TENANT DOMAIN RESOLVE", "SCRIPT TAG DOMAIN HARVEST", "ENS DNS PIVOT", "RANKED ATTACK PATHS"):
         if required not in names:
             errors.append("advanced action missing: " + required)
     parsed = _parse_evidence("subdomains", ["api.example.com", "https://web.example.com/x", "10.0.0.5"])
