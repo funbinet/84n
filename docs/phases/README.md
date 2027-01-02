@@ -55,3 +55,13 @@ This folder contains professional, action-by-action blueprints for each 84N phas
 - New phase docs must include: stable capability/action IDs, chain steps,
   parser IDs and output contracts, input binding/dropdown compatibility,
   failure/timeout/fallback matrix, advanced methodology, and smoke status.
+
+- `vulnerability.md` - v4.0.0 vulnerability blueprint (schema 4).
+- `payload.md` - v4.0.0 payload blueprint (schema 4).
+- `exploitation.md` - v4.0.0 exploitation blueprint (schema 4).
+- `escalation.md` - v4.0.0 escalation blueprint (schema 4).
+- `credentials.md` - v4.0.0 credentials blueprint (schema 4).
+- `lateral.md` - v4.0.0 lateral blueprint (schema 4).
+- `persistence.md` - v4.0.0 persistence blueprint (schema 4).
+- `wireless.md` - v4.0.0 wireless blueprint (schema 4).
+- `ctf.md` - v4.0.0 ctf blueprint (schema 4).

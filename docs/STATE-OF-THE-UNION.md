@@ -180,3 +180,57 @@ Last updated: 2026-01-01 (session: v2.0.0 implementation complete)
 ### In flight / next
 - V4-S02 surface is committed and pushed for operator review/approval.
 - Do not start `V4-S03 vulnerability` until operator approves surface.
+
+## Session 2027-01-02 (V4-S03 vulnerability script advancement)
+
+- Upgraded `scripts/phases/vulnerability/vulnerability.py` to schema 4 preserving 22 caps / 258 legacy actions; added 10 advanced chained actions, 268 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/vulnerability.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S04 payload script advancement)
+
+- Upgraded `scripts/phases/payload/payload.py` to schema 4 preserving 21 caps / 254 legacy actions; added 8 advanced chained actions, 262 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/payload.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S05 exploitation script advancement)
+
+- Upgraded `scripts/phases/exploitation/exploitation.py` to schema 4 preserving 27 caps / 431 legacy actions; added 8 advanced chained actions, 439 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/exploitation.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S06 escalation script advancement)
+
+- Upgraded `scripts/phases/escalation/escalation.py` to schema 4 preserving 32 caps / 376 legacy actions; added 8 advanced chained actions, 384 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/escalation.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S07 credentials script advancement)
+
+- Upgraded `scripts/phases/credentials/credentials.py` to schema 4 preserving 25 caps / 286 legacy actions; added 8 advanced chained actions, 294 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/credentials.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S08 lateral script advancement)
+
+- Upgraded `scripts/phases/lateral/lateral.py` to schema 4 preserving 34 caps / 383 legacy actions; added 8 advanced chained actions, 391 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/lateral.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S09 persistence script advancement)
+
+- Upgraded `scripts/phases/persistence/persistence.py` to schema 4 preserving 19 caps / 228 legacy actions; added 8 advanced chained actions, 236 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/persistence.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S10 wireless script advancement)
+
+- Upgraded `scripts/phases/wireless/wireless.py` to schema 4 preserving 21 caps / 358 legacy actions; added 8 advanced chained actions, 366 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/wireless.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (V4-S11 ctf script advancement)
+
+- Upgraded `scripts/phases/ctf/ctf.py` to schema 4 preserving 15 caps / 291 legacy actions; added 10 advanced chained actions, 301 total operations, result envelope + outputs.json, input bindings, parser contracts.
+- Created `docs/phases/ctf.md`; updated `changelog/v4.0.0.md` and ticket status to review.
+- Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
