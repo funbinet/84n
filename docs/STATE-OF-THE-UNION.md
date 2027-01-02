@@ -234,3 +234,15 @@ Last updated: 2026-01-01 (session: v2.0.0 implementation complete)
 - Upgraded `scripts/phases/ctf/ctf.py` to schema 4 preserving 15 caps / 291 legacy actions; added 10 advanced chained actions, 301 total operations, result envelope + outputs.json, input bindings, parser contracts.
 - Created `docs/phases/ctf.md`; updated `changelog/v4.0.0.md` and ticket status to review.
 - Tests: py_compile PASS; manifest schema 4 PASS; selftest/fixture PASS. Cargo/UI gates environment-blocked.
+
+## Session 2027-01-02 (v4.1.0 deep redo start + env context fix)
+- Corrected environment ownership: removed `ABLITERATOR_API_KEY` from project
+  `.env`/`.env.example` (OpenCode-only, kept in `~/.bashrc`). Added 84N runtime
+  AI provider env contract `E84N_AI_PROVIDER/BASE_URL/MODEL/API_KEY/...` and C2
+  public callback env `E84N_C2_PUBLIC_HOST/PORT` to `.env.example`/`.env`.
+- Created `docs/releases/v4.1.0-plan.md`, `changelog/v4.1.0.md`, and V41 tickets.
+- Established deep redo standard: +10 capabilities per phase, proportional action
+  expansion, every action multi-step chained handoff, enriched output extraction
+  pipeline for UI (raw only in artifacts/reports), C2 payload callback and
+  credential/escalation operator screens.
+- V41-S01 recon deep redo is in progress; other scripts await review/approval.

@@ -44,3 +44,10 @@ track. Read next:
 v3.0.0/v3.5.0 plan files are retained as historical inputs and are superseded
 by v4.0.0. No git tags existed before 2027-01-02; v2.0.0 core is on main but
 untagged.
+
+## v4.1.0 deep redo (2027-01-02)
+Active plan: `releases/v4.1.0-plan.md`. Brief: `.env`/`.env.example` are 84N
+runtime env (AI provider `E84N_AI_*` and C2 callback `E84N_C2_PUBLIC_*`); the
+OpenCode-only `ABLITERATOR_API_KEY` lives in `~/.bashrc` only. v4.0.0 scripts are
+being redone deeply one script at a time with +10 capabilities, chain-of-commands
+actions, enriched output parsing, and operator approval per script.

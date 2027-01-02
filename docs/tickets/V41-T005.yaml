@@ -1,0 +1,12 @@
+id: V41-T005
+release: v4.1.0
+title: Payload Forge + C2 console
+status: planned
+owner: unassigned
+scope:
+  - engine/**
+  - ui/**
+  - docs/**
+acceptance:
+  - documented in docs/releases/v4.1.0-plan.md and changelog/v4.1.0.md
+  - implementation and tests/evidence recorded

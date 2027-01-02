@@ -1,0 +1,14 @@
+id: V41-S08
+release: v4.1.0
+title: deep redo lateral phase script (45+ cap target, chained actions, enriched outputs)
+status: planned
+owner: unassigned
+scope:
+  - scripts/phases/lateral/lateral.py
+  - docs/phases/lateral.md
+acceptance:
+  - capability count increased by at least 10 with legacy IDs preserved
+  - actions expanded proportionally; every action multi-step chain with output handoff
+  - enriched parsed output/envelope/outputs.json and input bindings
+  - py_compile, manifest, selftest and fixture/binding tests pass
+  - blueprint/changelog/state updated; single-script commit pushed; wait review
