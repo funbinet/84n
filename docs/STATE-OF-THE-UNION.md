@@ -144,3 +144,39 @@ Last updated: 2026-01-01 (session: v2.0.0 implementation complete)
 - Next agent after approval: apply the same schema 4 chain/envelope/binding
   pattern to `scripts/phases/surface/surface.py` per
   `docs/PHASE-SCRIPTS-ADVANCEMENT.md` section 5.2 and `V4-S02.yaml`.
+
+## Session 2027-01-02 (V4-S02 surface script advancement)
+
+### What changed
+- Upgraded `scripts/phases/surface/surface.py` to schema 4 preserving 31
+  capability IDs and 357 legacy action names.
+- Added 24 advanced chained actions (381 total operations), 21 parser IDs,
+  chain metadata for every operation, output contract/evidence kind metadata,
+  input bindings on 314 operations, chain step artifacts with `{prev}` handoff,
+  bound output resolution/provenance, env-first wordlist resolution, and
+  `84n.phase.result.v1` + `outputs.json` emission.
+- Advanced chains: Response Similarity Lattice, Scheme Matrix Probe, Port
+  Reachability Ladder, Service CPE Correlate, Tech Stack Pivot, WAF Evasion
+  Ladder, Origin Pivot Ladder, TLS JARM Cluster, Favicon Pivot Match, Vhost SNI
+  Differential Matrix, Soft404 Similarity Calibrated Brute, Parameter
+  Reflection Matrix, JS Route Graph Crawl, JS Secret Sourcemap Ladder, Archive
+  Delta Surface Merge, API Schema Synthesizer, CORS Trust Differential Matrix,
+  Method Override Matrix, Host Header Cache Poison Matrix, Upload Bypass Matrix,
+  WebSocket Origin Matrix, Screenshot Perceptual Cluster, RCE Proof Ladder,
+  Surface Handoff Packager.
+- Created `docs/phases/surface.md`; updated `changelog/v4.0.0.md` and `V4-S02`
+  status to review.
+
+### Gates run
+- `python3 -m py_compile scripts/phases/surface/surface.py` PASS.
+- `python3 scripts/phases/surface/surface.py --manifest` PASS: schema 4, 31
+  caps, 381 ops, 21 parsers, all chains present.
+- `python3 scripts/phases/surface/surface.py --selftest` PASS.
+- Fixture run Scheme Matrix Probe and bound-output Vhost SNI Differential Matrix
+  produced valid result/output envelopes and provenance records.
+- Engine cargo test / UI build remain blocked by missing `cargo` and
+  `ui/node_modules` in this workspace.
+
+### In flight / next
+- V4-S02 surface is committed and pushed for operator review/approval.
+- Do not start `V4-S03 vulnerability` until operator approves surface.

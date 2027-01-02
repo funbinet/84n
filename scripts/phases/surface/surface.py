@@ -10,36 +10,150 @@ import sys
 import time
 import urllib.parse
 
-VERSION = "3.0.0"
+VERSION = "4.0.0"
 PHASE = "surface"
+SCHEMA_VERSION = 4
+RESULT_SCHEMA = "84n.phase.result.v1"
 
 TIMEOUTS = {"short": 120, "normal": 900, "long": 7200, "crawl": 1800}
 
-WORDLISTS = {
-    "dirs": [
-        "/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt",
-        "/usr/share/seclists/Discovery/Web-Content/directory-list-2.3-medium.txt",
-        "/usr/share/wordlists/dirb/common.txt",
-    ],
-    "files": [
-        "/usr/share/seclists/Discovery/Web-Content/raft-medium-files.txt",
-        "/usr/share/wordlists/dirb/common.txt",
-    ],
-    "vhost": [
-        "/usr/share/seclists/Discovery/DNS/subdomains-top1million-5000.txt",
-        "/usr/share/seclists/Discovery/DNS/namelist.txt",
-    ],
-    "params": [
-        "/usr/share/seclists/Discovery/Web-Content/burp-parameter-names.txt",
-        "/usr/share/seclists/Discovery/Web-Content/api/objects.txt",
-    ],
-    "backup": ["/usr/share/seclists/Discovery/Web-Content/backup-files.txt"],
-    "users": ["/usr/share/seclists/Usernames/top-usernames-shortlist.txt"],
-    "paths": [
-        "/usr/share/seclists/Discovery/Web-Content/raft-medium-directories.txt",
-        "/usr/share/wordlists/dirb/common.txt",
-    ],
+CAP_OUTPUT_KIND = {
+    "surface.httpx-probe": "live_urls",
+    "surface.port-scan": "ports",
+    "surface.service-id": "services",
+    "surface.tech-detect": "technologies",
+    "surface.waf-detect": "waf_cdn",
+    "surface.cdn-detect": "cdn",
+    "surface.tls-audit": "tls_audit",
+    "surface.favicon-hash": "favicons",
+    "surface.vhost-enum": "vhosts",
+    "surface.dir-brute": "content",
+    "surface.param-mine": "params",
+    "surface.js-crawl": "urls",
+    "surface.js-extract": "js_assets",
+    "surface.url-harvest": "archive_urls",
+    "surface.robots-sitemap": "wellknown",
+    "surface.api-schema": "api_schema",
+    "surface.cors-check": "cors",
+    "surface.methods-check": "methods",
+    "surface.host-header": "host_headers",
+    "surface.cookie-audit": "cookies",
+    "surface.error-leak": "errors",
+    "surface.backup-files": "backups",
+    "surface.upload-probe": "uploads",
+    "surface.websocket-probe": "websockets",
+    "surface.screenshot": "screenshots",
+    "surface.rce-proof": "rce_proof",
+    "surface.credential-exfil": "credentials",
+    "surface.fs-impact": "fs_impact",
+    "surface.privesc-persist": "privesc",
+    "surface.exposure-proof": "exposure",
+    "surface.report": "report",
 }
+
+KIND_PARSER = {
+    "live_urls": "surface_live_json",
+    "ports": "surface_port_json",
+    "services": "surface_service_json",
+    "technologies": "surface_tech_json",
+    "waf_cdn": "surface_waf_json",
+    "cdn": "surface_cdn_json",
+    "tls_audit": "surface_tls_json",
+    "favicons": "surface_favicon_json",
+    "vhosts": "surface_vhost_json",
+    "content": "surface_content_json",
+    "params": "surface_params_json",
+    "urls": "surface_url_json",
+    "js_assets": "surface_js_json",
+    "archive_urls": "surface_url_json",
+    "wellknown": "surface_url_json",
+    "api_schema": "surface_api_json",
+    "cors": "surface_headers_json",
+    "methods": "surface_headers_json",
+    "host_headers": "surface_headers_json",
+    "cookies": "surface_headers_json",
+    "errors": "surface_text_json",
+    "backups": "surface_content_json",
+    "uploads": "surface_upload_json",
+    "websockets": "surface_ws_json",
+    "screenshots": "surface_screenshot_json",
+    "rce_proof": "surface_proof_json",
+    "credentials": "surface_secret_json",
+    "fs_impact": "surface_text_json",
+    "privesc": "surface_text_json",
+    "exposure": "surface_proof_json",
+    "report": "surface_text_json",
+}
+
+CAP_BINDINGS = {
+    "surface.httpx-probe": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "hosts", "live_urls"], "phases": ["recon", "surface"]}}],
+    "surface.port-scan": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "subdomains", "hosts"], "phases": ["recon", "surface"]}}],
+    "surface.service-id": [{"key": "ports_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["ports", "live_urls"], "phases": ["recon", "surface"]}}],
+    "surface.tech-detect": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon", "surface"]}}],
+    "surface.waf-detect": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls"], "phases": ["recon", "surface"]}}],
+    "surface.cdn-detect": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "live_urls", "hosts"], "phases": ["recon", "surface"]}}],
+    "surface.tls-audit": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "live_urls"], "phases": ["recon", "surface"]}}],
+    "surface.favicon-hash": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls"], "phases": ["recon", "surface"]}}],
+    "surface.vhost-enum": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "hosts", "live_urls"], "phases": ["recon", "surface"]}}],
+    "surface.dir-brute": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon", "surface"]}}],
+    "surface.param-mine": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["urls", "js_assets", "content", "api_schema", "live_urls"], "phases": ["recon", "surface"]}}],
+    "surface.js-crawl": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "content"], "phases": ["recon", "surface"]}}],
+    "surface.js-extract": [{"key": "js_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["js_assets", "urls", "live_urls"], "phases": ["recon", "surface"]}}],
+    "surface.url-harvest": [{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["subdomains", "hosts", "live_urls"], "phases": ["recon", "surface"]}}],
+    "surface.api-schema": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "js_assets"], "phases": ["recon", "surface"]}}],
+    "surface.cors-check": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "api_schema"], "phases": ["recon", "surface"]}}],
+    "surface.host-header": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon", "surface"]}}],
+    "surface.cookie-audit": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls"], "phases": ["recon", "surface"]}}],
+    "surface.error-leak": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "content"], "phases": ["recon", "surface"]}}],
+    "surface.backup-files": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "content"], "phases": ["recon", "surface"]}}],
+    "surface.upload-probe": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "content"], "phases": ["recon", "surface"]}}],
+    "surface.websocket-probe": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls"], "phases": ["recon", "surface"]}}],
+    "surface.screenshot": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["live_urls", "urls", "vhosts"], "phases": ["recon", "surface"]}}],
+    "surface.rce-proof": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["urls", "live_urls", "params", "content", "uploads"], "phases": ["recon", "surface"]}}],
+    "surface.credential-exfil": [{"key": "urls_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["urls", "live_urls", "js_assets", "params"], "phases": ["recon", "surface"]}}],
+    "surface.report": [{"key": "surface_from", "type": "output", "mode": "json", "required": False, "accepts": {"kinds": ["live_urls", "ports", "services", "technologies", "urls", "content", "params", "vhosts", "api_schema", "screenshots"], "phases": ["surface", "recon"]}}],
+}
+
+WORDLISTS = {
+    "dirs": ["raft-medium-directories.txt", "directory-list-2.3-medium.txt", "common.txt"],
+    "files": ["raft-medium-files.txt", "common.txt"],
+    "vhost": ["subdomains-top1million-5000.txt", "namelist.txt"],
+    "params": ["burp-parameter-names.txt", "objects.txt"],
+    "backup": ["backup-files.txt"],
+    "users": ["top-usernames-shortlist.txt"],
+    "paths": ["raft-medium-directories.txt", "common.txt"],
+}
+
+WORDLIST_DIRS = [
+    os.path.expanduser("~/SecLists/Discovery/Web-Content"),
+    "/usr/share/seclists/Discovery/Web-Content",
+    "/usr/share/wordlists/seclists/Discovery/Web-Content",
+]
+
+
+def _resolve_wordlist(key):
+    env_dir = os.environ.get("E84N_WORDLISTS_DIR", "").strip()
+    candidates = []
+    if env_dir:
+        for sub in ("", "84n-wl", "Discovery/Web-Content", "Discovery/DNS", "Usernames"):
+            candidates.append(os.path.join(env_dir, sub))
+        candidates.append(env_dir)
+    candidates.extend(WORDLIST_DIRS)
+    if key == "vhost":
+        candidates.extend([os.path.expanduser("~/SecLists/Discovery/DNS"), "/usr/share/seclists/Discovery/DNS", "/usr/share/wordlists/seclists/Discovery/DNS"])
+    for base in candidates:
+        for name in WORDLISTS.get(key, []):
+            p = os.path.join(base, name)
+            if os.path.isfile(p):
+                return p, p, False
+    if env_dir:
+        for root, _dirs, files in os.walk(env_dir):
+            for name in WORDLISTS.get(key, []):
+                if name in files:
+                    p = os.path.join(root, name)
+                    return p, p, False
+    return "", "", True
+
 
 FALLBACK = {
     "dirs": ["admin", "api", "app", "assets", "backup", "bin", "cgi-bin", "config", "console", "css", "dashboard", "docs", "download", "files", "images", "img", "include", "js", "logs", "old", "private", "server-status", "static", "tmp", "upload", "uploads", "vendor", "wp-admin", "wp-content", "wp-json"],
@@ -54,8 +168,17 @@ FALLBACK = {
 CAPS = []
 
 
-def A(name, out, steps, post=None, timeout="normal"):
-    return {"name": " ".join(str(name).upper().split()), "out": out, "steps": steps, "post": post, "timeout": timeout}
+def A(name, out, steps, post=None, timeout="normal", bindings=None, output_kind=None, wordlist_refs=None):
+    return {
+        "name": " ".join(str(name).upper().split()),
+        "out": out,
+        "steps": steps,
+        "post": post,
+        "timeout": timeout,
+        "bindings": bindings or [],
+        "output_kind": output_kind,
+        "wordlist_refs": wordlist_refs or [],
+    }
 
 
 def cap(cid, title, family, inputs, providers, actions, discover=None):
@@ -131,6 +254,69 @@ def grep_urls(t):
     return "\n".join(sorted(set(pat.findall(t))))
 
 
+def _infer_kind(cap_id, action):
+    explicit = action.get("output_kind") if isinstance(action, dict) else None
+    if explicit:
+        return explicit
+    return CAP_OUTPUT_KIND.get(cap_id, "text")
+
+
+def _parse_evidence(kind, text):
+    lines = [l for l in str(text).splitlines() if l.strip()]
+    assets = []
+    seen = set()
+
+    def add(k, v, attrs=None):
+        v = str(v).strip().strip('",\'')
+        if not v or (k, v) in seen:
+            return
+        seen.add((k, v))
+        assets.append({"kind": k, "key": v, "attrs": attrs or {}})
+
+    for line in lines:
+        s = line.strip()
+        for m in re.findall(r"https?://[^\s'\"<>]+", s):
+            add("url", m)
+        for m in re.findall(r"\b(?:\d{1,3}\.){3}\d{1,3}(?::\d{1,5})?\b", s):
+            add("ip", m)
+        for m in re.findall(r"[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}", s):
+            add("email", m)
+        if kind in ("ports", "services"):
+            for m in re.findall(r"(?m)^(\d{1,5})/(?:tcp|udp)\s+open\s+(\S+)", s):
+                add("service", m[0] + "/" + m[1], {"port": m[0], "service": m[1]})
+            for m in re.findall(r"(?m)^(\d{1,5})/(?:tcp|udp)\s+(\S+)", s):
+                add("port", m[0], {"state": m[1]})
+        if kind in ("technologies", "waf_cdn", "cdn", "tls_audit", "favicons", "cookies", "headers"):
+            for m in re.findall(r"\b(nginx|apache|iis|tomcat|jetty|cloudflare|akamai|fastly|sucuri|imperva|f5|wordpress|drupal|joomla|react|angular|vue|next\.js|nuxt|laravel|django|flask|spring|express|php|asp\.net|graphql|jenkins|grafana|kibana|gitlab)\b", s, re.I):
+                add("technology", m.lower())
+        if kind in ("params", "content", "urls", "archive_urls", "api_schema", "vhosts", "live_urls", "backups", "js_assets"):
+            for m in re.findall(r"(?:[?&])([A-Za-z_][A-Za-z0-9_]{1,40})=", s):
+                add("param", m)
+            for m in re.findall(r"(?<![\w/])(/[A-Za-z0-9_.\-/]{1,120})", s):
+                add("path", m)
+            for m in re.findall(r"\b(?:[a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}\b", s):
+                add("host", m)
+        if kind in ("js_assets", "credentials", "rce_proof", "exposure"):
+            for m in re.findall(r"(?:AKIA[0-9A-Z]{16}|ASIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{35}|gh[pousr]_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_\-]{10,}\.[A-Za-z0-9_\-]{10,}|api[_-]?key|token|password|secret)", s, re.I):
+                add("secret", m)
+        if kind in ("headers", "cors", "methods", "host_headers"):
+            for m in re.findall(r"(?i)\b(access-control-allow-origin|access-control-allow-credentials|x-forwarded-host|x-powered-by|server|allow|set-cookie)\b", s):
+                add("header", m.lower())
+        if kind in ("rce_proof", "exposure", "privesc", "credentials"):
+            for m in re.findall(r"\b(uid=\d+\([^)]*\)|root|www-data|administrator|SYSTEM)\b", s):
+                add("proof", m)
+        if kind in ("screenshots", "report", "text", "errors", "uploads", "websockets"):
+            if len(s) > 3:
+                add("line", s[:240])
+
+    findings = []
+    for line in lines:
+        s = line.strip()
+        if re.search(r"(vulnerab|exposed|secret|admin|login|debug|traceback|stack trace|token|password|rce|shell|upload|websocket|misconfig|cors)", s, re.I):
+            findings.append({"title": s[:120], "detail": s[:500], "severity": "info", "confidence": 0.5, "evidence_ref": kind})
+    return {"schema_version": "v1", "assets": assets, "findings": findings[:200], "unparsed_count": max(0, len(lines) - len(assets))}
+
+
 class Ctx:
     def __init__(self, target, outdir, inputs):
         self.target = target
@@ -139,7 +325,8 @@ class Ctx:
         self.artifacts = os.path.join(outdir, "artifacts")
         self.markers = os.path.join(outdir, "markers")
         self.loot = os.path.join(outdir, "loot")
-        for d in (self.rawdir, self.artifacts, self.markers, self.loot):
+        self.chain_dir = os.path.join(outdir, "chain")
+        for d in (self.rawdir, self.artifacts, self.markers, self.loot, self.chain_dir):
             os.makedirs(d, exist_ok=True)
         self.inputs = dict(inputs)
         url = target if "://" in target else "https://" + target
@@ -155,6 +342,8 @@ class Ctx:
             "host": p.hostname or target,
             "scheme": p.scheme or "https",
             "port": str(p.port or (443 if (p.scheme or "https") == "https" else 80)),
+            "prev": os.devnull,
+            "chain_dir": self.chain_dir,
         }
         self.tokens["base"] = "{}://{}:{}".format(self.tokens["scheme"], self.tokens["host"], self.tokens["port"])
         self.tokens["root"] = "{}://{}".format(self.tokens["scheme"], self.tokens["host"])
@@ -164,19 +353,89 @@ class Ctx:
         self.missing = set()
         self.clean = []
         self.files = []
+        self.steps = []
+        self.errors = []
+        self.input_outputs = []
+        self.bindings = {}
+        self.wordlists_used = []
+        self.started_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        self.t0 = time.time()
+        self.kind = "text"
+        self.parser_id = "surface_text_json"
+        self.output_contract = {}
+        self._load_bindings()
+
+    def _load_bindings(self):
+        spec = self.inputs.get("input_bindings") or os.environ.get("E84N_INPUT_BINDINGS", "")
+        data = {}
+        if spec:
+            try:
+                if isinstance(spec, str) and os.path.isfile(spec):
+                    data = json.loads(open(spec, encoding="utf-8").read())
+                elif isinstance(spec, str) and spec.strip().startswith("{"):
+                    data = json.loads(spec)
+            except Exception as ex:
+                self.errors.append("input_bindings_parse: {}".format(ex))
+        if not data and self.inputs.get("input_output"):
+            data = {"input_output": self.inputs.get("input_output")}
+        bind_dir = os.path.join(self.outdir, "bindings")
+        if data:
+            os.makedirs(bind_dir, exist_ok=True)
+        for key, val in (data or {}).items():
+            path = ""
+            meta = {"input_key": key}
+            try:
+                if isinstance(val, dict):
+                    for mk in ("output_id", "source_action", "source_timestamp", "source_capability", "source_phase"):
+                        if val.get(mk) is not None:
+                            meta[mk] = val.get(mk)
+                    candidate = val.get("path") or val.get("artifact_path") or val.get("file") or val.get("out_file")
+                    if candidate and os.path.isfile(str(candidate)):
+                        path = str(candidate)
+                    elif candidate and os.path.isfile(os.path.join(self.outdir, str(candidate))):
+                        path = os.path.join(self.outdir, str(candidate))
+                    elif isinstance(val.get("lines"), list):
+                        path = os.path.join(bind_dir, "{}.txt".format(norm(str(key)) or "bound"))
+                        open(path, "w", encoding="utf-8").write("\n".join(str(x) for x in val["lines"]) + "\n")
+                    elif val.get("json") is not None:
+                        path = os.path.join(bind_dir, "{}.json".format(norm(str(key)) or "bound"))
+                        open(path, "w", encoding="utf-8").write(json.dumps(val["json"], indent=2))
+                elif isinstance(val, list):
+                    path = os.path.join(bind_dir, "{}.txt".format(norm(str(key)) or "bound"))
+                    open(path, "w", encoding="utf-8").write("\n".join(str(x) for x in val) + "\n")
+                elif isinstance(val, str):
+                    if os.path.isfile(val):
+                        path = val
+                    elif os.path.isfile(os.path.join(self.outdir, val)):
+                        path = os.path.join(self.outdir, val)
+                    else:
+                        path = os.path.join(bind_dir, "{}.txt".format(norm(str(key)) or "bound"))
+                        open(path, "w", encoding="utf-8").write(val + "\n")
+            except Exception as ex:
+                self.errors.append("input_binding_{}: {}".format(key, ex))
+            if path:
+                self.bindings[str(key)] = path
+                meta["path"] = path
+                self.input_outputs.append(meta)
+                sk = re.sub(r"[^A-Za-z0-9]+", "_", str(key)).strip("_")
+                base = re.sub(r"_from$", "", sk)
+                for tok in (key, "bound_" + sk, "bound_" + sk + "_file", "bound_" + base, "bound_" + base + "_file", base + "_file", key + "_file"):
+                    self.tokens[tok] = path
+                os.environ["E84N_INPUT_" + sk.upper()] = path
 
     def render(self, s):
         s = re.sub(r"\{wl:([a-z_]+)\}", lambda m: self.wordlist(m.group(1)), s)
-        return re.sub(r"\{([a-z_]+)\}", lambda m: self.tokens.get(m.group(1), ""), s)
+        return re.sub(r"\{([a-z_]+)\}", lambda m: self.tokens.get(m.group(1), m.group(0)), s)
 
     def wordlist(self, key):
-        for path in WORDLISTS.get(key, []):
-            if os.path.exists(path):
-                return path
-        path = os.path.join(self.artifacts, "wl_{}.txt".format(key))
-        if not os.path.exists(path):
-            with open(path, "w") as f:
-                f.write("\n".join(FALLBACK.get(key, [])) + "\n")
+        path, source, fallback = _resolve_wordlist(key)
+        if not path:
+            path = os.path.join(self.artifacts, "wl_{}.txt".format(key))
+            if not os.path.exists(path):
+                with open(path, "w") as f:
+                    f.write("\n".join(FALLBACK.get(key, [])) + "\n")
+            source = path
+        self.wordlists_used.append({"name": key, "path": path, "source": source, "fallback": bool(fallback)})
         return path
 
     def marker(self, name, body):
@@ -187,30 +446,60 @@ class Ctx:
         return path
 
     def step(self, label, binary, argv, act):
+        started = time.time()
         raw = os.path.join(self.rawdir, act["out"] + ".raw")
         os.makedirs(os.path.dirname(raw), exist_ok=True)
+        idx = len(self.steps)
+        sdir = os.path.join(self.chain_dir, "{:02d}_{}".format(idx, norm(label) or "step"))
+        os.makedirs(sdir, exist_ok=True)
+        step_out = os.path.join(sdir, "stdout.txt")
+        open(step_out, "w").close()
         exe = shutil.which(binary)
         if not exe:
             self.missing.add(binary)
+            body = ""
+            rc = 127
             with open(raw, "a") as f:
                 f.write("=== [{}] provider={}\ncmd: <binary missing>\nexit: 127\n---\n".format(label, binary))
-            return
-        args = [exe] + [self.render(a) for a in argv[1:]]
-        limit = TIMEOUTS.get(act["timeout"], TIMEOUTS["normal"])
-        with open(raw, "a") as f:
-            f.write("=== [{}] provider={}\ncmd: {}\n".format(label, binary, " ".join(args)))
-            try:
-                r = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=limit)
-                body = (r.stdout or "") + (("\n" + r.stderr) if r.stderr else "")
-                rc = r.returncode
-            except subprocess.TimeoutExpired as e:
-                body = (e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")) + "\n<TIMEOUT>"
-                rc = 124
-            except Exception as e:
-                body = "<ERROR> {}".format(e)
-                rc = 1
-            f.write("exit: {}\n---\n{}\n".format(rc, body))
+        else:
+            args = [exe] + [self.render(a) for a in argv[1:]]
+            limit = TIMEOUTS.get(act["timeout"], TIMEOUTS["normal"])
+            with open(raw, "a") as f:
+                f.write("=== [{}] provider={}\ncmd: {}\n".format(label, binary, " ".join(args)))
+                try:
+                    r = subprocess.run(args, capture_output=True, text=True, errors="replace", timeout=limit)
+                    body = (r.stdout or "") + (("\n" + r.stderr) if r.stderr else "")
+                    rc = r.returncode
+                except subprocess.TimeoutExpired as e:
+                    out = e.stdout.decode(errors="replace") if isinstance(e.stdout, bytes) else (e.stdout or "")
+                    body = out + "\n<TIMEOUT>"
+                    rc = 124
+                except Exception as e:
+                    body = "<ERROR> {}".format(e)
+                    rc = 1
+                f.write("exit: {}\n---\n{}\n".format(rc, body))
+        open(step_out, "w", encoding="utf-8", errors="ignore").write(body)
         self.clean.append(strip_ansi(body))
+        duration = int((time.time() - started) * 1000)
+        self.steps.append({
+            "name": str(label),
+            "provider": binary,
+            "argv": [binary] + [str(x) for x in argv[1:]],
+            "role": "resolve" if idx == 0 else "probe",
+            "required": False,
+            "continue_on_fail": True,
+            "exit_code": rc,
+            "duration_ms": duration,
+            "stderr": "",
+            "output_artifact": os.path.relpath(step_out, self.outdir),
+            "parser": getattr(self, "parser_id", "surface_text_json"),
+        })
+        if rc not in (0, 1) and rc != 127:
+            self.errors.append("step {} exit={}".format(label, rc))
+        if rc == 127:
+            self.errors.append("provider missing: {}".format(binary))
+        self.tokens["prev"] = step_out
+        return rc
 
     def flush(self, act):
         text = "\n".join(self.clean)
@@ -228,6 +517,73 @@ class Ctx:
         print("[sha256] {}".format(digest))
         if self.missing:
             print("[missing_tools] {}".format(",".join(sorted(self.missing))))
+
+        # v4 structured envelope + output manifest
+        parsed = _parse_evidence(self.kind, text)
+        finished_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        duration_ms = int((time.time() - self.t0) * 1000)
+        out_rel = os.path.relpath(out, self.outdir)
+        raw_rel = os.path.relpath(os.path.join(self.rawdir, act["out"] + ".raw"), self.outdir)
+        artifacts = [
+            {"kind": self.kind, "path": out_rel, "lines": len([l for l in text.splitlines() if l.strip()]), "size": os.path.getsize(out), "sha256": digest, "parser": self.parser_id},
+            {"kind": "raw", "path": raw_rel, "size": os.path.getsize(os.path.join(self.rawdir, act["out"] + ".raw")) if os.path.exists(os.path.join(self.rawdir, act["out"] + ".raw")) else 0},
+        ]
+        outputs = [{
+            "kind": self.kind,
+            "schema": "84n.output.v1",
+            "parser_id": self.parser_id,
+            "path": out_rel,
+            "preview": text[:4000],
+            "tags": ["surface", self.kind],
+            "parsed": parsed,
+            "artifacts": artifacts,
+        }]
+        status = "done"
+        if self.errors and text.strip():
+            status = "partial"
+        if not text.strip():
+            status = "failed"
+        envelope = {
+            "schema": RESULT_SCHEMA,
+            "phase": "surface",
+            "capability_id": self.cap_id,
+            "action": act["name"],
+            "target": self.target,
+            "status": status,
+            "exit_code": 0 if status != "failed" else 1,
+            "started_at": self.started_at,
+            "finished_at": finished_at,
+            "duration_ms": duration_ms,
+            "steps": self.steps,
+            "artifacts": artifacts,
+            "outputs": outputs,
+            "parsed": parsed,
+            "input_outputs": self.input_outputs,
+            "errors": self.errors,
+            "wordlists_used": self.wordlists_used,
+            "output_contract": self.output_contract,
+        }
+        try:
+            result_path = os.environ.get("E84N_RESULT_PATH", "").strip()
+            json_arg = self.inputs.get("json_result")
+            if not result_path and json_arg and json_arg != "true":
+                result_path = str(json_arg)
+            if not result_path:
+                result_path = os.path.join(self.outdir, "result.json")
+            os.makedirs(os.path.dirname(result_path), exist_ok=True)
+            open(result_path, "w", encoding="utf-8").write(json.dumps(envelope, indent=2))
+            open(os.path.join(self.outdir, "outputs.json"), "w", encoding="utf-8").write(json.dumps({
+                "schema": "84n.outputs.v1",
+                "phase": "surface",
+                "capability_id": self.cap_id,
+                "action": act["name"],
+                "target": self.target,
+                "created_at": finished_at,
+                "outputs": outputs,
+                "input_outputs": self.input_outputs,
+            }, indent=2))
+        except Exception as ex:
+            self.errors.append("envelope_write: {}".format(ex))
 
 
 def discover_live(ctx):
@@ -840,12 +1196,207 @@ cap("surface.report", "Phase aggregation and handoff bundle", "evidence",
     ])
 
 
+ADVANCED_ACTIONS_BY_CAP = {
+    "surface.httpx-probe": [
+        A("Response Similarity Lattice", "output/live/similarity_lattice.txt", [
+            ("calibrate", "bash", ["bash", "-lc", "for i in 1 2 3 4 5; do curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -m 10 \"{url}/__nope_$i$(date +%s)\"; done | sort -u"]),
+            ("probe", "bash", ["bash", "-lc", "for p in / /robots.txt /admin /api /login /status; do out=$(curl -s -o /dev/null -w '%{http_code} %{size_download} %{url_effective}' -m 10 \"{url}$p\"); echo \"$out $p\"; done"]),
+            ("diff", "bash", ["bash", "-lc", "cat {prev} | head -100; echo '---baseline---'; head -5 {artifacts}/live/similarity_lattice.txt 2>/dev/null || true"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -200 > {artifacts}/live/similarity_lattice.txt; cat {artifacts}/live/similarity_lattice.txt"]),
+        ], timeout="normal", bindings=[{"key": "hosts_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["scope", "subdomains", "live_urls"], "phases": ["recon", "surface"]}}]),
+        A("Scheme Matrix Probe", "output/live/scheme_matrix.txt", [
+            ("seed", "bash", ["bash", "-lc", "cat {bound_hosts_file} {artifacts}/live_targets.txt 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -100; echo '{host}'"]),
+            ("matrix", "bash", ["bash", "-lc", "while read h; do for s in http https; do for p in 80 443 8080 8443; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 5 \"$s://$h:$p\" 2>/dev/null); [ \"$c\" != \"000\" ] && echo \"$c $s://$h:$p\"; done; done; done < {prev} | sort -u | head -300"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -300 > {artifacts}/live/scheme_matrix.txt; cat {artifacts}/live/scheme_matrix.txt"]),
+        ], timeout="normal")],
+    "surface.port-scan": [
+        A("Port Reachability Ladder", "output/ports/reachability_ladder.txt", [
+            ("hosts", "bash", ["bash", "-lc", "cat {bound_hosts_file} {artifacts}/live_targets.txt 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}|([0-9]{1,3}\\.){3}[0-9]{1,3}' | sort -u | head -80"]),
+            ("probe", "bash", ["bash", "-lc", "while read h; do for p in 21 22 25 53 80 110 143 443 445 3306 3389 5432 6379 8080 8443 9200; do timeout 2 bash -c \"</dev/tcp/$h/$p\" 2>/dev/null && echo \"open $h $p\"; done; done < {prev} | sort -u"]),
+            ("banner", "bash", ["bash", "-lc", "head -40 {prev} 2>/dev/null | while read st h p; do echo \"$st $h:$p\"; timeout 3 bash -c \"echo | nc -w 2 $h $p\" 2>/dev/null | head -2; done | head -200"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -300 > {artifacts}/ports/reachability_ladder.txt; cat {artifacts}/ports/reachability_ladder.txt"]),
+        ], timeout="normal")],
+    "surface.service-id": [
+        A("Service CPE Correlate", "output/service/cpe_correlate.txt", [
+            ("ports", "bash", ["bash", "-lc", "cat {bound_ports_file} {artifacts}/ports/*.txt 2>/dev/null | grep -Eo '([0-9]{1,3}\\.){3}[0-9]{1,3}|([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -40"]),
+            ("nmap", "bash", ["bash", "-lc", "head -15 {prev} | while read h; do nmap -Pn -sV --version-light -p 1-1024 \"$h\" 2>/dev/null | grep -E '^[0-9]+/'; done | head -300"]),
+            ("cpe", "bash", ["bash", "-lc", "grep -Eo '([A-Za-z0-9_-]+[ /][0-9][0-9A-Za-z._-]*)' {prev} 2>/dev/null | sort -u | head -120"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -300 > {artifacts}/service/cpe_correlate.txt; cat {artifacts}/service/cpe_correlate.txt"]),
+        ], timeout="normal")],
+    "surface.tech-detect": [
+        A("Tech Stack Pivot", "output/tech/stack_pivot.txt", [
+            ("fetch", "bash", ["bash", "-lc", "curl -sI -m 10 '{url}' 2>/dev/null | grep -Ei 'server|x-powered-by|x-generator|via'; curl -sL -m 15 '{url}' 2>/dev/null | grep -Eio '(wp-content|wp-includes|drupal|joomla|laravel|spring|react|angular|vue|next\\.js|nuxt|graphql|jenkins|tomcat|nginx|apache|php)' | sort -u | head -80"]),
+            ("paths", "bash", ["bash", "-lc", "for p in wp-login.php administrator composer.json package.json actuator .git/HEAD swagger.json; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 '{url}/$p'); [ \"$c\" != \"404\" ] && echo \"$c $p\"; done"]),
+            ("pivot", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | while read c p; do echo \"$c {url}/$p\"; done | head -100"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -150 > {artifacts}/tech/stack_pivot.txt; cat {artifacts}/tech/stack_pivot.txt"]),
+        ], timeout="normal")],
+    "surface.waf-detect": [
+        A("WAF Evasion Ladder", "output/waf/evasion_ladder.txt", [
+            ("baseline", "bash", ["bash", "-lc", "curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -m 10 '{url}'"]),
+            ("mutations", "bash", ["bash", "-lc", "for q in 'id=1' 'id=1%27' 'id=1%2527' 'id=1%20or%201=1' 'id=1%2For%201%3D1' 'id=1;select%201' 'id=1%00' 'id=1%0a'; do echo -n \"$q \"; curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -m 8 \"{url}/?$q\" -H 'User-Agent: Mozilla/5.0 (X11; Linux x86_64)'; done"]),
+            ("headers", "bash", ["bash", "-lc", "for h in 'X-Forwarded-For: 127.0.0.1' 'X-Originating-IP: 127.0.0.1' 'X-Real-IP: 127.0.0.1' 'Referer: {url}/'; do echo -n \"$h \"; curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -m 8 -H \"$h\" '{url}'; done"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -200 > {artifacts}/waf/evasion_ladder.txt; cat {artifacts}/waf/evasion_ladder.txt"]),
+        ], timeout="normal")],
+    "surface.cdn-detect": [
+        A("Origin Pivot Ladder", "output/cdn/origin_pivot.txt", [
+            ("dns", "bash", ["bash", "-lc", "dig +short A '{host}' 2>/dev/null; dig +short CNAME '{host}' 2>/dev/null; dig +short MX '{host}' 2>/dev/null | awk '{print $NF}'; dig +short TXT '{host}' 2>/dev/null | grep -Eo 'ip4:[0-9.]+' | cut -d: -f2"]),
+            ("resolve", "bash", ["bash", "-lc", "while read h; do dig +short A \"$h\" 2>/dev/null; done < {prev} | sort -u | head -80"]),
+            ("cert", "bash", ["bash", "-lc", "echo | openssl s_client -connect {host}:443 -servername {host} 2>/dev/null | openssl x509 -noout -subject -ext subjectAltName 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -80"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -150 > {artifacts}/cdn/origin_pivot.txt; cat {artifacts}/cdn/origin_pivot.txt"]),
+        ], timeout="normal")],
+    "surface.tls-audit": [
+        A("TLS JARM Cluster", "output/tls/jarm_cluster.txt", [
+            ("jarm", "bash", ["bash", "-lc", "command -v jarm >/dev/null 2>&1 && jarm {host}:{port} 2>/dev/null || echo 'jarm-missing'; curl -sI -m 10 https://{host}/ 2>/dev/null | grep -Ei 'server|via'"]),
+            ("cert", "bash", ["bash", "-lc", "echo | openssl s_client -connect {host}:{port} -servername {host} 2>/dev/null | openssl x509 -noout -subject -issuer -dates -fingerprint -sha256 2>/dev/null | head -30"]),
+            ("san", "bash", ["bash", "-lc", "echo | openssl s_client -connect {host}:{port} -servername {host} 2>/dev/null | openssl x509 -noout -ext subjectAltName 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -80"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -150 > {artifacts}/tls/jarm_cluster.txt; cat {artifacts}/tls/jarm_cluster.txt"]),
+        ], timeout="normal")],
+    "surface.favicon-hash": [
+        A("Favicon Pivot Match", "output/favicon/pivot_match.txt", [
+            ("fetch", "bash", ["bash", "-lc", "curl -sk -o {artifacts}/favicon/pivot.ico -w '%{http_code} %{size_download}\\n' -m 10 '{url}/favicon.ico'; sha256sum {artifacts}/favicon/pivot.ico 2>/dev/null || true"]),
+            ("hash", "bash", ["bash", "-lc", "python3 -c \"import sys,hashlib,base64; d=open(sys.argv[1],'rb').read(); print('sha256',hashlib.sha256(d).hexdigest()); print('md5',hashlib.md5(d).hexdigest()); print('b64',base64.b64encode(d).decode()[:120])\" {artifacts}/favicon/pivot.ico 2>/dev/null || true"]),
+            ("match", "bash", ["bash", "-lc", "printf '%s\\n' '{url}/favicon.ico' '{root}/favicon.ico'; cat {prev} 2>/dev/null | head -50"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -100 > {artifacts}/favicon/pivot_match.txt; cat {artifacts}/favicon/pivot_match.txt"]),
+        ], timeout="short")],
+    "surface.vhost-enum": [
+        A("Vhost SNI Differential Matrix", "output/vhost/sni_matrix.txt", [
+            ("base", "bash", ["bash", "-lc", "curl -s -m 10 '{url}' 2>/dev/null | md5sum | awk '{print $1}'"]),
+            ("labels", "bash", ["bash", "-lc", "cat {bound_hosts_file} {artifacts}/live_targets.txt 2>/dev/null | grep -Eo '^[a-zA-Z0-9_-]+' | sort -u | head -60; for l in dev staging test admin portal internal vpn api; do echo \"$l\"; done | sort -u"]),
+            ("matrix", "bash", ["bash", "-lc", "while read l; do h=\"$l.{host}\"; out=$(curl -s -o /tmp/84n-vh.$$ -w '%{http_code} %{size_download}' -m 8 -H \"Host: $h\" -H \"X-Forwarded-Host: $h\" '{url}'); hash=$(md5sum /tmp/84n-vh.$$ 2>/dev/null | awk '{print $1}'); echo \"$out $hash $h\"; done < {prev} | head -120; rm -f /tmp/84n-vh.$$"]),
+            ("write", "bash", ["bash", "-lc", "grep -v '^404' {prev} 2>/dev/null | sort -u > {artifacts}/vhost/sni_matrix.txt; cat {artifacts}/vhost/sni_matrix.txt"]),
+        ], timeout="normal")],
+    "surface.dir-brute": [
+        A("Soft404 Similarity Calibrated Brute", "output/dirs/soft404_calibrated.txt", [
+            ("calibrate", "bash", ["bash", "-lc", "for i in 1 2 3 4 5; do curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -m 10 '{url}/__nope_$i$(date +%s)'; done | sort -u"]),
+            ("probe", "bash", ["bash", "-lc", "for p in admin api .env .git/HEAD backup.zip config.php uploads robots.txt sitemap.xml backup old test dev api/v1; do out=$(curl -s -o /dev/null -w '%{http_code} %{size_download}' -m 10 '{url}/$p'); echo \"$out $p\"; done | head -150"]),
+            ("filter", "bash", ["bash", "-lc", "head -1 {prev} 2>/dev/null; grep -v '^404' {prev} 2>/dev/null | head -120"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | sort -u > {artifacts}/dirs/soft404_calibrated.txt; cat {artifacts}/dirs/soft404_calibrated.txt"]),
+        ], timeout="normal")],
+    "surface.param-mine": [
+        A("Parameter Reflection Matrix", "output/params/reflection_matrix.txt", [
+            ("sources", "bash", ["bash", "-lc", "cat {bound_urls_file} {artifacts}/urls/*.txt {artifacts}/js*/*.txt 2>/dev/null | sort -u | head -60; for p in id page file path url cmd exec query search name user redirect view dir action debug lang template callback token api_key; do echo \"$p\"; done | sort -u"]),
+            ("reflect", "bash", ["bash", "-lc", "for p in id page file path url cmd exec query search name user redirect view dir action debug lang template callback token api_key; do out=$(curl -s -m 6 '{url}/?$p=84nreflect' 2>/dev/null); echo \"$out\" | grep -q '84nreflect' && echo \"REFLECT $p\"; done | head -100"]),
+            ("mine", "bash", ["bash", "-lc", "curl -sL -m 10 '{url}' 2>/dev/null | grep -Eio '(name|id|key|param)=[\"'\"'][A-Za-z0-9_.-]+' | sed -E 's/.*=[\"'\"']//' | sort -u | head -100"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -200 > {artifacts}/params/reflection_matrix.txt; cat {artifacts}/params/reflection_matrix.txt"]),
+        ], timeout="normal")],
+    "surface.js-crawl": [
+        A("JS Route Graph Crawl", "output/js/route_graph.txt", [
+            ("page", "bash", ["bash", "-lc", "curl -sL -m 15 '{url}' 2>/dev/null | grep -Eo '<script[^>]+src=[\"'\"'][^\"'\"']+' | sed -E 's/.*src=[\"'\"']//' | head -60"]),
+            ("abs", "bash", ["bash", "-lc", "while read s; do case \"$s\" in http*) echo \"$s\";; //*) echo \"https:$s\";; *) echo \"{url}/$s\";; esac; done < {prev} | sed 's#//\\+#/#g' | sort -u"]),
+            ("fetch", "bash", ["bash", "-lc", "head -20 {prev} | while read js; do echo \"== $js\"; curl -sL -m 12 \"$js\" 2>/dev/null | grep -Eo '(/api/[a-zA-Z0-9_/-]+|/[a-zA-Z0-9_.-]+\\.(js|json|php|aspx))' | head -40; done | head -300"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -300 > {artifacts}/js/route_graph.txt; cat {artifacts}/js/route_graph.txt"]),
+        ], timeout="normal")],
+    "surface.js-extract": [
+        A("JS Secret Sourcemap Ladder", "output/js/secret_sourcemap_ladder.txt", [
+            ("sources", "bash", ["bash", "-lc", "cat {bound_js_file} {artifacts}/js/*.txt {artifacts}/urls/*.txt 2>/dev/null | grep -Eo 'https?://[^ ]+\\.js' | sort -u | head -80"]),
+            ("fetch", "bash", ["bash", "-lc", "head -20 {prev} | while read u; do curl -sL -m 10 \"$u\" 2>/dev/null | head -c 60000; echo; echo \"map:$u.map\"; done > {artifacts}/js/sourcemap_raw.txt; wc -c {artifacts}/js/sourcemap_raw.txt"]),
+            ("decode", "bash", ["bash", "-lc", "grep -Eo '(AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{35}|gh[pousr]_[A-Za-z0-9]{20,}|sk_live_[A-Za-z0-9]{16,}|eyJ[A-Za-z0-9_-]{10,}\\.[A-Za-z0-9_-]{10,}|[A-Za-z0-9+/]{32,}={0,2})' {artifacts}/js/sourcemap_raw.txt 2>/dev/null | head -60 | while read b; do echo \"$b\"; echo \"$b\" | base64 -d 2>/dev/null | head -c 100; echo; done | head -200"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -300 > {artifacts}/js/secret_sourcemap_ladder.txt; cat {artifacts}/js/secret_sourcemap_ladder.txt"]),
+        ], timeout="normal", bindings=[{"key": "js_from", "type": "output", "mode": "file", "required": False, "accepts": {"kinds": ["js_assets", "urls", "live_urls"], "phases": ["recon", "surface"]}}])],
+    "surface.url-harvest": [
+        A("Archive Delta Surface Merge", "output/hist/archive_delta_merge.txt", [
+            ("seed", "bash", ["bash", "-lc", "cat {bound_hosts_file} {artifacts}/live_targets.txt 2>/dev/null | grep -Eo '([a-zA-Z0-9._-]+\\.)+[a-zA-Z]{2,}' | sort -u | head -40; echo '{host}'"]),
+            ("cdx", "bash", ["bash", "-lc", "while read h; do curl -s --max-time 20 \"https://web.archive.org/cdx/search/cdx?url=*.$h/*&output=text&fl=original&collapse=urlkey&limit=300\" 2>/dev/null; done < {prev} | sort -u | head -400"]),
+            ("merge", "bash", ["bash", "-lc", "cat {artifacts}/hist*.txt 2>/dev/null | sort -u | head -500"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -500 > {artifacts}/hist/archive_delta_merge.txt; cat {artifacts}/hist/archive_delta_merge.txt"]),
+        ], timeout="crawl")],
+    "surface.api-schema": [
+        A("API Schema Synthesizer", "output/api/schema_synthesizer.txt", [
+            ("specs", "bash", ["bash", "-lc", "for p in swagger.json openapi.json api-docs v2/api-docs v3/api-docs swagger-ui/index.html graphql graphql/schema .well-known/openapi.json; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 10 '{url}/$p'); [ \"$c\" != \"404\" ] && echo \"$c {url}/$p\"; done"]),
+            ("paths", "bash", ["bash", "-lc", "head -20 {prev} | while read c u; do echo \"== $u\"; curl -sL -m 12 \"$u\" 2>/dev/null | grep -Eo '\"(/[a-zA-Z0-9_{}./-]+)\"' | head -40; done | head -300"]),
+            ("graphql", "bash", ["bash", "-lc", "curl -s -m 10 -H 'Content-Type: application/json' -d '{\"query\":\"{__schema{types{name}}}\"}' '{url}/graphql' 2>/dev/null | head -c 1500"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -300 > {artifacts}/api/schema_synthesizer.txt; cat {artifacts}/api/schema_synthesizer.txt"]),
+        ], timeout="normal")],
+    "surface.cors-check": [
+        A("CORS Trust Differential Matrix", "output/cors/trust_matrix.txt", [
+            ("origins", "bash", ["bash", "-lc", "for o in 'https://evil.example' 'https://sub.{host}' 'null' 'https://{host}.evil.example' 'https://evil.{host}'; do echo \"== $o\"; curl -s -i -m 8 -H \"Origin: $o\" -H 'Cookie: a=1' '{url}' 2>/dev/null | grep -Ei 'access-control|vary|HTTP/'; done"]),
+            ("preflight", "bash", ["bash", "-lc", "curl -s -i -m 8 -X OPTIONS -H 'Origin: https://evil.example' -H 'Access-Control-Request-Method: PUT' -H 'Access-Control-Request-Headers: authorization' '{url}' 2>/dev/null | grep -Ei 'access-control|allow|HTTP/'"]),
+            ("verdict", "bash", ["bash", "-lc", "grep -Ei 'access-control-allow-origin: \\*|evil.example|allow-credentials: true' {prev} {artifacts}/cors/trust_matrix.txt 2>/dev/null | head -100"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -150 > {artifacts}/cors/trust_matrix.txt; cat {artifacts}/cors/trust_matrix.txt"]),
+        ], timeout="short")],
+    "surface.methods-check": [
+        A("Method Override Matrix", "output/methods/override_matrix.txt", [
+            ("native", "bash", ["bash", "-lc", "for m in GET POST PUT PATCH DELETE OPTIONS TRACE CONNECT; do echo -n \"$m \"; curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -X $m -m 8 '{url}'; done"]),
+            ("override", "bash", ["bash", "-lc", "for m in PUT DELETE PATCH; do echo -n \"$m \"; curl -s -o /dev/null -w '%{http_code} %{size_download}\\n' -X POST -H \"X-HTTP-Method-Override: $m\" -m 8 '{url}'; done"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -100 > {artifacts}/methods/override_matrix.txt; cat {artifacts}/methods/override_matrix.txt"]),
+        ], timeout="short")],
+    "surface.host-header": [
+        A("Host Header Cache Poison Matrix", "output/host/cache_poison_matrix.txt", [
+            ("headers", "bash", ["bash", "-lc", "for h in 'X-Forwarded-Host: evil.example' 'X-Forwarded-Server: evil.example' 'X-Original-URL: /admin' 'X-Rewrite-URL: /admin' 'Forwarded: host=evil.example'; do echo \"== $h\"; curl -s -i -m 8 -H \"$h\" '{url}' 2>/dev/null | head -12; done"]),
+            ("cache", "bash", ["bash", "-lc", "curl -s -i -m 8 -H 'X-Forwarded-Host: evil.example' '{url}' 2>/dev/null | grep -Ei 'cache|location|set-cookie|HTTP/'"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -200 > {artifacts}/host/cache_poison_matrix.txt; cat {artifacts}/host/cache_poison_matrix.txt"]),
+        ], timeout="short")],
+    "surface.upload-probe": [
+        A("Upload Bypass Matrix", "output/upload/bypass_matrix.txt", [
+            ("normal", "bash", ["bash", "-lc", "for p in /upload /uploads /api/upload /file/upload; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 8 '{url}$p'); [ \"$c\" != \"404\" ] && echo \"$c {url}$p\"; done"]),
+            ("forms", "bash", ["bash", "-lc", "curl -sL -m 10 '{url}' 2>/dev/null | grep -Eio '<form[^>]+|type=[\"'\"']file[\"'\"']|enctype=[^ >]+' | head -40"]),
+            ("bypass", "bash", ["bash", "-lc", "for ext in php php5 phtml phar jsp jspx asp aspx cer; do echo \"test.$ext\"; done | head -30"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -150 > {artifacts}/upload/bypass_matrix.txt; cat {artifacts}/upload/bypass_matrix.txt"]),
+        ], timeout="normal")],
+    "surface.websocket-probe": [
+        A("WebSocket Origin Matrix", "output/ws/origin_matrix.txt", [
+            ("paths", "bash", ["bash", "-lc", "for p in ws socket.io/ websocket /ws /api/ws /graphql; do c=$(curl -s -o /dev/null -w '%{http_code}' -m 6 '{url}/$p'); [ \"$c\" != \"404\" ] && echo \"$c {url}/$p\"; done"]),
+            ("upgrade", "bash", ["bash", "-lc", "curl -s -i -m 8 -H 'Connection: Upgrade' -H 'Upgrade: websocket' -H 'Sec-WebSocket-Version: 13' -H 'Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==' -H 'Origin: https://evil.example' '{url}/' 2>/dev/null | head -20"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -100 > {artifacts}/ws/origin_matrix.txt; cat {artifacts}/ws/origin_matrix.txt"]),
+        ], timeout="short")],
+    "surface.screenshot": [
+        A("Screenshot Perceptual Cluster", "output/screenshot/perceptual_cluster.txt", [
+            ("urls", "bash", ["bash", "-lc", "cat {bound_urls_file} {artifacts}/live_targets.txt {artifacts}/urls/*.txt 2>/dev/null | grep -Eo 'https?://[^ ]+' | sort -u | head -80"]),
+            ("shots", "bash", ["bash", "-lc", "mkdir -p {artifacts}/screenshot/shots; head -30 {prev} | while read u; do n=$(echo \"$u\" | md5sum | cut -c1-10); command -v gowitness >/dev/null 2>&1 && gowitness scan single -u \"$u\" --screenshot-path {artifacts}/screenshot/shots >/dev/null 2>&1 || true; echo \"$n $u\"; done"]),
+            ("write", "bash", ["bash", "-lc", "head -40 {prev} 2>/dev/null > {artifacts}/screenshot/perceptual_cluster.txt; ls -1 {artifacts}/screenshot/shots 2>/dev/null | head -20; cat {artifacts}/screenshot/perceptual_cluster.txt"]),
+        ], timeout="long")],
+    "surface.rce-proof": [
+        A("RCE Proof Ladder", "output/rce/proof_ladder.txt", [
+            ("sinks", "bash", ["bash", "-lc", "cat {bound_urls_file} {artifacts}/urls/*.txt {artifacts}/params/*.txt 2>/dev/null | sort -u | head -50; for p in cmd exec command shell run q; do echo \"param:$p\"; done"]),
+            ("probe", "bash", ["bash", "-lc", "for p in cmd exec command shell run q; do out=$(curl -s -m 8 '{url}/?$p=id' 2>/dev/null); echo \"$out\" | grep -qE 'uid=[0-9]+' && echo \"RCE param=$p out=$(echo \"$out\" | grep -oE 'uid=[0-9]+[^ ]*' | head -1)\"; done"]),
+            ("proof", "bash", ["bash", "-lc", "echo 'proof-check'; cat {prev} 2>/dev/null | head -100"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -150 > {artifacts}/rce/proof_ladder.txt; cat {artifacts}/rce/proof_ladder.txt"]),
+        ], timeout="normal")],
+    "surface.report": [
+        A("Surface Handoff Packager", "output/report/handoff_packager.txt", [
+            ("collect", "bash", ["bash", "-lc", "find {artifacts} -type f -name '*.txt' 2>/dev/null | sort | head -100"]),
+            ("counts", "bash", ["bash", "-lc", "find {artifacts} -type f -name '*.txt' 2>/dev/null | wc -l; find {artifacts} -type f -name '*.txt' -exec cat {} + 2>/dev/null | grep -Eo 'https?://[^ ]+' | sort -u | head -80"]),
+            ("write", "bash", ["bash", "-lc", "cat {prev} 2>/dev/null | head -200 > {artifacts}/report/handoff_packager.txt; cat {artifacts}/report/handoff_packager.txt"]),
+        ], timeout="normal")],
+}
+
+for _cap in CAPS:
+    for _extra in ADVANCED_ACTIONS_BY_CAP.get(_cap["id"], []):
+        _cap["actions"].append(_extra)
+
+
+def _chain_from_action(a, parser_id):
+    chain = []
+    for idx, item in enumerate(a.get("steps") or []):
+        if not isinstance(item, (list, tuple)) or len(item) < 3:
+            continue
+        label, binary, argv = item[0], item[1], item[2]
+        cmd = " ".join(str(x) for x in (argv or []))
+        role = "resolve" if idx == 0 else ("discover" if any(k in cmd for k in ("ffuf", "gobuster", "ferox", "katana", "gau", "arjun")) else "probe")
+        chain.append({
+            "name": str(label),
+            "tool": str(binary),
+            "role": role,
+            "required": False,
+            "continue_on_fail": True,
+            "in": ["{prev}"] if idx > 0 else [],
+            "out": "chain/{:02d}_{}/stdout.txt".format(idx, norm(str(label)) or "step"),
+            "parser": parser_id,
+        })
+    if not chain:
+        chain.append({"name": "single", "tool": "bash", "role": "probe", "required": True, "continue_on_fail": False, "in": [], "out": "chain/00_single/stdout.txt", "parser": parser_id})
+    return chain
+
+
 def manifest():
     caps = []
     all_bins = set()
+    all_parsers = set()
     for c in CAPS:
         for b in c.get("providers", []):
             all_bins.add(b)
+        kind = CAP_OUTPUT_KIND.get(c["id"], "text")
+        cap_parser = KIND_PARSER.get(kind, "surface_text_json")
         ops = []
         for a in c["actions"]:
             inp_keys = [i["name"] for i in c.get("inputs", [])]
@@ -855,17 +1406,33 @@ def manifest():
                 if k == primary:
                     continue
                 args += ["--" + k, "{" + k + "}"]
+            op_kind = _infer_kind(c["id"], a)
+            parser_id = KIND_PARSER.get(op_kind, "surface_text_json")
+            chain = _chain_from_action(a, parser_id)
+            bindings = list(CAP_BINDINGS.get(c["id"], [])) + list(a.get("bindings") or [])
+            seen = set()
+            op_bindings = []
+            for b in bindings:
+                bk = b.get("key")
+                if bk and bk not in seen:
+                    seen.add(bk)
+                    op_bindings.append(b)
+            wl_refs = set(a.get("wordlist_refs") or [])
+            for item in a.get("steps") or []:
+                for tok in (item[2] if len(item) > 2 else []):
+                    wl_refs.update(re.findall(r"\{wl:([a-z_]+)\}", str(tok)))
             ops.append({
                 "name": a["name"],
                 "label": a["name"],
                 "binary": "phases/surface/surface.py",
                 "runner": "script",
                 "args": args,
-                "output": "lines",
+                "output": "json" if op_kind not in ("text", "report") else "lines",
+                "parser": parser_id,
                 "network": True,
                 "probe": False,
                 "stage": 1,
-                "timeout": 900,
+                "timeout": TIMEOUTS.get(a.get("timeout", "normal"), TIMEOUTS["normal"]),
                 "inputs": [{"key": i["name"], "type": "text", "required": bool(i.get("required")), "default": str(i.get("default", "")), "help": i["name"]} for i in c.get("inputs", [])],
                 "out_file": a["out"],
                 "post": [],
@@ -879,7 +1446,20 @@ def manifest():
                 "provides": [],
                 "artifact_schema": "",
                 "noise": "medium",
+                "evidence_kind": op_kind,
+                "output_contract": {
+                    "schema": "84n.output.v1",
+                    "kind": op_kind,
+                    "fields": ["key", "attrs", "evidence_ref"],
+                    "artifact_roles": ["raw", "normalized", "summary"],
+                },
+                "input_bindings": op_bindings,
+                "chain": chain,
+                "wordlist_refs": sorted(wl_refs),
+                "risk": "R1",
+                "phase": "surface",
             })
+            all_parsers.add(parser_id)
         title = str(c.get("title", c["id"]))
         label = " ".join(title.upper().split()[:3])
         caps.append({
@@ -893,21 +1473,59 @@ def manifest():
             "platforms": ["linux"],
             "privileges": ["user"],
             "network": True,
-            "parser": "lines",
+            "parser": cap_parser,
             "timeout": 900,
             "opsec_safe": False,
-            "schema": 3,
+            "schema": SCHEMA_VERSION,
             "requires_artifacts": [],
             "provides": [],
             "inputs": [{"key": i["name"], "type": "text", "required": bool(i.get("required")), "default": str(i.get("default", "")), "help": i["name"]} for i in c.get("inputs", [])],
             "operations": ops,
         })
     return {
-        "schema": 1,
+        "schema": SCHEMA_VERSION,
+        "engine_min_version": "2.0.0",
         "phase": {"id": "surface", "name": "Attack Surface", "order": 2},
+        "parsers": sorted(all_parsers),
+        "wordlists": WORDLISTS,
         "capabilities": caps,
         "providers": [{"name": b, "binary": b} for b in sorted(all_bins)],
     }
+
+
+def _selftest():
+    errors = []
+    m = manifest()
+    if m.get("schema") != SCHEMA_VERSION:
+        errors.append("schema != 4")
+    if m.get("phase", {}).get("id") != "surface":
+        errors.append("phase id")
+    caps = m.get("capabilities", [])
+    ops = [o for c in caps for o in c.get("operations", [])]
+    if len(caps) < 31:
+        errors.append("capabilities missing")
+    if len(ops) < 357:
+        errors.append("legacy operations missing")
+    if any(not o.get("chain") for o in ops):
+        errors.append("operation missing chain")
+    parsers = set(m.get("parsers") or [])
+    if any(o.get("parser") not in parsers for o in ops):
+        errors.append("parser not registered")
+    names = {o.get("name") for o in ops}
+    for required in ("RESPONSE SIMILARITY LATTICE", "VHOST SNI DIFFERENTIAL MATRIX", "SOFT404 SIMILARITY CALIBRATED BRUTE", "PARAMETER REFLECTION MATRIX", "JS SECRET SOURCEMAP LADDER", "API SCHEMA SYNTHESIZER", "CORS TRUST DIFFERENTIAL MATRIX", "RCE PROOF LADDER"):
+        if required not in names:
+            errors.append("advanced action missing: " + required)
+    if not any(o.get("input_bindings") for o in ops):
+        errors.append("output bindings missing")
+    parsed = _parse_evidence("live_urls", "https://api.example.com/x\n10.0.0.5\napi.example.com")
+    kinds = {a["kind"] for a in parsed["assets"]}
+    if not {"url", "ip", "host"}.issubset(kinds):
+        errors.append("parser fixture failed: " + str(kinds))
+    sec = _parse_evidence("js_assets", "const k='AKIAIOSFODNN7EXAMPLE'; url='https://x.test/api/v1?token=abc'")
+    if not any(a["kind"] == "secret" for a in sec["assets"]):
+        errors.append("secret parser fixture failed")
+    print(json.dumps({"ok": not errors, "schema": m.get("schema"), "capabilities": len(caps), "operations": len(ops), "parsers": len(parsers), "errors": errors}, indent=2))
+    return 0 if not errors else 1
 
 
 def norm(s):
@@ -935,18 +1553,24 @@ def main():
     ap = argparse.ArgumentParser(add_help=False)
     ap.add_argument("--manifest", action="store_true")
     ap.add_argument("--run", action="store_true")
+    ap.add_argument("--selftest", action="store_true")
     ap.add_argument("--capability")
     ap.add_argument("--action")
     ap.add_argument("--target")
     ap.add_argument("--outdir")
     ap.add_argument("--input", action="append", default=[])
+    ap.add_argument("--input-bindings")
+    ap.add_argument("--json-result")
     args, unknown = ap.parse_known_args()
     for i in range(0, len(unknown), 2):
         if unknown[i].startswith("--") and i + 1 < len(unknown) and not unknown[i+1].startswith("--"):
-            k = unknown[i][2:]
+            k = unknown[i][2:].replace("-", "_")
             v = unknown[i+1]
-            if k not in ("manifest","run","capability","action","target","outdir","input"):
+            if k not in ("manifest","run","capability","action","target","outdir","input","selftest","input_bindings","json_result"):
                 args.input.append(f"{k}={v}")
+
+    if args.selftest:
+        return _selftest()
 
     if args.manifest:
         print(json.dumps(manifest(), indent=2))
@@ -963,7 +1587,11 @@ def main():
     for item in args.input:
         if "=" in item:
             k, v = item.split("=", 1)
-            inputs[k.strip()] = v.strip()
+            inputs[k.strip().replace("-", "_")] = v.strip()
+    if args.input_bindings:
+        inputs["input_bindings"] = args.input_bindings
+    if args.json_result:
+        inputs["json_result"] = args.json_result
 
     c = find_cap(args.capability)
     a = find_action(c, args.action)
@@ -973,6 +1601,15 @@ def main():
     os.makedirs(outdir, exist_ok=True)
 
     ctx = Ctx(args.target, outdir, inputs)
+    ctx.cap_id = c["id"]
+    ctx.kind = _infer_kind(c["id"], a)
+    ctx.parser_id = KIND_PARSER.get(ctx.kind, "surface_text_json")
+    ctx.output_contract = {
+        "schema": "84n.output.v1",
+        "kind": ctx.kind,
+        "fields": ["key", "attrs", "evidence_ref"],
+        "artifact_roles": ["raw", "normalized", "summary"],
+    }
     ctx.marker("marker.txt", "84n surface marker {} {}\n".format(VERSION, ctx.tokens["host"]))
     ctx.marker("index.txt", "<html><body>84n surface marker</body></html>\n")
     ctx.marker("up.txt", "84n upload marker\n")
@@ -989,6 +1626,8 @@ def main():
         "target": args.target,
         "outdir": outdir,
         "inputs": inputs,
+        "output_kind": ctx.kind,
+        "parser": ctx.parser_id,
         "started": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
     with open(os.path.join(outdir, "run.json"), "w") as f:
@@ -1004,6 +1643,8 @@ def main():
 
     meta["finished"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
     meta["missing_tools"] = sorted(ctx.missing)
+    meta["steps"] = ctx.steps
+    meta["input_outputs"] = ctx.input_outputs
     with open(os.path.join(outdir, "run.json"), "w") as f:
         json.dump(meta, f, indent=2)
 

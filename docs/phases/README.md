@@ -47,6 +47,7 @@ This folder contains professional, action-by-action blueprints for each 84N phas
   `recon.md`, `surface.md`, `vulnerability.md`, `payload.md`, `exploitation.md`,
   `escalation.md`, `credentials.md`, `lateral.md`, `persistence.md`,
   `wireless.md`, `ctf.md`.
+- `surface.md` - v4.0.0 attack-surface blueprint created 2027-01-02.
 - Existing `ctf.md` (322 actions claimed) and `recon.md` (older schema/action
   counts) are stale relative to current manifests (CTF 291 operations, recon 35
   capabilities / 351 operations) and must be reconciled during their V4-S
